@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.ProxiesView"
@@ -73,8 +74,8 @@
                             Foreground="{DynamicResource AccentForegroundBrush}"
                             ToolTip.Tip="Nhập nhiều proxy cùng lúc — Local Proxy Bridge sẽ tự xác thực ngầm không popup">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="12" Height="12"
+                                      Data="{x:Static vm:AppIconCatalog.Plus}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
                             <TextBlock Text="Nhập Proxy" />
                         </StackPanel>
@@ -107,8 +108,8 @@
                             Foreground="{DynamicResource SuccessBrush}"
                             ToolTip.Tip="Kiểm tra sống/chết, độ trễ (ms) và GeoIP cho toàn bộ kho Proxy">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="13" Height="13"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.ShieldPulse}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="13" Height="13"
+                                      Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
                                       Foreground="{DynamicResource SuccessBrush}" />
                             <TextBlock Text="Kiểm tra tất cả" />
                         </StackPanel>
@@ -145,8 +146,8 @@
                             Background="{DynamicResource DangerBgBrush}"
                             Foreground="{DynamicResource DangerBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Trash}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="12" Height="12"
+                                      Data="{x:Static vm:AppIconCatalog.Trash}"
                                       Foreground="{DynamicResource DangerBrush}" />
                             <TextBlock Text="Xóa đã chọn" />
                         </StackPanel>
@@ -155,8 +156,8 @@
                             Padding="8,5"
                             CornerRadius="6"
                             ToolTip.Tip="Làm mới kho Proxy">
-                        <PathIcon Width="13" Height="13"
-                                  Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                        <controls:AppIcon Width="13" Height="13"
+                                  Data="{x:Static vm:AppIconCatalog.Refresh}" />
                     </Button>
                 </WrapPanel>
                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsCheckingBatch}" ColumnSpacing="10">
@@ -254,8 +255,8 @@
                     Background="{DynamicResource CardBrush}"
                     Padding="28">
                 <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-                    <PathIcon Width="26" Height="26"
-                              Data="{Binding Source={x:Static vm:AppIconCatalog.ShieldPulse}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                    <controls:AppIcon Width="26" Height="26"
+                              Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
                               Foreground="{DynamicResource AccentBrush}" />
                     <TextBlock Text="Kho Proxy đang trống" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
                     <TextBlock Text="Dán danh sách HTTP / HTTPS / SOCKS5 vào ô nhập hàng loạt phía trên để nhập nhanh. Local Proxy Bridge sẽ tự động xác thực ngầm cho trình duyệt."

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
         xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
         xmlns:conv="using:ManagerProfile.Desktop.Converters"
         x:Class="ManagerProfile.Desktop.Views.FirstRunSetupDialog"
@@ -13,8 +14,8 @@
     <Grid RowDefinitions="Auto,*,Auto" Margin="24" RowSpacing="16">
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12">
             <Border Background="{DynamicResource AccentBgBrush}" CornerRadius="10" Width="44" Height="44">
-                <PathIcon Width="22" Height="22"
-                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavProfiles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                <controls:AppIcon Width="22" Height="22"
+                          Data="{x:Static vm:AppIconCatalog.NavProfiles}"
                           Foreground="{DynamicResource AccentBrush}" />
             </Border>
             <StackPanel VerticalAlignment="Center" Spacing="2">
@@ -93,8 +94,8 @@
                     Background="{DynamicResource AccentBrush}"
                     Foreground="{DynamicResource AccentForegroundBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Width="13" Height="13"
-                              Data="{Binding Source={x:Static vm:AppIconCatalog.CheckCircle}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                    <controls:AppIcon Width="13" Height="13"
+                              Data="{x:Static vm:AppIconCatalog.CheckCircle}"
                               Foreground="{DynamicResource AccentForegroundBrush}" />
                     <TextBlock Text="Xác nhận &amp; Bắt đầu" />
                 </StackPanel>

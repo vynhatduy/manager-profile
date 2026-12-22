@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.QuickAutoProfileDialog"
@@ -20,8 +21,8 @@
                         BorderThickness="0,0,0,1"
                         Padding="20,14">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <PathIcon Grid.Column="0" Width="18" Height="18"
-                                  Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                        <controls:AppIcon Grid.Column="0" Width="18" Height="18"
+                                  Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                   Foreground="{DynamicResource AccentBrush}" />
                         <StackPanel Grid.Column="1" Spacing="1">
                             <TextBlock Text="Tạo nhanh hàng loạt Profile" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -84,8 +85,8 @@
                                 Foreground="{DynamicResource AccentForegroundBrush}"
                                 FontWeight="SemiBold">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <PathIcon Width="14" Height="14"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                <controls:AppIcon Width="14" Height="14"
+                                          Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                           Foreground="{DynamicResource AccentForegroundBrush}" />
                                 <TextBlock Text="Tạo ngay" />
                             </StackPanel>
