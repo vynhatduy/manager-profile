@@ -51,7 +51,8 @@ public partial class App : Application
                         : new ScreenWorkArea(0, 0, 1920, 1080);
                 },
                 windowSynchronizer: services.WindowSynchronizer,
-                cloudSyncService: services.CloudSync);
+                cloudSyncService: services.CloudSync,
+                autoProfileConfigurator: services.AutoProfileConfigurator);
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,

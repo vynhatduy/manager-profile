@@ -24,6 +24,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly IAppSettingsRepository _settingsRepository;
     private readonly IProfileStorageService _profileStorage;
     private readonly IFingerprintGenerator _fingerprintGenerator;
+    private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
     private readonly Func<Task>? _onSaved;
     private readonly Action<Action> _dispatchToUi;
 
@@ -43,7 +44,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         IProfileStorageService profileStorage,
         IFingerprintGenerator fingerprintGenerator,
         Func<Task>? onSaved = null,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IAutoProfileConfigurator? autoProfileConfigurator = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -64,6 +66,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _settingsRepository = settingsRepository;
         _profileStorage = profileStorage;
         _fingerprintGenerator = fingerprintGenerator;
+        _autoProfileConfigurator = autoProfileConfigurator;
         _onSaved = onSaved;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -225,6 +228,12 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private bool _isSaving;
 
     [ObservableProperty]
+    private bool _isAdvancedExpanded;
+
+    [ObservableProperty]
+    private string _autoConfigMessage = string.Empty;
+
+    [ObservableProperty]
     private bool _blockImages;
 
     [ObservableProperty]
@@ -285,6 +294,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 CookieFilePath = string.Empty;
                 CookieStatusMessage = string.Empty;
                 ValidationError = string.Empty;
+                AutoConfigMessage = string.Empty;
+                IsAdvancedExpanded = false;
                 ApplyResourceLimitsToFields(new ResourceLimitConfig());
                 RebuildPortableCoreOptions(null);
             }
@@ -334,6 +345,68 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     [RelayCommand]
     public void RandomFingerprint() => GenerateRandomFingerprint(keepSeed: false);
+
+    [RelayCommand]
+    public async Task AutoConfigureAllAsync()
+    {
+        ValidationError = string.Empty;
+        if (_autoProfileConfigurator is null)
+        {
+            if (string.IsNullOrWhiteSpace(Name))
+            {
+                Name = $"Profile #{Random.Shared.Next(10, 99)}";
+            }
+
+            SelectedOsOption = OsOptions.FirstOrDefault(o => o.Value == AutoProfileEngineSelector.SelectHostFriendlyOs()) ?? OsOptions[0];
+            GenerateRandomFingerprint(keepSeed: false);
+            AutoConfigMessage = "Đã tự cấu hình ngẫu nhiên Fingerprint an toàn.";
+            return;
+        }
+
+        try
+        {
+            var draft = await _autoProfileConfigurator.BuildDraftAsync(new AutoProfileRequest
+            {
+                GroupId = SelectedGroupOption?.Value,
+                ProxyMode = AutoProfileProxyMode.BalancedLiveProxies,
+            }).ConfigureAwait(false);
+
+            var draftFp = FingerprintProfile.FromJson(draft.FingerprintJson);
+            _dispatchToUi(() =>
+            {
+                _suppressEngineSideEffects = true;
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(Name) || Mode == ProfileEditorMode.Create)
+                    {
+                        Name = draft.Name;
+                    }
+
+                    SelectedEngineOption = EngineOptions.FirstOrDefault(e => e.Value == draft.BrowserEngine) ?? EngineOptions[0];
+                    RebuildPortableCoreOptions(draft.BrowserCoreId);
+                    SelectedOsOption = OsOptions.FirstOrDefault(o => o.Value == draftFp.TargetOs) ?? OsOptions[0];
+                    if (draft.ProxyId.HasValue)
+                    {
+                        SelectedProxyOption = ProxyOptions.FirstOrDefault(p => p.Value == draft.ProxyId.Value) ?? ProxyOptions.FirstOrDefault();
+                    }
+
+                    ApplyFingerprintToFields(draftFp);
+                    ApplyResourceLimitsToFields(new ResourceLimitConfig());
+                    DisableBraveShieldsAndRewards = true;
+                    AutoConfigMessage = $"Đã tự cấu hình: {draft.BrowserEngine}, {draftFp.TargetOs}" +
+                                        (draft.ProxyId.HasValue ? ", đã chọn Proxy Live ít dùng nhất." : ", Direct.");
+                }
+                finally
+                {
+                    _suppressEngineSideEffects = false;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ValidationError = $"Auto-configure failed: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     public void Cancel()

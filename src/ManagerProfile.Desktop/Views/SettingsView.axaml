@@ -116,7 +116,13 @@
                     Padding="16">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Cloud Sync (S3 / Cloudflare R2 / SFTP)" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0"
+                                   Text="Cloud Sync (S3 / Cloudflare R2 / SFTP)"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center"
+                                   ToolTip.Tip="Nén bỏ qua Cache/Lock (giảm ≥ 70% dung lượng), đồng bộ an toàn qua khóa phiên phân tán giữa nhiều máy." />
                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloudEnabled}" OnContent="Enabled" OffContent="Disabled" FontSize="12" />
                     </Grid>
 
@@ -247,7 +253,7 @@
                         FontSize="13"
                         FontWeight="SemiBold"
                         Background="{DynamicResource AccentBrush}"
-                        Foreground="White" />
+                        Foreground="{DynamicResource AccentForegroundBrush}" />
                 <TextBlock Text="{Binding FeedbackMessage}"
                            VerticalAlignment="Center"
                            FontSize="12"

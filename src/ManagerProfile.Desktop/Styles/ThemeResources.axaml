@@ -2,15 +2,21 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="AppBgBrush" Color="#0B1016" />
             <SolidColorBrush x:Key="SurfaceBgBrush" Color="#0F141A" />
-            <SolidColorBrush x:Key="SidebarBgBrush" Color="#151B23" />
-            <SolidColorBrush x:Key="TopbarBgBrush" Color="#151B23" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#0F141A" />
+            <SolidColorBrush x:Key="SidebarBgBrush" Color="#141A22" />
+            <SolidColorBrush x:Key="TopbarBgBrush" Color="#141A22" />
             <SolidColorBrush x:Key="CardBgBrush" Color="#1B222C" />
+            <SolidColorBrush x:Key="CardBrush" Color="#1B222C" />
+            <SolidColorBrush x:Key="ControlBgBrush" Color="#222B38" />
             <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#A6080B0F" />
-            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2A3340" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2A3442" />
+            <SolidColorBrush x:Key="BorderBrush" Color="#2A3442" />
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6EDF3" />
-            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8B98A9" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#93A1B3" />
             <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6" />
+            <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="AccentBgBrush" Color="#1E3A5F" />
             <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
             <SolidColorBrush x:Key="SuccessBgBrush" Color="#123128" />
@@ -19,26 +25,38 @@
             <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24" />
             <SolidColorBrush x:Key="WarningBgBrush" Color="#3A2B11" />
             <SolidColorBrush x:Key="BadgeBgBrush" Color="#242E3B" />
+            <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#161D26" />
+            <SolidColorBrush x:Key="DataGridRowHoverBrush" Color="#222C3A" />
+            <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#1B3252" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="AppBgBrush" Color="#EEF2F6" />
             <SolidColorBrush x:Key="SurfaceBgBrush" Color="#F4F6F9" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#F4F6F9" />
             <SolidColorBrush x:Key="SidebarBgBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TopbarBgBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ControlBgBrush" Color="#F1F5F9" />
             <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#80111827" />
-            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#D8E0EA" />
-            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#17202A" />
-            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5B6777" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#D5DEE8" />
+            <SolidColorBrush x:Key="BorderBrush" Color="#D5DEE8" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#16202C" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#526071" />
             <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="AccentBgBrush" Color="#DBEAFE" />
-            <SolidColorBrush x:Key="SuccessBrush" Color="#059669" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#047857" />
             <SolidColorBrush x:Key="SuccessBgBrush" Color="#D1FAE5" />
-            <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
+            <SolidColorBrush x:Key="DangerBrush" Color="#B91C1C" />
             <SolidColorBrush x:Key="DangerBgBrush" Color="#FEE2E2" />
-            <SolidColorBrush x:Key="WarningBrush" Color="#B45309" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#92400E" />
             <SolidColorBrush x:Key="WarningBgBrush" Color="#FEF3C7" />
-            <SolidColorBrush x:Key="BadgeBgBrush" Color="#E9EEF5" />
+            <SolidColorBrush x:Key="BadgeBgBrush" Color="#E6ECF3" />
+            <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#F1F5F9" />
+            <SolidColorBrush x:Key="DataGridRowHoverBrush" Color="#EDF2F9" />
+            <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#DCEAFE" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

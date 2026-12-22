@@ -1,0 +1,216 @@
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Proxies;
+
+namespace ManagerProfile.Infrastructure.Profiles;
+
+public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
+{
+    private readonly IProfileRepository _profileRepository;
+    private readonly IProxyRepository _proxyRepository;
+    private readonly IBrowserCoreRepository _coreRepository;
+    private readonly IProfileStorageService _profileStorage;
+    private readonly IFingerprintGenerator _fingerprintGenerator;
+
+    public AutoProfileConfigurator(
+        IProfileRepository profileRepository,
+        IProxyRepository proxyRepository,
+        IBrowserCoreRepository coreRepository,
+        IProfileStorageService profileStorage,
+        IFingerprintGenerator fingerprintGenerator)
+    {
+        ArgumentNullException.ThrowIfNull(profileRepository);
+        ArgumentNullException.ThrowIfNull(proxyRepository);
+        ArgumentNullException.ThrowIfNull(coreRepository);
+        ArgumentNullException.ThrowIfNull(profileStorage);
+        ArgumentNullException.ThrowIfNull(fingerprintGenerator);
+
+        _profileRepository = profileRepository;
+        _proxyRepository = proxyRepository;
+        _coreRepository = coreRepository;
+        _profileStorage = profileStorage;
+        _fingerprintGenerator = fingerprintGenerator;
+    }
+
+    public async Task<Profile> BuildDraftAsync(
+        AutoProfileRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var req = request ?? new AutoProfileRequest();
+        var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var existingProfiles = await _profileRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var proxies = await _proxyRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+
+        var engine = AutoProfileEngineSelector.SelectBestAvailableEngine(cores, req.PreferredEngine);
+        var core = AutoProfileEngineSelector.SelectCoreForEngine(cores, engine);
+        var targetOs = AutoProfileEngineSelector.SelectHostFriendlyOs(req.TargetOs);
+        var name = AutoProfileNameHelper.NextNames(existingProfiles.Select(p => p.Name), req.NamePrefix, 1)[0];
+
+        ProxyServer? assignedProxy = null;
+        if (req.ProxyMode == AutoProfileProxyMode.BalancedLiveProxies)
+        {
+            var usage = BuildUsageMap(existingProfiles);
+            assignedProxy = PickLeastUsedLiveProxy(proxies, usage);
+        }
+
+        var profileId = Guid.NewGuid();
+        var seed = GenerateSeed();
+        var locale = assignedProxy is not null ? CountryToLocaleMapper.Resolve(assignedProxy.CountryCode) : null;
+        var timezone = assignedProxy is not null && !string.IsNullOrWhiteSpace(assignedProxy.Timezone)
+            ? assignedProxy.Timezone
+            : null;
+
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            Seed: seed,
+            TargetOs: targetOs,
+            EngineType: engine,
+            BrowserVersion: core?.Version,
+            Timezone: timezone,
+            Locale: locale));
+
+        return new Profile
+        {
+            Id = profileId,
+            Name = name,
+            GroupId = req.GroupId,
+            ProxyId = assignedProxy?.Id,
+            BrowserCoreId = core?.Id,
+            BrowserEngine = engine,
+            UserDataDir = _profileStorage.GetUserDataDirectory(profileId, engine),
+            FingerprintSeed = seed,
+            FingerprintJson = fp.ToJson(),
+            ResourceLimitJson = new ResourceLimitConfig().ToJson(),
+            ExtensionIdsJson = "[]",
+            StartupUrl = string.IsNullOrWhiteSpace(req.StartupUrl) ? null : req.StartupUrl.Trim(),
+            Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
+            Status = ProfileStatus.Stopped,
+        };
+    }
+
+    public async Task<AutoProfileCreationResult> CreateQuickProfilesAsync(
+        AutoProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Count < AutoProfileRequest.MinBatchCount || request.Count > AutoProfileRequest.MaxBatchCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Count,
+                $"Batch count must be between {AutoProfileRequest.MinBatchCount} and {AutoProfileRequest.MaxBatchCount}.");
+        }
+
+        var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var existingProfiles = await _profileRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var allProxies = await _proxyRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+
+        var engine = AutoProfileEngineSelector.SelectBestAvailableEngine(cores, request.PreferredEngine);
+        var core = AutoProfileEngineSelector.SelectCoreForEngine(cores, engine);
+        var targetOs = AutoProfileEngineSelector.SelectHostFriendlyOs(request.TargetOs);
+        var names = AutoProfileNameHelper.NextNames(existingProfiles.Select(p => p.Name), request.NamePrefix, request.Count);
+
+        var usage = BuildUsageMap(existingProfiles);
+        var created = new List<Profile>(request.Count);
+        var assignedProxyCount = 0;
+
+        foreach (var name in names)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            ProxyServer? proxy = null;
+            if (request.ProxyMode == AutoProfileProxyMode.BalancedLiveProxies)
+            {
+                proxy = PickLeastUsedLiveProxy(allProxies, usage);
+                if (proxy is not null)
+                {
+                    usage[proxy.Id] = usage.TryGetValue(proxy.Id, out var current) ? current + 1 : 1;
+                    assignedProxyCount++;
+                }
+            }
+
+            var profileId = Guid.NewGuid();
+            var seed = GenerateSeed();
+            var locale = proxy is not null ? CountryToLocaleMapper.Resolve(proxy.CountryCode) : null;
+            var timezone = proxy is not null && !string.IsNullOrWhiteSpace(proxy.Timezone)
+                ? proxy.Timezone
+                : null;
+
+            var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+                Seed: seed,
+                TargetOs: targetOs,
+                EngineType: engine,
+                BrowserVersion: core?.Version,
+                Timezone: timezone,
+                Locale: locale));
+
+            var userDataDir = await _profileStorage.CreateUserDataDirectoryAsync(profileId, engine, cancellationToken)
+                .ConfigureAwait(false);
+
+            var profile = new Profile
+            {
+                Id = profileId,
+                Name = name,
+                GroupId = request.GroupId,
+                ProxyId = proxy?.Id,
+                BrowserCoreId = core?.Id,
+                BrowserEngine = engine,
+                UserDataDir = userDataDir,
+                FingerprintSeed = seed,
+                FingerprintJson = fp.ToJson(),
+                ResourceLimitJson = new ResourceLimitConfig().ToJson(),
+                ExtensionIdsJson = "[]",
+                StartupUrl = string.IsNullOrWhiteSpace(request.StartupUrl) ? null : request.StartupUrl.Trim(),
+                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                Status = ProfileStatus.Stopped,
+            };
+
+            try
+            {
+                var persisted = await _profileRepository.CreateAsync(profile, cancellationToken).ConfigureAwait(false);
+                created.Add(persisted);
+            }
+            catch
+            {
+                try { await _profileStorage.DeleteUserDataDirectoryAsync(profileId, engine, CancellationToken.None).ConfigureAwait(false); } catch { }
+                throw;
+            }
+        }
+
+        var summary = created.Count == 1
+            ? $"Đã tạo nhanh '{created[0].Name}' ({engine}, {(assignedProxyCount > 0 ? "đã gán Proxy Live" : "Direct")})."
+            : $"Đã tạo nhanh {created.Count} profile ({engine}, {assignedProxyCount}/{created.Count} gắn Proxy Live).";
+
+        return new AutoProfileCreationResult(created, engine, assignedProxyCount, summary);
+    }
+
+    private static Dictionary<Guid, int> BuildUsageMap(IReadOnlyList<Profile> existingProfiles)
+    {
+        var usage = new Dictionary<Guid, int>();
+        foreach (var profile in existingProfiles)
+        {
+            if (profile.ProxyId.HasValue)
+            {
+                var id = profile.ProxyId.Value;
+                usage[id] = usage.TryGetValue(id, out var c) ? c + 1 : 1;
+            }
+        }
+
+        return usage;
+    }
+
+    private static ProxyServer? PickLeastUsedLiveProxy(
+        IReadOnlyList<ProxyServer> proxies,
+        IReadOnlyDictionary<Guid, int> usage)
+    {
+        return proxies
+            .Where(p => p.Status == ProxyStatus.Online && p.ProxyType != ProxyType.Direct)
+            .OrderBy(p => usage.TryGetValue(p.Id, out var count) ? count : 0)
+            .ThenBy(p => p.LatencyMs ?? int.MaxValue)
+            .ThenBy(p => p.CreatedAt)
+            .FirstOrDefault();
+    }
+
+    private static string GenerateSeed() => Guid.NewGuid().ToString("N")[..12];
+}

@@ -71,84 +71,109 @@
                 <StackPanel Grid.Row="1" Spacing="4">
                     <Button Classes="nav"
                             Classes.active="{Binding IsProfilesSelected}"
-                            Command="{Binding NavigateProfilesCommand}">
+                            Command="{Binding NavigateProfilesCommand}"
+                            ToolTip.Tip="Quản lý danh sách Profile trình duyệt cô lập">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavProfilesPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavProfiles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                             <TextBlock Text="Profiles" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav"
                             Classes.active="{Binding IsProxiesSelected}"
-                            Command="{Binding NavigateProxiesCommand}">
+                            Command="{Binding NavigateProxiesCommand}"
+                            ToolTip.Tip="Kho Proxy HTTP/HTTPS/SOCKS5 &amp; kiểm tra Live/GeoIP">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavProxiesPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavProxies}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                             <TextBlock Text="Proxies" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav"
                             Classes.active="{Binding IsExtensionsSelected}"
-                            Command="{Binding NavigateExtensionsCommand}">
+                            Command="{Binding NavigateExtensionsCommand}"
+                            ToolTip.Tip="Quản lý tiện ích mở rộng Chromium (unpacked)">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavExtensionsPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavExtensions}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                             <TextBlock Text="Extensions" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav"
                             Classes.active="{Binding IsBrowserCoresSelected}"
-                            Command="{Binding NavigateBrowserCoresCommand}">
+                            Command="{Binding NavigateBrowserCoresCommand}"
+                            ToolTip.Tip="Quét trình duyệt hệ thống và tải lõi Chromium nhẹ (Portable Core)">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavCoresPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavBrowserCores}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                             <TextBlock Text="Browser Cores" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav"
                             Classes.active="{Binding IsAutomationSelected}"
-                            Command="{Binding NavigateAutomationCommand}">
+                            Command="{Binding NavigateAutomationCommand}"
+                            ToolTip.Tip="Lập lịch Cron tự động và điều khiển VPS Linux headless">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavAutomationPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavAutomation}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                             <TextBlock Text="Automation" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button Classes="nav"
                             Classes.active="{Binding IsSettingsSelected}"
-                            Command="{Binding NavigateSettingsCommand}">
+                            Command="{Binding NavigateSettingsCommand}"
+                            ToolTip.Tip="Cấu hình Local API, thư mục lưu trữ, Window Tiling và Cloud Sync">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavSettingsPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavSettings}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                             <TextBlock Text="Settings" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-                <Border Grid.Row="2"
-                        Background="{DynamicResource CardBgBrush}"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="10">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding PlatformName}"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding SchemaVersion, StringFormat='SQLite schema v{0}'}"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="0% Web/WebView • Skia"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                    </StackPanel>
-                </Border>
+                <StackPanel Grid.Row="2" Spacing="8">
+                    <Button Command="{Binding ToggleThemeCommand}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            CornerRadius="8"
+                            Background="{DynamicResource ControlBgBrush}"
+                            Foreground="{DynamicResource TextPrimaryBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            ToolTip.Tip="Chuyển đổi giao diện Nền Sáng / Nền Tối tức thì">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="15" Height="15"
+                                      Data="{Binding ThemeIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource AccentBrush}" />
+                            <TextBlock Text="{Binding ThemeToggleLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Border Background="{DynamicResource CardBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding PlatformName}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding SchemaVersion, StringFormat='SQLite schema v{0}'}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="0% Web/WebView • Skia"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -179,15 +204,22 @@
                     </Border>
 
                     <Button Grid.Column="2"
-                            Content="{Binding ThemeToggleLabel}"
                             Command="{Binding ToggleThemeCommand}"
-                            Padding="12,6"
+                            Padding="10,6"
                             CornerRadius="8"
                             FontSize="12"
                             Background="{DynamicResource BadgeBgBrush}"
                             Foreground="{DynamicResource TextPrimaryBrush}"
-                            BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" />
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            ToolTip.Tip="Đổi nhanh Nền Sáng / Nền Tối">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Width="14" Height="14"
+                                      Data="{Binding ThemeIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource AccentBrush}" />
+                            <TextBlock Text="{Binding ThemeToggleLabel}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
             </Border>
 

@@ -149,7 +149,10 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     private FilterOption<ProxyAssignMode> _selectedAssignMode;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoProxies))]
     private int _totalCount;
+
+    public bool HasNoProxies => TotalCount == 0;
 
     [ObservableProperty]
     private int _onlineCount;

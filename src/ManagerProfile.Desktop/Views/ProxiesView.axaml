@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.ProxiesView"
              x:DataType="vm:ProxiesViewModel">
     <UserControl.Styles>
@@ -63,14 +64,21 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Button Grid.Column="1"
-                            Content="Import Proxies"
                             Command="{Binding ImportBulkCommand}"
                             Padding="12,5"
                             CornerRadius="6"
                             FontSize="12"
                             FontWeight="SemiBold"
                             Background="{DynamicResource AccentBrush}"
-                            Foreground="White" />
+                            Foreground="{DynamicResource AccentForegroundBrush}"
+                            ToolTip.Tip="Nhập nhiều proxy cùng lúc — Local Proxy Bridge sẽ tự xác thực ngầm không popup">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Width="12" Height="12"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource AccentForegroundBrush}" />
+                            <TextBlock Text="Nhập Proxy" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
                 <TextBox Text="{Binding BulkImportText}"
                          AcceptsReturn="True"
@@ -89,15 +97,22 @@
         <Border Grid.Row="2" Classes="kpi-card">
             <StackPanel Spacing="8">
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Check All Live"
-                            Command="{Binding CheckAllCommand}"
+                    <Button Command="{Binding CheckAllCommand}"
                             IsEnabled="{Binding !IsCheckingBatch}"
                             Padding="10,5"
                             Margin="0,0,8,0"
                             CornerRadius="6"
                             FontSize="12"
                             Background="{DynamicResource SuccessBgBrush}"
-                            Foreground="{DynamicResource SuccessBrush}" />
+                            Foreground="{DynamicResource SuccessBrush}"
+                            ToolTip.Tip="Kiểm tra sống/chết, độ trễ (ms) và GeoIP cho toàn bộ kho Proxy">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Width="13" Height="13"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.ShieldPulse}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource SuccessBrush}" />
+                            <TextBlock Text="Kiểm tra tất cả" />
+                        </StackPanel>
+                    </Button>
                     <Button Content="Check Selected"
                             Command="{Binding CheckSelectedCommand}"
                             IsEnabled="{Binding !IsCheckingBatch}"
@@ -122,19 +137,27 @@
                             Margin="0,0,10,0"
                             CornerRadius="6"
                             FontSize="12" />
-                    <Button Content="Delete Selected"
-                            Command="{Binding DeleteSelectedCommand}"
+                    <Button Command="{Binding DeleteSelectedCommand}"
                             Padding="10,5"
                             Margin="0,0,8,0"
                             CornerRadius="6"
                             FontSize="12"
                             Background="{DynamicResource DangerBgBrush}"
-                            Foreground="{DynamicResource DangerBrush}" />
-                    <Button Content="Refresh"
-                            Command="{Binding LoadCommand}"
-                            Padding="10,5"
+                            Foreground="{DynamicResource DangerBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Width="12" Height="12"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Trash}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource DangerBrush}" />
+                            <TextBlock Text="Xóa đã chọn" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding LoadCommand}"
+                            Padding="8,5"
                             CornerRadius="6"
-                            FontSize="12" />
+                            ToolTip.Tip="Làm mới kho Proxy">
+                        <PathIcon Width="13" Height="13"
+                                  Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                    </Button>
                 </WrapPanel>
                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsCheckingBatch}" ColumnSpacing="10">
                     <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding CheckProgressPercent}" Height="8" VerticalAlignment="Center" />
@@ -143,13 +166,14 @@
             </StackPanel>
         </Border>
 
-        <!-- Proxy DataGrid -->
+        <!-- Proxy DataGrid + Empty State -->
         <Border Grid.Row="3"
-                Background="{DynamicResource CardBgBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 ClipToBounds="True">
+            <Grid>
             <DataGrid ItemsSource="{Binding Proxies}"
                       AutoGenerateColumns="False"
                       GridLinesVisibility="Horizontal"
@@ -226,6 +250,19 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+            <Border IsVisible="{Binding HasNoProxies}"
+                    Background="{DynamicResource CardBrush}"
+                    Padding="28">
+                <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                    <PathIcon Width="26" Height="26"
+                              Data="{Binding Source={x:Static vm:AppIconCatalog.ShieldPulse}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                              Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="Kho Proxy đang trống" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Dán danh sách HTTP / HTTPS / SOCKS5 vào ô Bulk Import phía trên để nhập nhanh. Local Proxy Bridge sẽ tự động xác thực ngầm cho trình duyệt."
+                               FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+            </Grid>
         </Border>
 
         <TextBlock Grid.Row="4" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />

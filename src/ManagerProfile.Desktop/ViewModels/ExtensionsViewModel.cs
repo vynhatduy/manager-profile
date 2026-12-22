@@ -78,7 +78,10 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
     private bool _enabledByDefaultInput;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoExtensions))]
     private int _totalCount;
+
+    public bool HasNoExtensions => TotalCount == 0;
 
     [ObservableProperty]
     private string _feedbackMessage = string.Empty;
