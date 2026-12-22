@@ -1,0 +1,44 @@
+services:
+  dotnet:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dotnet
+      args:
+        USER_ID: "${UID:-1000}"
+        GROUP_ID: "${GID:-1000}"
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - nuget-cache:/nuget/packages
+    environment:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      NUGET_PACKAGES: /nuget/packages
+      XDG_DATA_HOME: /workspace/.runtime-data
+
+  desktop:
+    extends:
+      service: dotnet
+    profiles: ["gui"]
+    environment:
+      DISPLAY: "${DISPLAY:-:0}"
+      XAUTHORITY: /tmp/.Xauthority
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    volumes:
+      - .:/workspace
+      - nuget-cache:/nuget/packages
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - "${XAUTHORITY:-$HOME/.Xauthority}:/tmp/.Xauthority:ro"
+    command:
+      [
+        "dotnet",
+        "run",
+        "--project",
+        "src/ManagerProfile.Desktop/ManagerProfile.Desktop.csproj",
+        "-c",
+        "Release",
+        "--no-build",
+      ]
+
+volumes:
+  nuget-cache:
