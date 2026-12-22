@@ -10,7 +10,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
 {
     private const string SelectColumns = """
         p.Id, p.Name, p.GroupId, p.ProxyId, p.BrowserCoreId, p.BrowserEngine,
-        p.UserDataDir, p.FingerprintSeed, p.FingerprintJson, p.ExtensionIdsJson,
+        p.UserDataDir, p.FingerprintSeed, p.FingerprintJson, p.ResourceLimitJson, p.ExtensionIdsJson,
         p.StartupUrl, p.Notes, p.Status, p.LastStartedAt, p.LastStoppedAt,
         p.CreatedAt, p.UpdatedAt
         """;
@@ -40,12 +40,12 @@ public sealed class SqliteProfileRepository : IProfileRepository
         cmd.CommandText = """
             INSERT INTO Profiles (
                 Id, Name, GroupId, ProxyId, BrowserCoreId, BrowserEngine,
-                UserDataDir, FingerprintSeed, FingerprintJson, ExtensionIdsJson,
+                UserDataDir, FingerprintSeed, FingerprintJson, ResourceLimitJson, ExtensionIdsJson,
                 StartupUrl, Notes, Status, LastStartedAt, LastStoppedAt,
                 CreatedAt, UpdatedAt
             ) VALUES (
                 $id, $name, $groupId, $proxyId, $browserCoreId, $browserEngine,
-                $userDataDir, $fingerprintSeed, $fingerprintJson, $extensionIdsJson,
+                $userDataDir, $fingerprintSeed, $fingerprintJson, $resourceLimitJson, $extensionIdsJson,
                 $startupUrl, $notes, $status, $lastStartedAt, $lastStoppedAt,
                 $createdAt, $updatedAt
             );
@@ -155,6 +155,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 UserDataDir = $userDataDir,
                 FingerprintSeed = $fingerprintSeed,
                 FingerprintJson = $fingerprintJson,
+                ResourceLimitJson = $resourceLimitJson,
                 ExtensionIdsJson = $extensionIdsJson,
                 StartupUrl = $startupUrl,
                 Notes = $notes,
@@ -284,6 +285,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         cmd.Parameters.AddWithValue("$userDataDir", profile.UserDataDir);
         cmd.Parameters.AddWithValue("$fingerprintSeed", profile.FingerprintSeed ?? string.Empty);
         cmd.Parameters.AddWithValue("$fingerprintJson", string.IsNullOrEmpty(profile.FingerprintJson) ? "{}" : profile.FingerprintJson);
+        cmd.Parameters.AddWithValue("$resourceLimitJson", string.IsNullOrEmpty(profile.ResourceLimitJson) ? "{}" : profile.ResourceLimitJson);
         cmd.Parameters.AddWithValue("$extensionIdsJson", string.IsNullOrEmpty(profile.ExtensionIdsJson) ? "[]" : profile.ExtensionIdsJson);
         cmd.Parameters.AddWithValue("$startupUrl", SqliteValueHelper.ToNullableParam(profile.StartupUrl));
         cmd.Parameters.AddWithValue("$notes", SqliteValueHelper.ToNullableParam(profile.Notes));
@@ -316,13 +318,14 @@ public sealed class SqliteProfileRepository : IProfileRepository
         UserDataDir = reader.GetString(6),
         FingerprintSeed = reader.GetString(7),
         FingerprintJson = reader.GetString(8),
-        ExtensionIdsJson = reader.GetString(9),
-        StartupUrl = SqliteValueHelper.GetNullableString(reader, 10),
-        Notes = SqliteValueHelper.GetNullableString(reader, 11),
-        Status = SqliteValueHelper.ParseEnum<ProfileStatus>(reader.GetString(12), "Status"),
-        LastStartedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 13),
-        LastStoppedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 14),
-        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(15)),
-        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(16)),
+        ResourceLimitJson = reader.GetString(9),
+        ExtensionIdsJson = reader.GetString(10),
+        StartupUrl = SqliteValueHelper.GetNullableString(reader, 11),
+        Notes = SqliteValueHelper.GetNullableString(reader, 12),
+        Status = SqliteValueHelper.ParseEnum<ProfileStatus>(reader.GetString(13), "Status"),
+        LastStartedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 14),
+        LastStoppedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 15),
+        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(16)),
+        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(17)),
     };
 }

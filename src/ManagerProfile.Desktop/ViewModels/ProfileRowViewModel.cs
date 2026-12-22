@@ -101,6 +101,9 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private long _ramBytes;
 
     [ObservableProperty]
+    private bool _isOverMemoryLimit;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStart))]
     [NotifyPropertyChangedFor(nameof(CanStop))]
     private bool _isBusy;

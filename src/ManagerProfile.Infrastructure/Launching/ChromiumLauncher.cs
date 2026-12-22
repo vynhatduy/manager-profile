@@ -156,6 +156,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         }
 
         var fingerprint = ResolveFingerprint(request);
+        var resourceLimits = request.ResourceLimits ?? ResourceLimitConfig.FromJson(request.Profile.ResourceLimitJson);
         var debugPort = _portAllocator.Allocate();
         IProxyBridgeSession? proxySession = null;
         IBrowserProcessHandle? processHandle = null;
@@ -175,6 +176,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 RemoteDebuggingPort = debugPort,
                 LocalProxyPort = proxySession?.LocalPort,
                 Fingerprint = fingerprint,
+                ResourceLimits = resourceLimits,
                 ExtensionPaths = request.ExtensionPaths,
                 WindowBounds = request.WindowBounds,
                 Headless = request.Headless,
@@ -184,7 +186,11 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             });
 
             processHandle = _processManager is not null
-                ? _processManager.Start(profileId, executablePath, args)
+                ? _processManager.Start(
+                    profileId,
+                    executablePath,
+                    args,
+                    launchOptions: new ProcessLaunchOptions(resourceLimits.CpuPriority, resourceLimits.MaxMemoryMb))
                 : _processStarter!.Start(executablePath, args);
 
             cdpClient = _cdpClientFactory();
@@ -203,6 +209,13 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 using var cmdCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cmdCts.CancelAfter(_options.CdpCommandTimeout);
                 await cdpClient.ApplyEmulationOverridesAsync(overrides, cmdCts.Token).ConfigureAwait(false);
+            }
+
+            if (resourceLimits.HasAnyBlockedUrls)
+            {
+                using var netCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                netCts.CancelAfter(_options.CdpCommandTimeout);
+                await cdpClient.ApplyBlockedUrlsAsync(resourceLimits.BuildBlockedUrlPatterns(), netCts.Token).ConfigureAwait(false);
             }
 
             var session = new BrowserLaunchSession(

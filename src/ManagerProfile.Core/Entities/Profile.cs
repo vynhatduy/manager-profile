@@ -13,6 +13,7 @@ public sealed class Profile
     public string UserDataDir { get; set; } = string.Empty;
     public string FingerprintSeed { get; set; } = string.Empty;
     public string FingerprintJson { get; set; } = "{}";
+    public string ResourceLimitJson { get; set; } = "{}";
     public string ExtensionIdsJson { get; set; } = "[]";
     public string? StartupUrl { get; set; }
     public string? Notes { get; set; }

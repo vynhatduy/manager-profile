@@ -9,7 +9,9 @@ public sealed record ManagedProcessSnapshot(
     int ProcessCount,
     DateTimeOffset StartedAt,
     DateTimeOffset? ExitedAt = null,
-    int? ExitCode = null);
+    int? ExitCode = null,
+    long MaxMemoryBytes = 0,
+    bool IsOverMemoryLimit = false);
 
 public sealed class ManagedProcessExitedEventArgs : EventArgs
 {

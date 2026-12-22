@@ -271,6 +271,44 @@
                             </Border>
                         </Grid>
 
+                        <!-- Resource Limits & Content Blocking -->
+                        <Border Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Resource Limits &amp; Content Blocking" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <CheckBox Content="Block Images" IsChecked="{Binding BlockImages}" Margin="0,0,14,4" FontSize="12" />
+                                    <CheckBox Content="Block Media (Video/Audio)" IsChecked="{Binding BlockMedia}" Margin="0,0,14,4" FontSize="12" />
+                                    <CheckBox Content="Block Heavy Fonts" IsChecked="{Binding BlockFonts}" Margin="0,0,14,4" FontSize="12" />
+                                    <CheckBox Content="Disable GPU" IsChecked="{Binding DisableGpu}" Margin="0,0,0,4" FontSize="12" />
+                                </WrapPanel>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Grid.Column="0" Spacing="3">
+                                        <TextBlock Text="CPU Priority" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <ComboBox ItemsSource="{Binding CpuPriorityOptions}"
+                                                  SelectedItem="{Binding SelectedCpuPriorityOption}"
+                                                  HorizontalAlignment="Stretch"
+                                                  FontSize="12" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="Max Memory MB (0 = unlimited)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <NumericUpDown Value="{Binding MaxMemoryMb}" Minimum="0" Maximum="65536" Increment="64" FormatString="0" FontSize="12" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Custom Blocked URL Patterns (one per line)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBox Text="{Binding BlockedUrlPatternsText}"
+                                             AcceptsReturn="True"
+                                             Height="56"
+                                             Watermark="*doubleclick.net*&#10;*googletagmanager.com*"
+                                             FontSize="11" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Cookie Import / Export -->
                         <Border Background="{DynamicResource SurfaceBgBrush}"
                                 BorderBrush="{DynamicResource BorderSubtleBrush}"

@@ -25,6 +25,7 @@ public sealed record ProfileResponse(
     string UserDataDir,
     string FingerprintSeed,
     string FingerprintJson,
+    ResourceLimitConfig ResourceLimits,
     IReadOnlyList<Guid> ExtensionIds,
     IReadOnlyList<Guid> TagIds,
     string? StartupUrl,
@@ -44,6 +45,7 @@ public sealed class CreateProfileRequest
     public BrowserEngineType? BrowserEngine { get; set; }
     public string? FingerprintSeed { get; set; }
     public string? FingerprintJson { get; set; }
+    public ResourceLimitConfig? ResourceLimits { get; set; }
     public FingerprintOs? TargetOs { get; set; }
     public string? Timezone { get; set; }
     public string? Locale { get; set; }
@@ -62,6 +64,7 @@ public sealed class UpdateProfileRequest
     public BrowserEngineType? BrowserEngine { get; set; }
     public string? FingerprintSeed { get; set; }
     public string? FingerprintJson { get; set; }
+    public ResourceLimitConfig? ResourceLimits { get; set; }
     public IReadOnlyList<Guid>? ExtensionIds { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? StartupUrl { get; set; }
@@ -102,4 +105,5 @@ public sealed record ProfileStatusResponse(
     string? WsEndpoint,
     int? ProxyLocalPort,
     DateTimeOffset? StartedAt,
-    DateTimeOffset? LastStoppedAt);
+    DateTimeOffset? LastStoppedAt,
+    bool OverMemoryLimit = false);

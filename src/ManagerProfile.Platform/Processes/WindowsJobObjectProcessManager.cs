@@ -37,7 +37,8 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         Guid profileId,
         string executablePath,
         IReadOnlyList<string> arguments,
-        string? workingDirectory = null)
+        string? workingDirectory = null,
+        ProcessLaunchOptions? launchOptions = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -58,7 +59,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
             throw new InvalidOperationException($"Profile '{profileId}' already has a running managed process.");
         }
 
-        return StartWindows(profileId, executablePath, arguments, workingDirectory);
+        return StartWindows(profileId, executablePath, arguments, workingDirectory, launchOptions);
     }
 
     public bool IsRunning(Guid profileId) =>
@@ -137,7 +138,8 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         Guid profileId,
         string executablePath,
         IReadOnlyList<string> arguments,
-        string? workingDirectory)
+        string? workingDirectory,
+        ProcessLaunchOptions? launchOptions)
     {
         var jobHandle = WindowsJobObjectNative.CreateJobObjectW(IntPtr.Zero, lpName: null);
         if (jobHandle.IsInvalid)
@@ -150,7 +152,8 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         Process? process = null;
         try
         {
-            var limitInfo = WindowsJobObjectNative.CreateKillOnCloseLimitInfo();
+            var maxMemoryMb = launchOptions is { MaxMemoryMb: > 0 } ? launchOptions.MaxMemoryMb : 0;
+            var limitInfo = WindowsJobObjectNative.CreateLimitInfo(killOnClose: true, maxMemoryMb);
             var infoSize = (uint)Marshal.SizeOf<WindowsJobObjectNative.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
             if (!WindowsJobObjectNative.SetInformationJobObject(
                     jobHandle,
@@ -158,7 +161,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
                     ref limitInfo,
                     infoSize))
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to configure JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to configure Windows Job Object limits.");
             }
 
             var startInfo = new ProcessStartInfo
@@ -187,8 +190,14 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
                 throw new Win32Exception(err, $"Failed to assign PID {process.Id} to Windows Job Object.");
             }
 
+            if (launchOptions is not null)
+            {
+                ProcessPriorityHelper.TryApplyPriority(process, launchOptions.CpuPriority);
+            }
+
             var startedAt = DateTimeOffset.UtcNow;
-            var entry = new ManagedEntry(this, profileId, process, jobHandle, startedAt);
+            var maxMemoryBytes = maxMemoryMb > 0 ? maxMemoryMb * 1024L * 1024L : 0L;
+            var entry = new ManagedEntry(this, profileId, process, jobHandle, startedAt, maxMemoryBytes);
             if (!_entries.TryAdd(profileId, entry))
             {
                 TryTerminateAndDispose(process, jobHandle);
@@ -218,7 +227,9 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
             ProcessCount: processCount,
             StartedAt: entry.StartedAt,
             ExitedAt: entry.ExitedAt,
-            ExitCode: entry.ExitCode);
+            ExitCode: entry.ExitCode,
+            MaxMemoryBytes: entry.MaxMemoryBytes,
+            IsOverMemoryLimit: entry.MaxMemoryBytes > 0 && memoryBytes > entry.MaxMemoryBytes);
     }
 
     [SupportedOSPlatform("windows")]
@@ -442,7 +453,8 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
             Guid profileId,
             Process process,
             WindowsJobObjectNative.SafeJobHandle jobHandle,
-            DateTimeOffset startedAt)
+            DateTimeOffset startedAt,
+            long maxMemoryBytes)
         {
             _owner = owner;
             ProfileId = profileId;
@@ -450,6 +462,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
             JobHandle = jobHandle;
             ProcessId = process.Id;
             StartedAt = startedAt;
+            MaxMemoryBytes = maxMemoryBytes;
             Handle = new WindowsProcessHandle(this);
         }
 
@@ -458,6 +471,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         public Process Process { get; }
         public WindowsJobObjectNative.SafeJobHandle JobHandle { get; }
         public int ProcessId { get; }
+        public long MaxMemoryBytes { get; }
         public DateTimeOffset StartedAt { get; }
         public WindowsProcessHandle Handle { get; }
         public bool Disposed { get; private set; }

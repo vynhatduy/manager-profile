@@ -95,6 +95,11 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
                 break;
         }
 
+        if (context.ResourceLimits is not null)
+        {
+            AddResourceLimitFlags(args, context.ResourceLimits);
+        }
+
         foreach (var extra in context.ExtraArguments)
         {
             if (!string.IsNullOrWhiteSpace(extra))
@@ -109,6 +114,31 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
         }
 
         return args;
+    }
+
+    private static void AddResourceLimitFlags(List<string> args, ResourceLimitConfig limits)
+    {
+        if (limits.BlockImages)
+        {
+            args.Add("--blink-settings=imagesEnabled=false");
+        }
+
+        if (limits.BlockMedia)
+        {
+            args.Add("--mute-audio");
+            args.Add("--autoplay-policy=user-gesture-required");
+        }
+
+        if (limits.DisableGpu)
+        {
+            args.Add("--disable-gpu");
+        }
+
+        if (limits.MaxMemoryMb > 0)
+        {
+            var heapMb = Math.Max(64, (int)(limits.MaxMemoryMb * 0.75));
+            args.Add($"--js-flags=--max-old-space-size={heapMb}");
+        }
     }
 
     private static void AddPortableAntidetectFlags(List<string> args, FingerprintProfile? fp)

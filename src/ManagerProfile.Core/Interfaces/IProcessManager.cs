@@ -12,7 +12,8 @@ public interface IProcessManager : IAsyncDisposable
         Guid profileId,
         string executablePath,
         IReadOnlyList<string> arguments,
-        string? workingDirectory = null);
+        string? workingDirectory = null,
+        ProcessLaunchOptions? launchOptions = null);
 
     bool IsRunning(Guid profileId);
 

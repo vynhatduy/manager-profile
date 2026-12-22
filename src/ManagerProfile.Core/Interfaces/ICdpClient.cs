@@ -10,5 +10,6 @@ public interface ICdpClient : IAsyncDisposable
     Task ConnectAsync(string webSocketDebuggerUrl, CancellationToken cancellationToken = default);
     Task<JsonElement> SendCommandAsync(string method, object? parameters = null, CancellationToken cancellationToken = default);
     Task ApplyEmulationOverridesAsync(CdpEmulationOverrides overrides, CancellationToken cancellationToken = default);
+    Task ApplyBlockedUrlsAsync(IReadOnlyList<string> urlPatterns, CancellationToken cancellationToken = default);
     Task CloseAsync(CancellationToken cancellationToken = default);
 }
