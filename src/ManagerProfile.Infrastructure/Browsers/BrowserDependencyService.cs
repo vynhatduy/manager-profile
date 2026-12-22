@@ -1,0 +1,413 @@
+using System.Security.Cryptography;
+using ManagerProfile.Core.Browsers;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Platform.Browsers;
+
+namespace ManagerProfile.Infrastructure.Browsers;
+
+public sealed class BrowserDependencyService : IBrowserDependencyService
+{
+    private readonly IBrowserDependencyCatalog _catalog;
+    private readonly ICoreManager _coreManager;
+    private readonly IBrowserDetector _browserDetector;
+    private readonly IBrowserCoreRepository _coreRepository;
+    private readonly IProfileStorageService _profileStorage;
+    private readonly HttpClient _httpClient;
+    private readonly IFileSystemProbe _fileSystemProbe;
+    private readonly string _downloadsDirectory;
+
+    public BrowserDependencyService(
+        IBrowserDependencyCatalog catalog,
+        ICoreManager coreManager,
+        IBrowserDetector browserDetector,
+        IBrowserCoreRepository coreRepository,
+        IProfileStorageService profileStorage,
+        HttpClient httpClient,
+        IFileSystemProbe? fileSystemProbe = null,
+        string? downloadsDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(coreManager);
+        ArgumentNullException.ThrowIfNull(browserDetector);
+        ArgumentNullException.ThrowIfNull(coreRepository);
+        ArgumentNullException.ThrowIfNull(profileStorage);
+        ArgumentNullException.ThrowIfNull(httpClient);
+
+        _catalog = catalog;
+        _coreManager = coreManager;
+        _browserDetector = browserDetector;
+        _coreRepository = coreRepository;
+        _profileStorage = profileStorage;
+        _httpClient = httpClient;
+        _fileSystemProbe = fileSystemProbe ?? new SystemFileSystemProbe();
+
+        var baseDir = downloadsDirectory;
+        if (string.IsNullOrWhiteSpace(baseDir))
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(localAppData))
+            {
+                localAppData = AppContext.BaseDirectory;
+            }
+
+            baseDir = Path.Combine(localAppData, "ManagerProfile", "downloads", "browsers");
+        }
+
+        _downloadsDirectory = Path.GetFullPath(baseDir);
+    }
+
+    public async Task<BrowserDependencyStatus> IsReadyAsync(Profile profile, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return await IsEngineReadyAsync(profile.BrowserEngine, profile.BrowserCoreId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<BrowserDependencyStatus> IsEngineReadyAsync(
+        BrowserEngineType engineType,
+        Guid? preferredCoreId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var core = ResolveUsableCore(cores, engineType, preferredCoreId);
+        if (core is not null)
+        {
+            return new BrowserDependencyStatus(
+                IsReady: true,
+                EngineType: engineType,
+                Core: core,
+                RequiresDownload: false,
+                Message: "Đã sẵn sàng trên máy.");
+        }
+
+        var displayName = BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType);
+        return new BrowserDependencyStatus(
+            IsReady: false,
+            EngineType: engineType,
+            Core: null,
+            RequiresDownload: true,
+            Message: $"Chưa tải lõi {displayName} — sẽ tự động tải ở lần chạy đầu tiên.");
+    }
+
+    public async Task<BrowserDependencyResult> EnsureReadyAsync(
+        Profile profile,
+        IProgress<BrowserDependencyProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var displayName = BrowserCoreAvailabilityMessages.GetEngineDisplayName(profile.BrowserEngine);
+
+        try
+        {
+            progress?.Report(new BrowserDependencyProgress(
+                profile.BrowserEngine,
+                BrowserDependencyStage.Checking,
+                0, null, 0,
+                $"Đang kiểm tra {displayName}..."));
+
+            var initialStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+            if (initialStatus.IsReady && initialStatus.Core is not null)
+            {
+                await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
+                progress?.Report(new BrowserDependencyProgress(
+                    profile.BrowserEngine,
+                    BrowserDependencyStage.Completed,
+                    0, null, 100,
+                    $"{displayName} đã sẵn sàng."));
+                return new BrowserDependencyResult(true, initialStatus, initialStatus.Core, Message: initialStatus.Message);
+            }
+
+            // For system browsers, always re-scan first before attempting download.
+            if (profile.BrowserEngine != BrowserEngineType.PortableChromium)
+            {
+                try
+                {
+                    await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return BuildCancelled(profile.BrowserEngine, displayName, progress);
+                }
+                catch
+                {
+                    // Continue to catalog download fallback.
+                }
+
+                var rescannedStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+                if (rescannedStatus.IsReady && rescannedStatus.Core is not null)
+                {
+                    await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
+                    progress?.Report(new BrowserDependencyProgress(
+                        profile.BrowserEngine,
+                        BrowserDependencyStage.Completed,
+                        0, null, 100,
+                        $"Đã tìm thấy {displayName} trên máy."));
+                    return new BrowserDependencyResult(true, rescannedStatus, rescannedStatus.Core, Message: rescannedStatus.Message);
+                }
+            }
+
+            var entry = await _catalog.ResolveAsync(profile.BrowserEngine, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (entry is null || string.IsNullOrWhiteSpace(entry.DownloadUrl))
+            {
+                var msg = $"Chưa có nguồn tải tự động cho {displayName} trên nền tảng '{_catalog.GetCurrentRuntimeId()}'. Hãy vào mục 'Lõi trình duyệt' để đặt đường dẫn thủ công hoặc cấu hình mirror trong AppSettings.";
+                progress?.Report(new BrowserDependencyProgress(profile.BrowserEngine, BrowserDependencyStage.Failed, 0, null, null, msg));
+                return new BrowserDependencyResult(false, initialStatus, Message: msg);
+            }
+
+            if (entry.PackageKind == BrowserDependencyPackageKind.PortableArchive)
+            {
+                return await InstallPortableArchiveAsync(profile, entry, progress, cancellationToken).ConfigureAwait(false);
+            }
+
+            return await DownloadSystemInstallerAsync(profile, entry, progress, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return BuildCancelled(profile.BrowserEngine, displayName, progress);
+        }
+    }
+
+    private async Task<BrowserDependencyResult> InstallPortableArchiveAsync(
+        Profile profile,
+        BrowserDependencyEntry entry,
+        IProgress<BrowserDependencyProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var coreProgress = new Progress<CoreDownloadProgress>(p =>
+            {
+                var stage = p.Stage switch
+                {
+                    CoreDownloadStage.Downloading => BrowserDependencyStage.Downloading,
+                    CoreDownloadStage.VerifyingChecksum => BrowserDependencyStage.VerifyingChecksum,
+                    CoreDownloadStage.Extracting => BrowserDependencyStage.Extracting,
+                    CoreDownloadStage.Finalizing => BrowserDependencyStage.Registering,
+                    CoreDownloadStage.Completed => BrowserDependencyStage.Completed,
+                    _ => BrowserDependencyStage.Downloading,
+                };
+                var label = stage switch
+                {
+                    BrowserDependencyStage.Downloading => $"Đang tải {entry.DisplayName}...",
+                    BrowserDependencyStage.VerifyingChecksum => "Đang xác minh mã kiểm tra SHA-256...",
+                    BrowserDependencyStage.Extracting => "Đang giải nén vào thư mục lõi...",
+                    BrowserDependencyStage.Registering => "Đang đăng ký lõi trình duyệt...",
+                    BrowserDependencyStage.Completed => $"Hoàn tất cài đặt {entry.DisplayName}.",
+                    _ => p.Message ?? "Đang xử lý...",
+                };
+
+                progress?.Report(new BrowserDependencyProgress(
+                    entry.EngineType,
+                    stage,
+                    p.BytesReceived,
+                    p.TotalBytes,
+                    p.Percentage,
+                    label));
+            });
+
+            var installed = await _coreManager.InstallCoreAsync(new CorePackageDescriptor
+            {
+                Name = entry.DisplayName,
+                Version = entry.Version,
+                DownloadUrl = entry.DownloadUrl,
+                ExpectedSha256 = entry.ExpectedSha256,
+                ArchiveFormat = entry.ArchiveFormat,
+                RelativeExecutablePath = entry.RelativeExecutablePath,
+                EngineType = entry.EngineType,
+                SetAsDefault = true,
+                OverwriteExisting = true,
+            }, coreProgress, cancellationToken).ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(installed.ExecutablePath) ||
+                !_fileSystemProbe.FileExists(installed.ExecutablePath))
+            {
+                throw new InvalidOperationException($"Đã giải nén nhưng không tìm thấy tệp thực thi cho {entry.DisplayName}.");
+            }
+
+            _fileSystemProbe.EnsureExecutable(installed.ExecutablePath);
+            await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
+
+            var readyStatus = new BrowserDependencyStatus(true, entry.EngineType, installed, false, "Đã sẵn sàng trên máy.");
+            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Completed, 0, null, 100, $"Đã sẵn sàng {entry.DisplayName}."));
+            return new BrowserDependencyResult(true, readyStatus, installed, Message: $"Đã tải và chuẩn bị xong {entry.DisplayName}.");
+        }
+        catch (OperationCanceledException)
+        {
+            return BuildCancelled(entry.EngineType, entry.DisplayName, progress);
+        }
+        catch (Exception ex)
+        {
+            var msg = $"Tải hoặc giải nén {entry.DisplayName} thất bại: {ex.Message}";
+            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Failed, 0, null, null, msg));
+            var failedStatus = new BrowserDependencyStatus(false, entry.EngineType, null, true, msg);
+            return new BrowserDependencyResult(false, failedStatus, Message: msg);
+        }
+    }
+
+    private async Task<BrowserDependencyResult> DownloadSystemInstallerAsync(
+        Profile profile,
+        BrowserDependencyEntry entry,
+        IProgress<BrowserDependencyProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(_downloadsDirectory);
+        var fileName = InferInstallerFileName(entry);
+        var finalPath = Path.Combine(_downloadsDirectory, fileName);
+        var partPath = $"{finalPath}.part-{Guid.NewGuid():N}";
+
+        try
+        {
+            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Downloading, 0, null, 0, $"Đang tải bộ cài {entry.DisplayName}..."));
+
+            using var response = await _httpClient.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            var totalBytes = response.Content.Headers.ContentLength;
+            long received = 0;
+
+            await using (var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+            await using (var file = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                var buffer = new byte[81920];
+                while (true)
+                {
+                    var read = await remote.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    received += read;
+                    double? percent = totalBytes.HasValue && totalBytes.Value > 0
+                        ? Math.Clamp(received * 100d / totalBytes.Value, 0d, 100d)
+                        : null;
+                    progress?.Report(new BrowserDependencyProgress(
+                        entry.EngineType,
+                        BrowserDependencyStage.Downloading,
+                        received,
+                        totalBytes,
+                        percent,
+                        $"Đang tải {entry.DisplayName}..."));
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.ExpectedSha256))
+            {
+                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.VerifyingChecksum, received, totalBytes, 100, "Đang xác minh mã kiểm tra SHA-256..."));
+                var expected = CorePathSafety.NormalizeSha256(entry.ExpectedSha256);
+                await using var verifyStream = File.OpenRead(partPath);
+                var actual = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
+                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Mã SHA-256 không khớp (kỳ vọng {expected[..12]}..., thực tế {actual[..12]}...).");
+                }
+            }
+
+            File.Move(partPath, finalPath, overwrite: true);
+
+            // Re-scan once in case system already has it; otherwise instruct user to finish installing manually (never silent sudo).
+            await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
+            var afterStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+            if (afterStatus.IsReady && afterStatus.Core is not null)
+            {
+                await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
+                return new BrowserDependencyResult(true, afterStatus, afterStatus.Core, finalPath, Message: afterStatus.Message);
+            }
+
+            var manualMsg = $"Đã tải bộ cài {entry.DisplayName} tại '{finalPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Start lại (hoặc vào 'Lõi trình duyệt' để quét lại).";
+            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, received, totalBytes, 100, manualMsg));
+            return new BrowserDependencyResult(false, afterStatus, DownloadedFilePath: finalPath, RequiresManualInstall: true, Message: manualMsg);
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteFile(partPath);
+            return BuildCancelled(entry.EngineType, entry.DisplayName, progress);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteFile(partPath);
+            var msg = $"Tải bộ cài {entry.DisplayName} thất bại: {ex.Message}";
+            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Failed, 0, null, null, msg));
+            var failedStatus = new BrowserDependencyStatus(false, entry.EngineType, null, true, msg);
+            return new BrowserDependencyResult(false, failedStatus, Message: msg);
+        }
+    }
+
+    private BrowserCore? ResolveUsableCore(
+        IReadOnlyList<BrowserCore> cores,
+        BrowserEngineType engineType,
+        Guid? preferredCoreId)
+    {
+        bool IsUsable(BrowserCore c) =>
+            c.IsInstalled &&
+            !string.IsNullOrWhiteSpace(c.ExecutablePath) &&
+            _fileSystemProbe.FileExists(c.ExecutablePath) &&
+            _fileSystemProbe.IsExecutable(c.ExecutablePath);
+
+        if (preferredCoreId.HasValue)
+        {
+            var specific = cores.FirstOrDefault(c => c.Id == preferredCoreId.Value && c.EngineType == engineType && IsUsable(c));
+            if (specific is not null)
+            {
+                return specific;
+            }
+        }
+
+        return cores.FirstOrDefault(c => c.EngineType == engineType && c.IsDefault && IsUsable(c))
+               ?? cores.FirstOrDefault(c => c.EngineType == engineType && IsUsable(c));
+    }
+
+    private async Task EnsureUserDataDirAsync(Profile profile, CancellationToken cancellationToken)
+    {
+        await _profileStorage.CreateUserDataDirectoryAsync(profile.Id, profile.BrowserEngine, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static BrowserDependencyResult BuildCancelled(
+        BrowserEngineType engineType,
+        string displayName,
+        IProgress<BrowserDependencyProgress>? progress)
+    {
+        var msg = $"Đã hủy tải tài nguyên cho {displayName}. Profile chưa được mở.";
+        progress?.Report(new BrowserDependencyProgress(engineType, BrowserDependencyStage.Cancelled, 0, null, null, msg));
+        var status = new BrowserDependencyStatus(false, engineType, null, true, msg);
+        return new BrowserDependencyResult(false, status, WasCancelled: true, Message: msg);
+    }
+
+    private static string InferInstallerFileName(BrowserDependencyEntry entry)
+    {
+        var uriPath = Uri.TryCreate(entry.DownloadUrl, UriKind.Absolute, out var uri)
+            ? uri.AbsolutePath
+            : string.Empty;
+        var ext = Path.GetExtension(uriPath);
+        if (string.IsNullOrWhiteSpace(ext) || ext.Length > 10)
+        {
+            ext = entry.RuntimeId.StartsWith("win", StringComparison.OrdinalIgnoreCase)
+                ? ".exe"
+                : entry.RuntimeId.StartsWith("osx", StringComparison.OrdinalIgnoreCase)
+                    ? ".dmg"
+                    : ".deb";
+        }
+
+        return $"{entry.EngineType.ToString().ToLowerInvariant()}-{entry.RuntimeId}{ext}";
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Best-effort temp cleanup.
+        }
+    }
+}

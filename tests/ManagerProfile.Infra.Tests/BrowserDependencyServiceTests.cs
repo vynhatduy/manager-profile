@@ -1,0 +1,170 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Infrastructure.Browsers;
+using ManagerProfile.Infrastructure.Data;
+using ManagerProfile.Infrastructure.Data.Migrations;
+using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Storage;
+
+namespace ManagerProfile.Infra.Tests;
+
+public sealed class BrowserDependencyServiceTests : IDisposable
+{
+    private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"mp-deps-{Guid.NewGuid():N}");
+
+    public BrowserDependencyServiceTests() => Directory.CreateDirectory(_tempRoot);
+
+    [Fact]
+    public async Task EnsureReady_DownloadsVerifiesExtractsOnce_SkipsOnSecondStart_AndCleansOnErrorOrCancel()
+    {
+        var dbPath = Path.Combine(_tempRoot, "deps.db");
+        var coresDir = Path.Combine(_tempRoot, "cores");
+        var profilesDir = Path.Combine(_tempRoot, "profiles");
+        var downloadsDir = Path.Combine(_tempRoot, "downloads");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var profiles = new SqliteProfileRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var catalog = new DefaultBrowserDependencyCatalog(settings);
+        var rid = catalog.GetCurrentRuntimeId();
+
+        // Create tiny valid .zip archive containing a stub 'chrome' executable.
+        var zipBytes = CreateTinyCoreZip("chrome", "#!/bin/sh\necho ok\n");
+        var zipSha256 = Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant();
+
+        var handler = new MockHttpHandler(zipBytes);
+        using var httpClient = new HttpClient(handler);
+        var coreManager = new CoreManager(new CoreManagerOptions(coresDir), cores, httpClient);
+        var detector = new NoOpDetector();
+        var service = new BrowserDependencyService(catalog, coreManager, detector, cores, storage, httpClient, downloadsDirectory: downloadsDir);
+
+        // Configure per-engine AppSettings mirror override for PortableChromium.
+        var prefix = $"dependencies.portablechromium.{rid}";
+        await settings.SetAsync($"{prefix}.url", "https://mirror.local/portable-core.zip");
+        await settings.SetAsync($"{prefix}.sha256", zipSha256);
+        await settings.SetAsync($"{prefix}.version", "131.0.1");
+        await settings.SetAsync($"{prefix}.format", "Zip");
+        await settings.SetAsync($"{prefix}.kind", "PortableArchive");
+
+        var profile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Auto Dep Profile",
+            BrowserEngine = BrowserEngineType.PortableChromium,
+            UserDataDir = storage.GetUserDataDirectory(Guid.NewGuid(), BrowserEngineType.PortableChromium),
+        });
+
+        // 1. First Start: not ready -> downloads, verifies SHA-256, extracts, registers BrowserCores.
+        var statusBefore = await service.IsReadyAsync(profile);
+        Assert.False(statusBefore.IsReady);
+        Assert.True(statusBefore.RequiresDownload);
+
+        var stages = new List<BrowserDependencyStage>();
+        var progress = new SyncProgress(p => stages.Add(p.Stage));
+        var first = await service.EnsureReadyAsync(profile, progress);
+        Assert.True(first.Success, first.Message);
+        Assert.NotNull(first.Core);
+        Assert.True(File.Exists(first.Core!.ExecutablePath));
+        Assert.Equal(1, handler.CallCount);
+        Assert.Contains(BrowserDependencyStage.Downloading, stages);
+        Assert.Contains(BrowserDependencyStage.Completed, stages);
+
+        // 2. Second Start: already ready -> 0 extra HTTP requests!
+        var second = await service.EnsureReadyAsync(profile);
+        Assert.True(second.Success);
+        Assert.Equal(1, handler.CallCount);
+
+        // 3. Corrupt SHA-256 on system browser installer override -> fails, deletes .part temp, never ready.
+        var sysPrefix = $"dependencies.brave.{rid}";
+        await settings.SetAsync($"{sysPrefix}.url", "https://mirror.local/brave-installer.deb");
+        await settings.SetAsync($"{sysPrefix}.sha256", new string('f', 64));
+        await settings.SetAsync($"{sysPrefix}.kind", "Installer");
+
+        var braveProfile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Brave Missing",
+            BrowserEngine = BrowserEngineType.Brave,
+            UserDataDir = storage.GetUserDataDirectory(Guid.NewGuid(), BrowserEngineType.Brave),
+        });
+
+        var badResult = await service.EnsureReadyAsync(braveProfile);
+        Assert.False(badResult.Success);
+        Assert.Contains("SHA-256", badResult.Message);
+        if (Directory.Exists(downloadsDir))
+        {
+            Assert.Empty(Directory.GetFiles(downloadsDir, "*.part-*"));
+        }
+
+        // 4. Cancellation mid-download -> returns WasCancelled=true and cleans temp files.
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var cancelledResult = await service.EnsureReadyAsync(braveProfile, cancellationToken: cts.Token);
+        Assert.False(cancelledResult.Success);
+        Assert.True(cancelledResult.WasCancelled);
+
+        connFactory.ClearPools();
+    }
+
+    private static byte[] CreateTinyCoreZip(string entryName, string content)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var entry = zip.CreateEntry(entryName);
+            using var s = entry.Open();
+            s.Write(Encoding.UTF8.GetBytes(content));
+        }
+
+        return ms.ToArray();
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempRoot))
+        {
+            try { Directory.Delete(_tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class SyncProgress(Action<BrowserDependencyProgress> handler) : IProgress<BrowserDependencyProgress>
+    {
+        public void Report(BrowserDependencyProgress value) => handler(value);
+    }
+
+    private sealed class MockHttpHandler(byte[] payload) : HttpMessageHandler
+    {
+        public int CallCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CallCount++;
+            var resp = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload),
+            };
+            resp.Content.Headers.ContentLength = payload.Length;
+            return Task.FromResult(resp);
+        }
+    }
+
+    private sealed class NoOpDetector : IBrowserDetector
+    {
+        public Task<IReadOnlyList<BrowserDetectionResult>> DetectAllAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<BrowserDetectionResult>>([]);
+        public Task<BrowserDetectionResult> DetectAsync(BrowserEngineType engineType, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<BrowserDetectionResult> SetManualPathAsync(BrowserEngineType engineType, string executablePath, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task ClearManualPathAsync(BrowserEngineType engineType, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<BrowserCore>> SyncSystemBrowsersAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<BrowserCore>>([]);
+    }
+}

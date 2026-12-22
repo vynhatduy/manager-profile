@@ -52,7 +52,8 @@ public partial class App : Application
                 },
                 windowSynchronizer: services.WindowSynchronizer,
                 cloudSyncService: services.CloudSync,
-                autoProfileConfigurator: services.AutoProfileConfigurator);
+                autoProfileConfigurator: services.AutoProfileConfigurator,
+                browserDependencyService: services.BrowserDependencyService);
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -121,7 +122,7 @@ public partial class App : Application
             _telemetryTimer.Tick += (_, _) => dashboard.RefreshTelemetry();
             _telemetryTimer.Start();
 
-            _ = InitializeServicesAsync(services, viewModel);
+            _ = InitializeServicesAsync(desktop, mainWindow, services, viewModel);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -130,11 +131,46 @@ public partial class App : Application
     private void OnThemeChanged(object? sender, bool isDarkTheme) =>
         RequestedThemeVariant = isDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
 
-    private static async Task InitializeServicesAsync(AppServices services, MainWindowViewModel viewModel)
+    private static async Task InitializeServicesAsync(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        MainWindow mainWindow,
+        AppServices services,
+        MainWindowViewModel viewModel)
     {
         try
         {
             var (schemaVersion, isDarkTheme, apiError) = await services.InitializeAsync().ConfigureAwait(false);
+
+            var (isConfigured, savedPath, issue) = await ManagerProfile.Infrastructure.Storage.ProfileStoragePathProvider
+                .LoadAndCheckConfiguredAsync(services.AppSettings)
+                .ConfigureAwait(false);
+
+            if (!isConfigured)
+            {
+                var confirmed = await Dispatcher.UIThread.InvokeAsync(async () =>
+                {
+                    mainWindow.IsEnabled = false;
+                    var dialog = new FirstRunSetupDialog();
+                    var setupVm = new FirstRunSetupViewModel(
+                        services.AppSettings,
+                        services.ProfileStoragePathProvider,
+                        initialPath: savedPath,
+                        initialNotice: issue,
+                        folderPicker: dialog.PickFolderAsync,
+                        onCompleted: _ => dialog.Close());
+                    dialog.AttachViewModel(setupVm);
+                    await dialog.ShowDialog(mainWindow).ConfigureAwait(true);
+                    mainWindow.IsEnabled = setupVm.IsConfirmed;
+                    return setupVm.IsConfirmed;
+                }).ConfigureAwait(false);
+
+                if (!confirmed)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() => desktop.Shutdown());
+                    return;
+                }
+            }
+
             await viewModel.Dashboard.LoadAsync().ConfigureAwait(false);
             if (viewModel.SettingsPage is not null)
             {

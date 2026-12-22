@@ -25,6 +25,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly IProfileStorageService _profileStorage;
     private readonly IFingerprintGenerator _fingerprintGenerator;
     private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
+    private readonly IBrowserDependencyService? _browserDependencyService;
     private readonly Func<Task>? _onSaved;
     private readonly Action<Action> _dispatchToUi;
 
@@ -45,7 +46,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         IFingerprintGenerator fingerprintGenerator,
         Func<Task>? onSaved = null,
         Action<Action>? dispatchToUi = null,
-        IAutoProfileConfigurator? autoProfileConfigurator = null)
+        IAutoProfileConfigurator? autoProfileConfigurator = null,
+        IBrowserDependencyService? browserDependencyService = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -67,6 +69,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _profileStorage = profileStorage;
         _fingerprintGenerator = fingerprintGenerator;
         _autoProfileConfigurator = autoProfileConfigurator;
+        _browserDependencyService = browserDependencyService;
         _onSaved = onSaved;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -234,6 +237,12 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private string _autoConfigMessage = string.Empty;
 
     [ObservableProperty]
+    private string _engineReadinessHint = string.Empty;
+
+    [ObservableProperty]
+    private bool _isEngineReady = true;
+
+    [ObservableProperty]
     private bool _blockImages;
 
     [ObservableProperty]
@@ -268,6 +277,31 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
         RebuildPortableCoreOptions(preferredCoreId: null);
         GenerateRandomFingerprint(keepSeed: true);
+        _ = RefreshEngineReadinessHintAsync();
+    }
+
+    private async Task RefreshEngineReadinessHintAsync()
+    {
+        if (_browserDependencyService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var status = await _browserDependencyService
+                .IsEngineReadyAsync(SelectedEngine, SelectedPortableCoreOption?.Value)
+                .ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                IsEngineReady = status.IsReady;
+                EngineReadinessHint = status.Message;
+            });
+        }
+        catch
+        {
+            // Non-fatal UI hint.
+        }
     }
 
     public async Task OpenForCreateAsync(CancellationToken cancellationToken = default)
@@ -306,6 +340,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
             OnPropertyChanged(nameof(CanManageCookiesNow));
             GenerateRandomFingerprint(keepSeed: false);
+            _ = RefreshEngineReadinessHintAsync();
             IsOpen = true;
         });
     }

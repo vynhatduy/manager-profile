@@ -692,5 +692,8 @@
 
         <!-- Quick Auto-Profile Batch Modal -->
         <views:QuickAutoProfileDialog DataContext="{Binding QuickAutoProfile}" ZIndex="50" />
+
+        <!-- Auto Dependency Download Progress Modal -->
+        <views:DependencyDownloadDialog DataContext="{Binding DependencyDownload}" ZIndex="60" />
     </Grid>
 </UserControl>

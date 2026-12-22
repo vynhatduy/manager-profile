@@ -48,7 +48,16 @@ public sealed class AppServices : IAsyncDisposable
         CoreManagerOptions = new CoreManagerOptions();
         CoreManager = new CoreManager(CoreManagerOptions, BrowserCores, _httpClient);
         ProfileStorageOptions = new ProfileStorageOptions();
-        ProfileStorage = new ProfileStorageService(ProfileStorageOptions, Profiles, Extensions);
+        ProfileStoragePathProvider = new ProfileStoragePathProvider(ProfileStorageOptions.ProfilesRootDirectory);
+        ProfileStorage = new ProfileStorageService(ProfileStoragePathProvider, Profiles, Extensions);
+        BrowserDependencyCatalog = new DefaultBrowserDependencyCatalog(AppSettings);
+        BrowserDependencyService = new BrowserDependencyService(
+            BrowserDependencyCatalog,
+            CoreManager,
+            BrowserDetector,
+            BrowserCores,
+            ProfileStorage,
+            _httpClient);
         FingerprintGenerator = new FingerprintGenerator();
         AutoProfileConfigurator = new AutoProfileConfigurator(
             Profiles,
@@ -90,6 +99,7 @@ public sealed class AppServices : IAsyncDisposable
             ProfileStorage = ProfileStorage,
             FingerprintGenerator = FingerprintGenerator,
             BrowserLauncher = BrowserLauncher,
+            BrowserDependencyService = BrowserDependencyService,
         }, apiOptions);
 
         AutomationScheduler = new AutomationSchedulerService(
@@ -119,7 +129,10 @@ public sealed class AppServices : IAsyncDisposable
     public CoreManagerOptions CoreManagerOptions { get; }
     public ICoreManager CoreManager { get; }
     public ProfileStorageOptions ProfileStorageOptions { get; }
+    public IProfileStoragePathProvider ProfileStoragePathProvider { get; }
     public IProfileStorageService ProfileStorage { get; }
+    public IBrowserDependencyCatalog BrowserDependencyCatalog { get; }
+    public IBrowserDependencyService BrowserDependencyService { get; }
     public IFingerprintGenerator FingerprintGenerator { get; }
     public IAutoProfileConfigurator AutoProfileConfigurator { get; }
     public IWindowLayoutCalculator WindowLayoutCalculator { get; }
@@ -142,6 +155,15 @@ public sealed class AppServices : IAsyncDisposable
         var schemaVersion = await Migrator.GetCurrentSchemaVersionAsync(cancellationToken).ConfigureAwait(false);
         var savedTheme = await AppSettings.GetAsync(ThemeSettingKey, cancellationToken).ConfigureAwait(false);
         var isDarkTheme = !string.Equals(savedTheme, "Light", StringComparison.OrdinalIgnoreCase);
+
+        // Apply previously configured profiles root immediately if valid.
+        var (rootConfigured, configuredPath, _) = await ManagerProfile.Infrastructure.Storage.ProfileStoragePathProvider
+            .LoadAndCheckConfiguredAsync(AppSettings, cancellationToken)
+            .ConfigureAwait(false);
+        if (rootConfigured && !string.IsNullOrWhiteSpace(configuredPath))
+        {
+            ProfileStoragePathProvider.UpdateProfilesRoot(configuredPath);
+        }
 
         // Ensure system browser entries exist in SQLite before first profile creation.
         try
