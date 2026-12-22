@@ -1,0 +1,328 @@
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Validation;
+using Microsoft.Data.Sqlite;
+
+namespace ManagerProfile.Infrastructure.Data.Repositories;
+
+public sealed class SqliteProfileRepository : IProfileRepository
+{
+    private const string SelectColumns = """
+        p.Id, p.Name, p.GroupId, p.ProxyId, p.BrowserCoreId, p.BrowserEngine,
+        p.UserDataDir, p.FingerprintSeed, p.FingerprintJson, p.ExtensionIdsJson,
+        p.StartupUrl, p.Notes, p.Status, p.LastStartedAt, p.LastStoppedAt,
+        p.CreatedAt, p.UpdatedAt
+        """;
+
+    private readonly SqliteConnectionFactory _connectionFactory;
+
+    public SqliteProfileRepository(SqliteConnectionFactory connectionFactory)
+    {
+        ArgumentNullException.ThrowIfNull(connectionFactory);
+        _connectionFactory = connectionFactory;
+    }
+
+    public async Task<Profile> CreateAsync(Profile profile, CancellationToken cancellationToken = default)
+    {
+        EntityValidator.ValidateProfile(profile);
+        if (profile.Id == Guid.Empty)
+        {
+            profile.Id = Guid.NewGuid();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        profile.CreatedAt = now;
+        profile.UpdatedAt = now;
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Profiles (
+                Id, Name, GroupId, ProxyId, BrowserCoreId, BrowserEngine,
+                UserDataDir, FingerprintSeed, FingerprintJson, ExtensionIdsJson,
+                StartupUrl, Notes, Status, LastStartedAt, LastStoppedAt,
+                CreatedAt, UpdatedAt
+            ) VALUES (
+                $id, $name, $groupId, $proxyId, $browserCoreId, $browserEngine,
+                $userDataDir, $fingerprintSeed, $fingerprintJson, $extensionIdsJson,
+                $startupUrl, $notes, $status, $lastStartedAt, $lastStoppedAt,
+                $createdAt, $updatedAt
+            );
+            """;
+        BindCommon(cmd, profile);
+        cmd.Parameters.AddWithValue("$createdAt", SqliteValueHelper.ToIsoUtc(profile.CreatedAt));
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return profile;
+    }
+
+    public async Task<Profile?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.Id = $id;";
+        cmd.Parameters.AddWithValue("$id", SqliteValueHelper.ToGuidString(id));
+
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Map(reader) : null;
+    }
+
+    public async Task<IReadOnlyList<Profile>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p ORDER BY p.CreatedAt DESC;";
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Profile>> GetByGroupAsync(Guid groupId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.GroupId = $groupId ORDER BY p.Name COLLATE NOCASE;";
+        cmd.Parameters.AddWithValue("$groupId", SqliteValueHelper.ToGuidString(groupId));
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Profile>> GetByTagAsync(Guid tagId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT {SelectColumns}
+            FROM Profiles p
+            INNER JOIN ProfileTags pt ON pt.ProfileId = p.Id
+            WHERE pt.TagId = $tagId
+            ORDER BY p.Name COLLATE NOCASE;
+            """;
+        cmd.Parameters.AddWithValue("$tagId", SqliteValueHelper.ToGuidString(tagId));
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Profile>> GetByEngineAsync(BrowserEngineType engineType, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.BrowserEngine = $engine ORDER BY p.Name COLLATE NOCASE;";
+        cmd.Parameters.AddWithValue("$engine", engineType.ToString());
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Profile>> GetByStatusAsync(ProfileStatus status, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.Status = $status ORDER BY p.Name COLLATE NOCASE;";
+        cmd.Parameters.AddWithValue("$status", status.ToString());
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Profile>> SearchAsync(string query, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return await GetAllAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var escaped = $"%{SqliteValueHelper.EscapeLikePattern(query.Trim())}%";
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT {SelectColumns}
+            FROM Profiles p
+            WHERE p.Name LIKE $pattern ESCAPE '\'
+               OR COALESCE(p.Notes, '') LIKE $pattern ESCAPE '\'
+            ORDER BY p.Name COLLATE NOCASE;
+            """;
+        cmd.Parameters.AddWithValue("$pattern", escaped);
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> UpdateAsync(Profile profile, CancellationToken cancellationToken = default)
+    {
+        EntityValidator.ValidateProfile(profile);
+        profile.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Profiles
+            SET Name = $name,
+                GroupId = $groupId,
+                ProxyId = $proxyId,
+                BrowserCoreId = $browserCoreId,
+                BrowserEngine = $browserEngine,
+                UserDataDir = $userDataDir,
+                FingerprintSeed = $fingerprintSeed,
+                FingerprintJson = $fingerprintJson,
+                ExtensionIdsJson = $extensionIdsJson,
+                StartupUrl = $startupUrl,
+                Notes = $notes,
+                Status = $status,
+                LastStartedAt = $lastStartedAt,
+                LastStoppedAt = $lastStoppedAt,
+                UpdatedAt = $updatedAt
+            WHERE Id = $id;
+            """;
+        BindCommon(cmd, profile);
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM Profiles WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$id", SqliteValueHelper.ToGuidString(id));
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetTagIdsAsync(Guid profileId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT TagId FROM ProfileTags WHERE ProfileId = $profileId ORDER BY TagId;";
+        cmd.Parameters.AddWithValue("$profileId", SqliteValueHelper.ToGuidString(profileId));
+
+        var results = new List<Guid>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            results.Add(SqliteValueHelper.ParseGuid(reader.GetString(0)));
+        }
+
+        return results;
+    }
+
+    public async Task SetTagsAsync(Guid profileId, IEnumerable<Guid> tagIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tagIds);
+        var distinctTagIds = tagIds.Distinct().ToArray();
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnsureProfileExistsAsync(connection, transaction, profileId, cancellationToken).ConfigureAwait(false);
+
+            await using var deleteCmd = connection.CreateCommand();
+            deleteCmd.Transaction = transaction;
+            deleteCmd.CommandText = "DELETE FROM ProfileTags WHERE ProfileId = $profileId;";
+            deleteCmd.Parameters.AddWithValue("$profileId", SqliteValueHelper.ToGuidString(profileId));
+            await deleteCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+            if (distinctTagIds.Length > 0)
+            {
+                await using var insertCmd = connection.CreateCommand();
+                insertCmd.Transaction = transaction;
+                insertCmd.CommandText = "INSERT INTO ProfileTags (ProfileId, TagId) VALUES ($profileId, $tagId);";
+                var profileParam = insertCmd.Parameters.Add("$profileId", SqliteType.Text);
+                profileParam.Value = SqliteValueHelper.ToGuidString(profileId);
+                var tagParam = insertCmd.Parameters.Add("$tagId", SqliteType.Text);
+
+                foreach (var tagId in distinctTagIds)
+                {
+                    tagParam.Value = SqliteValueHelper.ToGuidString(tagId);
+                    await insertCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task AddTagAsync(Guid profileId, Guid tagId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "INSERT OR IGNORE INTO ProfileTags (ProfileId, TagId) VALUES ($profileId, $tagId);";
+        cmd.Parameters.AddWithValue("$profileId", SqliteValueHelper.ToGuidString(profileId));
+        cmd.Parameters.AddWithValue("$tagId", SqliteValueHelper.ToGuidString(tagId));
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> RemoveTagAsync(Guid profileId, Guid tagId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM ProfileTags WHERE ProfileId = $profileId AND TagId = $tagId;";
+        cmd.Parameters.AddWithValue("$profileId", SqliteValueHelper.ToGuidString(profileId));
+        cmd.Parameters.AddWithValue("$tagId", SqliteValueHelper.ToGuidString(tagId));
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    private static async Task EnsureProfileExistsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        Guid profileId,
+        CancellationToken cancellationToken)
+    {
+        await using var existsCmd = connection.CreateCommand();
+        existsCmd.Transaction = transaction;
+        existsCmd.CommandText = "SELECT 1 FROM Profiles WHERE Id = $id LIMIT 1;";
+        existsCmd.Parameters.AddWithValue("$id", SqliteValueHelper.ToGuidString(profileId));
+        var exists = await existsCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        if (exists is null)
+        {
+            throw new InvalidOperationException($"Profile '{profileId}' does not exist.");
+        }
+    }
+
+    private static void BindCommon(SqliteCommand cmd, Profile profile)
+    {
+        cmd.Parameters.AddWithValue("$id", SqliteValueHelper.ToGuidString(profile.Id));
+        cmd.Parameters.AddWithValue("$name", profile.Name);
+        cmd.Parameters.AddWithValue("$groupId", SqliteValueHelper.ToNullableGuidParam(profile.GroupId));
+        cmd.Parameters.AddWithValue("$proxyId", SqliteValueHelper.ToNullableGuidParam(profile.ProxyId));
+        cmd.Parameters.AddWithValue("$browserCoreId", SqliteValueHelper.ToNullableGuidParam(profile.BrowserCoreId));
+        cmd.Parameters.AddWithValue("$browserEngine", profile.BrowserEngine.ToString());
+        cmd.Parameters.AddWithValue("$userDataDir", profile.UserDataDir);
+        cmd.Parameters.AddWithValue("$fingerprintSeed", profile.FingerprintSeed ?? string.Empty);
+        cmd.Parameters.AddWithValue("$fingerprintJson", string.IsNullOrEmpty(profile.FingerprintJson) ? "{}" : profile.FingerprintJson);
+        cmd.Parameters.AddWithValue("$extensionIdsJson", string.IsNullOrEmpty(profile.ExtensionIdsJson) ? "[]" : profile.ExtensionIdsJson);
+        cmd.Parameters.AddWithValue("$startupUrl", SqliteValueHelper.ToNullableParam(profile.StartupUrl));
+        cmd.Parameters.AddWithValue("$notes", SqliteValueHelper.ToNullableParam(profile.Notes));
+        cmd.Parameters.AddWithValue("$status", profile.Status.ToString());
+        cmd.Parameters.AddWithValue("$lastStartedAt", SqliteValueHelper.ToNullableIsoUtcParam(profile.LastStartedAt));
+        cmd.Parameters.AddWithValue("$lastStoppedAt", SqliteValueHelper.ToNullableIsoUtcParam(profile.LastStoppedAt));
+        cmd.Parameters.AddWithValue("$updatedAt", SqliteValueHelper.ToIsoUtc(profile.UpdatedAt));
+    }
+
+    private static async Task<IReadOnlyList<Profile>> ReadListAsync(SqliteCommand cmd, CancellationToken cancellationToken)
+    {
+        var results = new List<Profile>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            results.Add(Map(reader));
+        }
+
+        return results;
+    }
+
+    private static Profile Map(SqliteDataReader reader) => new()
+    {
+        Id = SqliteValueHelper.ParseGuid(reader.GetString(0)),
+        Name = reader.GetString(1),
+        GroupId = SqliteValueHelper.GetNullableGuid(reader, 2),
+        ProxyId = SqliteValueHelper.GetNullableGuid(reader, 3),
+        BrowserCoreId = SqliteValueHelper.GetNullableGuid(reader, 4),
+        BrowserEngine = SqliteValueHelper.ParseEnum<BrowserEngineType>(reader.GetString(5), "BrowserEngine"),
+        UserDataDir = reader.GetString(6),
+        FingerprintSeed = reader.GetString(7),
+        FingerprintJson = reader.GetString(8),
+        ExtensionIdsJson = reader.GetString(9),
+        StartupUrl = SqliteValueHelper.GetNullableString(reader, 10),
+        Notes = SqliteValueHelper.GetNullableString(reader, 11),
+        Status = SqliteValueHelper.ParseEnum<ProfileStatus>(reader.GetString(12), "Status"),
+        LastStartedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 13),
+        LastStoppedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 14),
+        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(15)),
+        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(16)),
+    };
+}

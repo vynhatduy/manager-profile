@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ManagerProfile.Infrastructure</RootNamespace>
+    <AssemblyName>ManagerProfile.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ManagerProfile.Core\ManagerProfile.Core.csproj" />
+    <ProjectReference Include="..\ManagerProfile.Platform\ManagerProfile.Platform.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ManagerProfile.Api</RootNamespace>
+    <AssemblyName>ManagerProfile.Api</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ManagerProfile.Core\ManagerProfile.Core.csproj" />
+    <ProjectReference Include="..\ManagerProfile.Infrastructure\ManagerProfile.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
