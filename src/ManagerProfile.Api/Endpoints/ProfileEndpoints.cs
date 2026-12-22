@@ -4,6 +4,7 @@ using ManagerProfile.Api.Models;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -257,6 +258,15 @@ internal static class ProfileEndpoints
             return BadRequest("invalid_resource_limits", "Invalid resource_limits configuration.", limitErrors);
         }
 
+        var startupUrls = req.StartupUrls is not null
+            ? StartupUrlsHelper.Normalize(req.StartupUrls)
+            : StartupUrlsHelper.Parse(null, req.StartupUrl);
+        var urlErrors = StartupUrlsHelper.Validate(startupUrls);
+        if (urlErrors.Count > 0)
+        {
+            return BadRequest("validation_error", "Invalid startup_urls configuration.", urlErrors);
+        }
+
         var profileId = Guid.NewGuid();
         var userDataDir = await deps.ProfileStorage
             .CreateUserDataDirectoryAsync(profileId, engine, ct)
@@ -275,7 +285,8 @@ internal static class ProfileEndpoints
             FingerprintJson = fingerprintJson,
             ResourceLimitJson = resourceLimits.ToJson(),
             ExtensionIdsJson = SerializeGuidList(req.ExtensionIds),
-            StartupUrl = NormalizeOptionalText(req.StartupUrl),
+            StartupUrl = StartupUrlsHelper.GetPrimaryUrl(startupUrls) ?? NormalizeOptionalText(req.StartupUrl),
+            StartupUrlsJson = StartupUrlsHelper.Serialize(startupUrls),
             Notes = NormalizeOptionalText(req.Notes),
             Status = ProfileStatus.Stopped,
         };
@@ -433,9 +444,32 @@ internal static class ProfileEndpoints
             profile.ExtensionIdsJson = SerializeGuidList(req.ExtensionIds);
         }
 
-        if (req.StartupUrl is not null)
+        if (req.StartupUrls is not null)
         {
-            profile.StartupUrl = NormalizeOptionalText(req.StartupUrl);
+            var normalizedUrls = StartupUrlsHelper.Normalize(req.StartupUrls);
+            var urlErrors = StartupUrlsHelper.Validate(normalizedUrls);
+            if (urlErrors.Count > 0)
+            {
+                return BadRequest("validation_error", "Invalid startup_urls configuration.", urlErrors);
+            }
+
+            profile.StartupUrlsJson = StartupUrlsHelper.Serialize(normalizedUrls);
+            profile.StartupUrl = StartupUrlsHelper.GetPrimaryUrl(normalizedUrls);
+        }
+        else if (req.StartupUrl is not null)
+        {
+            var trimmedUrl = NormalizeOptionalText(req.StartupUrl);
+            if (trimmedUrl is not null)
+            {
+                var urlErrors = StartupUrlsHelper.Validate([trimmedUrl]);
+                if (urlErrors.Count > 0)
+                {
+                    return BadRequest("validation_error", "Invalid startup_url value.", urlErrors);
+                }
+            }
+
+            profile.StartupUrl = trimmedUrl;
+            profile.StartupUrlsJson = trimmedUrl is null ? "[]" : StartupUrlsHelper.Serialize([trimmedUrl]);
         }
 
         if (req.Notes is not null)
@@ -566,6 +600,7 @@ internal static class ProfileEndpoints
                 ExtensionPaths = extensionPaths,
                 Headless = req?.Headless ?? defaultHeadless,
                 StartUrl = req?.StartUrl,
+                StartupUrls = req?.StartupUrls is { Count: > 0 } ? StartupUrlsHelper.Normalize(req.StartupUrls) : [],
                 DisableBraveShieldsAndRewards = req?.DisableBraveShieldsAndRewards ?? true,
                 TimezoneOverride = req?.TimezoneOverride,
                 LocaleOverride = req?.LocaleOverride,
@@ -765,6 +800,7 @@ internal static class ProfileEndpoints
             ExtensionIds: ParseGuidList(profile.ExtensionIdsJson),
             TagIds: tagIds,
             StartupUrl: profile.StartupUrl,
+            StartupUrls: StartupUrlsHelper.Parse(profile.StartupUrlsJson, profile.StartupUrl),
             Notes: profile.Notes,
             Status: profile.Status,
             LastStartedAt: profile.LastStartedAt,

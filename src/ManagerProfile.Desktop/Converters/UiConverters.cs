@@ -57,3 +57,21 @@ public sealed class HexToBrushConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+public sealed class DrawerWidthConverter : IValueConverter
+{
+    public static readonly DrawerWidthConverter Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is double hostWidth && !double.IsNaN(hostWidth) && hostWidth > 0)
+        {
+            return Math.Clamp(hostWidth * 0.74, 620.0, 1080.0);
+        }
+
+        return 820.0;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}

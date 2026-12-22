@@ -16,6 +16,7 @@ public sealed class Profile
     public string ResourceLimitJson { get; set; } = "{}";
     public string ExtensionIdsJson { get; set; } = "[]";
     public string? StartupUrl { get; set; }
+    public string StartupUrlsJson { get; set; } = "[]";
     public string? Notes { get; set; }
     public ProfileStatus Status { get; set; } = ProfileStatus.Stopped;
     public DateTimeOffset? LastStartedAt { get; set; }

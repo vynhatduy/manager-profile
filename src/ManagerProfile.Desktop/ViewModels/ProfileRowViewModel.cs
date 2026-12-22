@@ -13,6 +13,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private readonly Func<ProfileRowViewModel, Task>? _cloneAction;
     private readonly Func<ProfileRowViewModel, Task>? _cloudPushAction;
     private readonly Func<ProfileRowViewModel, Task>? _cloudPullAction;
+    private readonly Action<ProfileRowViewModel>? _deleteAction;
 
     public ProfileRowViewModel(
         Guid id,
@@ -33,11 +34,15 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         Func<ProfileRowViewModel, Task>? editAction = null,
         Func<ProfileRowViewModel, Task>? cloneAction = null,
         Func<ProfileRowViewModel, Task>? cloudPushAction = null,
-        Func<ProfileRowViewModel, Task>? cloudPullAction = null)
+        Func<ProfileRowViewModel, Task>? cloudPullAction = null,
+        DateTimeOffset? createdAt = null,
+        FingerprintOs osType = FingerprintOs.Windows,
+        Action<ProfileRowViewModel>? deleteAction = null)
     {
         Id = id;
         Name = name;
         Notes = notes;
+        NotesDisplay = string.IsNullOrWhiteSpace(notes) ? "—" : notes.Trim();
         EngineType = engineType;
         var badge = BrowserIconCatalog.GetBadge(engineType);
         EngineDisplayName = badge.DisplayName;
@@ -46,13 +51,29 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         EngineIconPath = badge.PathData;
 
         GroupId = groupId;
-        GroupName = string.IsNullOrWhiteSpace(groupName) ? "—" : groupName;
+        GroupName = string.IsNullOrWhiteSpace(groupName) ? "Chưa phân nhóm" : groupName;
         TagIds = tagIds;
         TagNames = tagNames;
         TagsSummary = tagNames.Count > 0 ? string.Join(", ", tagNames) : "—";
-        ProxyDisplay = string.IsNullOrWhiteSpace(proxyDisplay) ? "Direct" : proxyDisplay;
+        ProxyDisplay = string.IsNullOrWhiteSpace(proxyDisplay) ? "Trực tiếp" : proxyDisplay;
         ProxyCountryCode = string.IsNullOrWhiteSpace(proxyCountryCode) ? string.Empty : proxyCountryCode.ToUpperInvariant();
         UserDataDir = userDataDir;
+        CreatedAt = createdAt ?? DateTimeOffset.UtcNow;
+        CreatedAtDisplay = CreatedAt.ToLocalTime().ToString("dd/MM HH:mm");
+
+        OsType = osType;
+        OsDisplayName = osType switch
+        {
+            FingerprintOs.MacOS => "macOS",
+            FingerprintOs.Linux => "Linux",
+            _ => "Windows",
+        };
+        OsIconPath = osType switch
+        {
+            FingerprintOs.MacOS => AppIconCatalog.OsMacOs,
+            FingerprintOs.Linux => AppIconCatalog.OsLinux,
+            _ => AppIconCatalog.OsWindows,
+        };
 
         _status = status;
         _ramBytes = ramBytes;
@@ -62,17 +83,20 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _cloneAction = cloneAction;
         _cloudPushAction = cloudPushAction;
         _cloudPullAction = cloudPullAction;
+        _deleteAction = deleteAction;
 
         ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
         EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
         CloneCommand = new AsyncRelayCommand(ExecuteCloneAsync, () => !IsBusy);
         CloudPushCommand = new AsyncRelayCommand(ExecuteCloudPushAsync, () => !IsBusy && !IsCloudBusy);
         CloudPullCommand = new AsyncRelayCommand(ExecuteCloudPullAsync, () => !IsBusy && !IsCloudBusy);
+        DeleteCommand = new RelayCommand(ExecuteDelete, () => !IsBusy);
     }
 
     public Guid Id { get; }
     public string Name { get; }
     public string? Notes { get; }
+    public string NotesDisplay { get; }
     public string ShortId => Id.ToString("N")[..8];
     public BrowserEngineType EngineType { get; }
     public string EngineDisplayName { get; }
@@ -88,12 +112,21 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public string ProxyCountryCode { get; }
     public bool HasCountryCode => !string.IsNullOrEmpty(ProxyCountryCode);
     public string UserDataDir { get; }
+    public DateTimeOffset CreatedAt { get; }
+    public string CreatedAtDisplay { get; }
+    public FingerprintOs OsType { get; }
+    public string OsDisplayName { get; }
+    public string OsIconPath { get; }
 
     public IAsyncRelayCommand ToggleCommand { get; }
     public IAsyncRelayCommand EditCommand { get; }
     public IAsyncRelayCommand CloneCommand { get; }
     public IAsyncRelayCommand CloudPushCommand { get; }
     public IAsyncRelayCommand CloudPullCommand { get; }
+    public IRelayCommand DeleteCommand { get; }
+
+    [ObservableProperty]
+    private int _sequenceNumber;
 
     [ObservableProperty]
     private bool _isSelected;
@@ -106,7 +139,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private ProfileCloudSyncState _cloudSyncState = ProfileCloudSyncState.NotConfigured;
 
     [ObservableProperty]
-    private string _cloudSyncTooltip = "Cloud Sync not checked";
+    private string _cloudSyncTooltip = "Chưa kiểm tra Cloud Sync";
 
     [ObservableProperty]
     private bool _isCloudBusy;
@@ -129,11 +162,14 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRunning))]
+    [NotifyPropertyChangedFor(nameof(IsActionLoading))]
     [NotifyPropertyChangedFor(nameof(CanStart))]
     [NotifyPropertyChangedFor(nameof(CanStop))]
     [NotifyPropertyChangedFor(nameof(StatusLabel))]
+    [NotifyPropertyChangedFor(nameof(StatusDisplayText))]
     [NotifyPropertyChangedFor(nameof(RamDisplay))]
     [NotifyPropertyChangedFor(nameof(ActionButtonText))]
+    [NotifyPropertyChangedFor(nameof(ActionButtonDisplayText))]
     private ProfileStatus _status;
 
     [ObservableProperty]
@@ -149,9 +185,11 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private bool _isBusy;
 
     public bool IsRunning => Status == ProfileStatus.Running;
+    public bool IsActionLoading => Status is ProfileStatus.Starting or ProfileStatus.Stopping;
     public bool CanStart => !IsBusy && Status is ProfileStatus.Stopped or ProfileStatus.Error;
     public bool CanStop => !IsBusy && Status == ProfileStatus.Running;
 
+    // Preserved for legacy ViewModel test compatibility.
     public string StatusLabel => Status switch
     {
         ProfileStatus.Running => "Running",
@@ -161,12 +199,30 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _ => "Stopped",
     };
 
+    public string StatusDisplayText => Status switch
+    {
+        ProfileStatus.Running => "Đang mở",
+        ProfileStatus.Starting => "Đang mở...",
+        ProfileStatus.Stopping => "Đang dừng...",
+        ProfileStatus.Error => "Lỗi",
+        _ => "Đã dừng",
+    };
+
     public string RamDisplay =>
         Status == ProfileStatus.Running
             ? $"{Math.Max(0L, RamBytes) / (1024d * 1024d):0.0} MB"
             : "—";
 
+    // Preserved for legacy ViewModel test compatibility.
     public string ActionButtonText => IsRunning ? "Stop" : "Start";
+
+    public string ActionButtonDisplayText => Status switch
+    {
+        ProfileStatus.Running => "Dừng",
+        ProfileStatus.Starting => "Đang mở...",
+        ProfileStatus.Stopping => "Đang dừng...",
+        _ => "Mở",
+    };
 
     partial void OnIsSelectedChanged(bool value) => _selectionChanged?.Invoke(this);
 
@@ -177,6 +233,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         CloneCommand.NotifyCanExecuteChanged();
         CloudPushCommand.NotifyCanExecuteChanged();
         CloudPullCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsCloudBusyChanged(bool value)
@@ -199,4 +256,6 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     private Task ExecuteCloudPullAsync() =>
         _cloudPullAction is not null ? _cloudPullAction(this) : Task.CompletedTask;
+
+    private void ExecuteDelete() => _deleteAction?.Invoke(this);
 }

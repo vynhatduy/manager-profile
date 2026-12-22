@@ -279,6 +279,40 @@ public sealed class LocalApiServerTests
         Assert.Equal(IPAddress.Any, LocalApiServer.ResolveBindAddress("0.0.0.0", allowNonLoopback: true));
     }
 
+    [Fact]
+    public async Task StartupUrls_RoundTripAndValidation_WorkViaLocalRestApi()
+    {
+        await using var fixture = await TestApiFixture.CreateAsync(new LocalApiOptions { Port = 0 });
+
+        using var invalidResp = await fixture.PostJsonAsync("/api/v1/profiles", new
+        {
+            name = "Bad URLs Profile",
+            startup_urls = new[] { "javascript:alert(1)" },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+
+        using var createResp = await fixture.PostJsonAsync("/api/v1/profiles", new
+        {
+            name = "Multi URL Profile",
+            startup_urls = new[] { "https://alpha.example", "http://beta.example/path", "https://alpha.example" },
+        });
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        using var createdDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+        var id = createdDoc.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal("https://alpha.example", createdDoc.RootElement.GetProperty("startup_url").GetString());
+        var urls = createdDoc.RootElement.GetProperty("startup_urls").EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToArray();
+        Assert.Equal(["https://alpha.example", "http://beta.example/path"], urls);
+
+        using var updateResp = await fixture.PutJsonAsync($"/api/v1/profiles/{id}", new
+        {
+            startup_urls = new[] { "https://gamma.example" },
+        });
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+        using var updatedDoc = JsonDocument.Parse(await updateResp.Content.ReadAsStringAsync());
+        Assert.Equal("https://gamma.example", updatedDoc.RootElement.GetProperty("startup_url").GetString());
+        Assert.Single(updatedDoc.RootElement.GetProperty("startup_urls").EnumerateArray());
+    }
+
     private static void AssertSingleProfile(JsonDocument doc, Guid expectedId)
     {
         using (doc)

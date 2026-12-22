@@ -152,4 +152,30 @@ public sealed class ChromiumArgumentBuilderTests
 
         Assert.Equal(0, allocator.AllocatedCount);
     }
+
+    [Fact]
+    public void Build_AppendsMultipleValidStartupUrlsAtEnd_FiltersUnsafeAndDeduplicates()
+    {
+        var args = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.Chrome,
+            UserDataDir = "/profiles/urls",
+            RemoteDebuggingPort = 9244,
+            StartupUrls =
+            [
+                "https://first.example/page",
+                "--evil-flag",
+                "javascript:alert(1)",
+                "http://second.example:8080/home",
+                "https://first.example/page",
+            ],
+            StartUrl = "https://first.example/page",
+        });
+
+        Assert.Equal("https://first.example/page", args[^2]);
+        Assert.Equal("http://second.example:8080/home", args[^1]);
+        Assert.DoesNotContain("--evil-flag", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(1, args.Count(a => a == "https://first.example/page"));
+    }
 }

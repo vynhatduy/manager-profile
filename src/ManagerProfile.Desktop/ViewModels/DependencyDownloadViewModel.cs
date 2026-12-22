@@ -21,9 +21,11 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
     private string _bytesSummary = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PercentDisplay))]
     private double _progressPercent;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PercentDisplay))]
     private bool _isIndeterminate = true;
 
     [ObservableProperty]
@@ -46,6 +48,14 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isStepCompleted;
+
+    public string PercentDisplay =>
+        IsIndeterminate
+            ? "Đang chuẩn bị..."
+            : $"{Math.Clamp((int)Math.Round(ProgressPercent), 0, 100)}%";
+
+    public string DescriptionText =>
+        "Đang tải và cập nhật lõi trình duyệt, cửa sổ sẽ tự động mở ngay khi hoàn tất...";
 
     public CancellationToken Begin(string engineDisplayName, CancellationTokenSource? externalCts = null)
     {

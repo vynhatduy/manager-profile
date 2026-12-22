@@ -6,384 +6,273 @@
              x:Class="ManagerProfile.Desktop.Views.ProfilesDashboardView"
              x:DataType="vm:ProfilesDashboardViewModel">
     <UserControl.Styles>
-        <Style Selector="Border.kpi-card">
-            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="14,10" />
-        </Style>
-        <Style Selector="Border.status-pill">
-            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="8,3" />
-        </Style>
-        <Style Selector="Border.status-pill.running">
-            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
-        </Style>
-        <Style Selector="TextBlock.status-label">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="11" />
+        <Style Selector="Button.cta-primary">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="18,8" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="TextBlock.status-label.running">
-            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        <Style Selector="Button.cta-primary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
         </Style>
-        <Style Selector="Border.cloud-pill">
-            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="7,2" />
-        </Style>
-        <Style Selector="Border.cloud-pill.synced">
-            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
-        </Style>
-        <Style Selector="Border.cloud-pill.locked">
-            <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
-        </Style>
-        <Style Selector="Border.cloud-pill.error">
-            <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
-        </Style>
-        <Style Selector="TextBlock.cloud-label">
+        <Style Selector="Button.tab-link">
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="10" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="4,8" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
         </Style>
-        <Style Selector="TextBlock.cloud-label.synced">
-            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        <Style Selector="Button.tab-link:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
-        <Style Selector="TextBlock.cloud-label.locked">
-            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-        </Style>
-        <Style Selector="TextBlock.cloud-label.error">
-            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-        </Style>
-        <Style Selector="Button.row-action">
-            <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
+        <Style Selector="Button.tab-link.active">
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Padding" Value="9,4" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TabIndicatorBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <Style Selector="Button.row-action.running">
+        <Style Selector="Button.icon-tool">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="7" />
+        </Style>
+        <Style Selector="Button.icon-tool:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.open-btn">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.open-btn.loading">
+            <Setter Property="Background" Value="{DynamicResource TealBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TealBrush}" />
+        </Style>
+        <Style Selector="Button.open-btn.running">
             <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
         </Style>
     </UserControl.Styles>
 
     <Grid>
-        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,16" RowSpacing="12">
-            <!-- Summary Strip -->
-            <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
-                <Border Grid.Column="0" Classes="kpi-card">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="Tổng Profile" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="{Binding TotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="1" Classes="kpi-card">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="Đang chạy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="{Binding RunningCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="2" Classes="kpi-card">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="Đã dừng" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="{Binding StoppedCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="3" Classes="kpi-card">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="RAM trình duyệt" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="{Binding TotalRamDisplay}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- Compact Streamlined Toolbar -->
-            <Border Grid.Row="1"
-                    Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="12,10">
-                <StackPanel Spacing="10">
-                    <!-- Row 1: Primary CTAs + Advanced Tools Menu -->
-                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-                        <Button Grid.Column="0"
-                                Command="{Binding QuickCreateOneProfileCommand}"
-                                Padding="13,6"
-                                CornerRadius="6"
-                                FontSize="12"
-                                FontWeight="SemiBold"
-                                Background="{DynamicResource AccentBrush}"
-                                Foreground="{DynamicResource AccentForegroundBrush}"
-                                ToolTip.Tip="Tạo ngay 1 Profile với trình duyệt tối ưu, Fingerprint nhất quán và Proxy Live ít dùng nhất">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                          Foreground="{DynamicResource AccentForegroundBrush}" />
-                                <TextBlock Text="+ Tạo nhanh ngẫu nhiên" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button Grid.Column="1"
-                                Command="{Binding NewProfileCommand}"
-                                Padding="12,6"
-                                CornerRadius="6"
-                                FontSize="12"
-                                FontWeight="SemiBold"
-                                Background="{DynamicResource AccentBgBrush}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                ToolTip.Tip="Mở form tạo Profile tùy chỉnh (Cơ bản / Nâng cao)">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                          Foreground="{DynamicResource AccentBrush}" />
-                                <TextBlock Text="Tạo tùy chỉnh" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button Grid.Column="2"
-                                IsVisible="{Binding HasAutoProfileConfigurator}"
-                                Command="{Binding OpenQuickBatchDialogCommand}"
-                                Padding="10,6"
-                                CornerRadius="6"
-                                FontSize="12"
-                                ToolTip.Tip="Tạo nhanh 1–50 profile một lần, tự chia đều Proxy Live">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Layers}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                <TextBlock Text="Hàng loạt" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <!-- Grouped Advanced Tools (Right Side) -->
-                        <Button Grid.Column="4"
-                                Padding="10,6"
-                                CornerRadius="6"
-                                FontSize="12"
-                                ToolTip.Tip="Sắp xếp các cửa sổ trình duyệt đang chạy (ưu tiên dòng đang chọn)">
-                            <Button.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                    <MenuItem Header="Tự động chia lưới (Auto Grid)" Command="{Binding TileAutoGridCommand}" />
-                                    <MenuItem Header="Lưới tùy chỉnh (N × M)" Command="{Binding TileCustomGridCommand}" />
-                                    <MenuItem Header="Xếp tầng (Cascade)" Command="{Binding TileCascadeCommand}" />
-                                </MenuFlyout>
-                            </Button.Flyout>
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.TileGrid}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                <TextBlock Text="Sắp xếp" VerticalAlignment="Center" />
-                                <PathIcon Width="10" Height="10"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button Grid.Column="5"
-                                Command="{Binding OpenWindowSyncCommand}"
-                                Padding="10,6"
-                                CornerRadius="6"
-                                FontSize="12"
-                                ToolTip.Tip="Window Sync: Đồng bộ click chuột, cuộn và gõ phím từ cửa sổ chính (Master) sang nhiều cửa sổ phụ">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.SyncLink}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                <TextBlock Text="Đồng bộ" VerticalAlignment="Center" />
-                                <Border IsVisible="{Binding IsSyncActive}"
-                                        Background="{DynamicResource SuccessBgBrush}"
-                                        CornerRadius="8"
-                                        Padding="5,1">
-                                    <TextBlock Text="ON" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
-                                </Border>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Grid.Column="6"
-                                IsVisible="{Binding HasCloudSync}"
-                                Command="{Binding RefreshCloudStatusesCommand}"
-                                Padding="10,6"
-                                CornerRadius="6"
-                                FontSize="12"
-                                ToolTip.Tip="Cloud Sync: Làm mới trạng thái đồng bộ &amp; khóa phiên từ S3/R2/SFTP">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.CloudRefresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                <TextBlock Text="Cloud" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </Grid>
-
-                    <!-- Row 2: Search & Filters -->
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <CheckBox Content="Chọn tất cả"
-                                  IsChecked="{Binding SelectAllVisible}"
-                                  Margin="0,0,12,0"
-                                  VerticalAlignment="Center"
-                                  FontSize="12"
-                                  Foreground="{DynamicResource TextPrimaryBrush}" />
-
-                        <Grid Margin="0,0,8,0">
-                            <TextBox Text="{Binding SearchQuery}"
-                                     Watermark="Tìm tên, ghi chú, nhóm, proxy..."
-                                     Width="230"
-                                     Padding="28,5,8,5"
-                                     FontSize="12" />
+        <!-- Main Rounded Workspace Card -->
+        <Border Margin="14,14,14,12"
+                Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                ClipToBounds="True">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                <!-- Row 0: Top Primary CTA & Search Bar -->
+                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="20,16,20,10" ColumnSpacing="12">
+                    <Button Grid.Column="0" Classes="cta-primary" ToolTip.Tip="Tạo hồ sơ mới">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuItem Header="Tạo hồ sơ tùy chỉnh" Command="{Binding NewProfileCommand}" />
+                                <MenuItem Header="Tạo nhanh ngẫu nhiên 1 chạm" Command="{Binding QuickCreateOneProfileCommand}" />
+                                <MenuItem Header="Tạo nhanh hàng loạt (1–50)" Command="{Binding OpenQuickBatchDialogCommand}" IsVisible="{Binding HasAutoProfileConfigurator}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                        <StackPanel Orientation="Horizontal" Spacing="7">
                             <PathIcon Width="13" Height="13"
-                                      Margin="9,0,0,0"
-                                      HorizontalAlignment="Left"
-                                      VerticalAlignment="Center"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource AccentForegroundBrush}" />
+                            <TextBlock Text="Tạo mới" VerticalAlignment="Center" />
+                            <PathIcon Width="10" Height="10"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource AccentForegroundBrush}" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Rounded Search Box with Integrated Filter Toggle -->
+                    <Border Grid.Column="2"
+                            Background="{DynamicResource InputBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="20"
+                            Padding="10,2,6,2"
+                            Width="310">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding SearchQuery}"
+                                     Watermark="Tìm tên, nhóm, thẻ, proxy..."
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     FontSize="12"
+                                     VerticalAlignment="Center"
+                                     Padding="4,5" />
+                            <PathIcon Grid.Column="1"
+                                      Width="14" Height="14"
                                       IsHitTestVisible="False"
                                       Data="{Binding Source={x:Static vm:AppIconCatalog.Search}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}" />
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="2,0" />
+                            <Button Grid.Column="2"
+                                    Classes="icon-tool"
+                                    Command="{Binding ToggleFilterPanelCommand}"
+                                    Padding="6"
+                                    ToolTip.Tip="Mở / đóng bộ lọc nâng cao">
+                                <PathIcon Width="13" Height="13"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.FilterFunnel}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
                         </Grid>
+                    </Border>
+                </Grid>
 
-                        <ComboBox ItemsSource="{Binding GroupFilters}"
-                                  SelectedItem="{Binding SelectedGroupFilter}"
-                                  Width="135"
-                                  Margin="0,0,6,0"
-                                  FontSize="12" />
+                <!-- Row 1: Quick Filter Underline Tabs & Compact Action Cluster -->
+                <Border Grid.Row="1"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1"
+                        Margin="20,0,20,0">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="18">
+                            <Button Classes="tab-link"
+                                    Classes.active="{Binding IsTabAll}"
+                                    Command="{Binding SelectQuickTabCommand}"
+                                    CommandParameter="{x:Static vm:DashboardQuickTab.All}"
+                                    Content="Tất cả" />
+                            <Button Classes="tab-link"
+                                    Classes.active="{Binding IsTabRunning}"
+                                    Command="{Binding SelectQuickTabCommand}"
+                                    CommandParameter="{x:Static vm:DashboardQuickTab.Running}"
+                                    Content="Đang mở" />
+                            <Button Classes="tab-link"
+                                    Classes.active="{Binding IsTabGroup}"
+                                    Command="{Binding SelectQuickTabCommand}"
+                                    CommandParameter="{x:Static vm:DashboardQuickTab.Group}"
+                                    Content="Nhóm" />
+                            <Button Classes="tab-link"
+                                    Classes.active="{Binding IsTabTag}"
+                                    Command="{Binding SelectQuickTabCommand}"
+                                    CommandParameter="{x:Static vm:DashboardQuickTab.Tag}"
+                                    Content="Thẻ" />
+                        </StackPanel>
 
-                        <ComboBox ItemsSource="{Binding TagFilters}"
-                                  SelectedItem="{Binding SelectedTagFilter}"
-                                  Width="120"
-                                  Margin="0,0,6,0"
-                                  FontSize="12" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Button Classes="icon-tool" ToolTip.Tip="Sắp xếp cửa sổ đang chạy">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="Tự động chia lưới (Auto Grid)" Command="{Binding TileAutoGridCommand}" />
+                                        <MenuItem Header="Lưới tùy chỉnh (N × M)" Command="{Binding TileCustomGridCommand}" />
+                                        <MenuItem Header="Xếp tầng (Cascade)" Command="{Binding TileCascadeCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.TileGrid}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
 
-                        <ComboBox ItemsSource="{Binding EngineFilters}"
-                                  SelectedItem="{Binding SelectedEngineFilter}"
-                                  Width="125"
-                                  Margin="0,0,6,0"
-                                  FontSize="12" />
+                            <Button Classes="icon-tool"
+                                    Command="{Binding OpenWindowSyncCommand}"
+                                    ToolTip.Tip="Đồng bộ thao tác cửa sổ (Window Sync)">
+                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                    <PathIcon Width="15" Height="15"
+                                              Data="{Binding Source={x:Static vm:AppIconCatalog.SyncLink}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                    <Border IsVisible="{Binding IsSyncActive}"
+                                            Width="6" Height="6"
+                                            CornerRadius="3"
+                                            Background="{DynamicResource SuccessBrush}"
+                                            VerticalAlignment="Top" />
+                                </StackPanel>
+                            </Button>
 
-                        <ComboBox ItemsSource="{Binding StatusFilters}"
-                                  SelectedItem="{Binding SelectedStatusFilter}"
-                                  Width="112"
-                                  Margin="0,0,8,0"
-                                  FontSize="12" />
+                            <Button Classes="icon-tool"
+                                    IsVisible="{Binding HasCloudSync}"
+                                    Command="{Binding RefreshCloudStatusesCommand}"
+                                    ToolTip.Tip="Làm mới trạng thái Cloud Sync">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.CloudRefresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
 
-                        <Button Content="Xóa lọc"
-                                Command="{Binding ClearFiltersCommand}"
-                                Padding="9,5"
-                                Margin="0,0,6,0"
-                                CornerRadius="6"
-                                FontSize="12" />
+                            <Button Classes="icon-tool"
+                                    Command="{Binding LoadCommand}"
+                                    ToolTip.Tip="Làm mới danh sách">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
 
-                        <Button Command="{Binding LoadCommand}"
-                                Padding="8,5"
-                                CornerRadius="6"
-                                ToolTip.Tip="Làm mới danh sách">
-                            <PathIcon Width="13" Height="13"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                        </Button>
+                            <Button Classes="icon-tool" Padding="9,5" ToolTip.Tip="Thêm thao tác">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="Tạo nhanh ngẫu nhiên 1 chạm" Command="{Binding QuickCreateOneProfileCommand}" />
+                                        <MenuItem Header="Tạo nhanh hàng loạt" Command="{Binding OpenQuickBatchDialogCommand}" IsVisible="{Binding HasAutoProfileConfigurator}" />
+                                        <Separator />
+                                        <MenuItem Header="Cloud Push đã chọn" Command="{Binding CloudPushSelectedCommand}" IsVisible="{Binding HasCloudSync}" />
+                                        <MenuItem Header="Cloud Pull đã chọn" Command="{Binding CloudPullSelectedCommand}" IsVisible="{Binding HasCloudSync}" />
+                                        <MenuItem Header="Mở khóa Cloud đã chọn" Command="{Binding ForceUnlockSelectedCommand}" IsVisible="{Binding HasCloudSync}" />
+                                        <Separator />
+                                        <MenuItem Header="Xóa bộ lọc" Command="{Binding ClearFiltersCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="Thêm" FontSize="12" VerticalAlignment="Center" />
+                                    <PathIcon Width="10" Height="10"
+                                              Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Row 2: Contextual Filter Strips (Group / Tag / Filter Funnel) -->
+                <StackPanel Grid.Row="2" Margin="20,8,20,4" Spacing="6">
+                    <WrapPanel IsVisible="{Binding ShowQuickGroupStrip}" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Lọc theo nhóm:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox ItemsSource="{Binding GroupFilters}" SelectedItem="{Binding SelectedGroupFilter}" Width="200" FontSize="12" />
                     </WrapPanel>
+
+                    <WrapPanel IsVisible="{Binding ShowQuickTagStrip}" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Lọc theo thẻ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox ItemsSource="{Binding TagFilters}" SelectedItem="{Binding SelectedTagFilter}" Width="200" FontSize="12" />
+                    </WrapPanel>
+
+                    <Border IsVisible="{Binding IsFilterPanelOpen}"
+                            Background="{DynamicResource SurfaceBgBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,8">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox ItemsSource="{Binding GroupFilters}" SelectedItem="{Binding SelectedGroupFilter}" Width="145" Margin="0,0,8,0" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding TagFilters}" SelectedItem="{Binding SelectedTagFilter}" Width="130" Margin="0,0,8,0" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding EngineFilters}" SelectedItem="{Binding SelectedEngineFilter}" Width="140" Margin="0,0,8,0" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}" Width="125" Margin="0,0,8,0" FontSize="12" />
+                            <Button Content="Xóa lọc" Command="{Binding ClearFiltersCommand}" Padding="10,5" CornerRadius="8" FontSize="12" />
+                        </WrapPanel>
+                    </Border>
                 </StackPanel>
-            </Border>
 
-            <!-- Contextual Bulk Action Bar -->
-            <Border Grid.Row="2"
-                    IsVisible="{Binding HasSelection}"
-                    Background="{DynamicResource AccentBgBrush}"
-                    BorderBrush="{DynamicResource AccentBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="14,8">
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding SelectionSummary}"
-                               VerticalAlignment="Center"
-                               Margin="0,0,14,0"
-                               FontWeight="SemiBold"
-                               FontSize="13"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <Button Command="{Binding StartSelectedCommand}"
-                            Padding="10,5" Margin="0,0,6,0" CornerRadius="6" FontSize="12"
-                            Background="{DynamicResource SuccessBgBrush}"
-                            Foreground="{DynamicResource SuccessBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Play}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                      Foreground="{DynamicResource SuccessBrush}" />
-                            <TextBlock Text="Mở" />
-                        </StackPanel>
-                    </Button>
-                    <Button Command="{Binding StopSelectedCommand}"
-                            Padding="10,5" Margin="0,0,6,0" CornerRadius="6" FontSize="12"
-                            Background="{DynamicResource WarningBgBrush}"
-                            Foreground="{DynamicResource WarningBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Stop}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                      Foreground="{DynamicResource WarningBrush}" />
-                            <TextBlock Text="Dừng" />
-                        </StackPanel>
-                    </Button>
-                    <Button IsVisible="{Binding HasCloudSync}"
-                            Command="{Binding CloudPushSelectedCommand}"
-                            Padding="10,5" Margin="0,0,6,0" CornerRadius="6" FontSize="12">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.CloudUp}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                            <TextBlock Text="Push" />
-                        </StackPanel>
-                    </Button>
-                    <Button IsVisible="{Binding HasCloudSync}"
-                            Command="{Binding CloudPullSelectedCommand}"
-                            Padding="10,5" Margin="0,0,6,0" CornerRadius="6" FontSize="12">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.CloudDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                            <TextBlock Text="Pull" />
-                        </StackPanel>
-                    </Button>
-                    <Button IsVisible="{Binding HasCloudSync}"
-                            Command="{Binding ForceUnlockSelectedCommand}"
-                            Padding="10,5" Margin="0,0,6,0" CornerRadius="6" FontSize="12"
-                            Background="{DynamicResource WarningBgBrush}"
-                            Foreground="{DynamicResource WarningBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Unlock}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                      Foreground="{DynamicResource WarningBrush}" />
-                            <TextBlock Text="Mở khóa" />
-                        </StackPanel>
-                    </Button>
-                    <Button Command="{Binding RequestDeleteSelectedCommand}"
-                            Padding="10,5" Margin="0,0,6,0" CornerRadius="6" FontSize="12"
-                            Background="{DynamicResource DangerBgBrush}"
-                            Foreground="{DynamicResource DangerBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Width="12" Height="12"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Trash}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                      Foreground="{DynamicResource DangerBrush}" />
-                            <TextBlock Text="Xóa" />
-                        </StackPanel>
-                    </Button>
-                    <Button Content="Bỏ chọn"
-                            Command="{Binding ClearSelectionCommand}"
-                            Padding="9,5" CornerRadius="6" FontSize="12" />
-                </WrapPanel>
-            </Border>
-
-            <!-- Native DataGrid + Friendly Empty States -->
-            <Border Grid.Row="3"
-                    Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    ClipToBounds="True">
-                <Grid>
-                    <DataGrid ItemsSource="{Binding FilteredProfiles}"
+                <!-- Row 3: Clean Spacious DataGrid + Empty States -->
+                <Grid Grid.Row="3" Margin="20,4,20,0">
+                    <DataGrid ItemsSource="{Binding PagedProfiles}"
                               AutoGenerateColumns="False"
                               GridLinesVisibility="Horizontal"
                               HeadersVisibility="Column"
                               CanUserResizeColumns="True"
                               CanUserSortColumns="True"
-                              RowHeight="46"
+                              RowHeight="52"
                               BorderThickness="0"
-                              Background="Transparent">
+                              Background="Transparent"
+                              IsReadOnly="True">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="" Width="44" CanUserResize="False">
+                            <DataGridTemplateColumn Width="44" CanUserResize="False">
+                                <DataGridTemplateColumn.Header>
+                                    <CheckBox IsChecked="{Binding SelectAllVisible, Mode=TwoWay}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
@@ -393,15 +282,43 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Profile" Width="2*" SortMemberPath="Name">
+                            <DataGridTextColumn Header="STT"
+                                                Width="58"
+                                                Binding="{Binding SequenceNumber}" />
+
+                            <DataGridTemplateColumn Header="Nhóm" Width="120" SortMemberPath="GroupName">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="1">
-                                            <TextBlock Text="{Binding Name}"
-                                                       FontWeight="SemiBold"
-                                                       FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding GroupName}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTemplateColumn Header="Tên hồ sơ" Width="1.6*" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="13"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <Border IsVisible="{Binding IsCloudLockedByOther}"
+                                                        Background="{DynamicResource WarningBgBrush}"
+                                                        CornerRadius="5"
+                                                        Padding="4,1"
+                                                        ToolTip.Tip="{Binding CloudSyncTooltip}">
+                                                    <PathIcon Width="10" Height="10"
+                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Lock}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                              Foreground="{DynamicResource WarningBrush}" />
+                                                </Border>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding ShortId}"
                                                        FontSize="10"
                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -410,49 +327,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Trình duyệt" Width="130" SortMemberPath="EngineDisplayName">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <Border Background="{DynamicResource BadgeBgBrush}"
-                                                CornerRadius="6"
-                                                Padding="8,4"
-                                                Margin="6,0"
-                                                HorizontalAlignment="Left"
-                                                VerticalAlignment="Center"
-                                                ToolTip.Tip="{Binding EngineDisplayName}">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <PathIcon Width="14" Height="14"
-                                                          Data="{Binding EngineIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                                          Foreground="{Binding EngineAccentHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
-                                                <TextBlock Text="{Binding EngineShortLabel}"
-                                                           FontSize="12"
-                                                           FontWeight="Medium"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <DataGridTemplateColumn Header="Nhóm / Thẻ" Width="1.3*" SortMemberPath="GroupName">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="1">
-                                            <TextBlock Text="{Binding GroupName}"
-                                                       FontSize="12"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding TagsSummary}"
-                                                       FontSize="11"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <DataGridTemplateColumn Header="Proxy / Quốc gia" Width="1.3*" SortMemberPath="ProxyDisplay">
+                            <DataGridTemplateColumn Header="Proxy" Width="1.3*" SortMemberPath="ProxyDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
@@ -464,7 +339,7 @@
                                                 <TextBlock Text="{Binding ProxyCountryCode}"
                                                            FontSize="10"
                                                            FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                           Foreground="{DynamicResource AccentBrush}" />
                                             </Border>
                                             <TextBlock Text="{Binding ProxyDisplay}"
                                                        FontSize="12"
@@ -476,97 +351,95 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Trạng thái / RAM" Width="185" SortMemberPath="StatusLabel">
+                            <DataGridTemplateColumn Header="Thẻ" Width="115" SortMemberPath="TagsSummary">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                        <TextBlock Text="{Binding TagsSummary}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTemplateColumn Header="Ghi chú" Width="1.1*" SortMemberPath="NotesDisplay">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                        <TextBlock Text="{Binding NotesDisplay}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTextColumn Header="Ngày tạo"
+                                                Width="104"
+                                                Binding="{Binding CreatedAtDisplay}" />
+
+                            <DataGridTemplateColumn Header="Hệ thống" Width="122" SortMemberPath="OsDisplayName">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
-                                            <Border Classes="status-pill" Classes.running="{Binding IsRunning}">
-                                                <TextBlock Classes="status-label" Classes.running="{Binding IsRunning}" Text="{Binding StatusLabel}" />
-                                            </Border>
-                                            <TextBlock Text="{Binding RamDisplay}"
+                                            <PathIcon Width="14" Height="14"
+                                                      Data="{Binding OsIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                                      ToolTip.Tip="{Binding OsDisplayName}" />
+                                            <TextBlock IsVisible="{Binding IsRunning}"
+                                                       Text="{Binding RamDisplay}"
                                                        FontSize="11"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource SuccessBrush}"
                                                        VerticalAlignment="Center" />
                                             <Border IsVisible="{Binding IsOverMemoryLimit}"
                                                     Background="{DynamicResource WarningBgBrush}"
-                                                    CornerRadius="6"
-                                                    Padding="5,2"
-                                                    VerticalAlignment="Center"
-                                                    ToolTip.Tip="RAM tiến trình đang vượt ngưỡng Max Memory MB đã đặt.">
-                                                <StackPanel Orientation="Horizontal" Spacing="3">
-                                                    <PathIcon Width="11" Height="11"
-                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Warning}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                                              Foreground="{DynamicResource WarningBrush}" />
-                                                    <TextBlock Text="RAM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
-                                                </StackPanel>
+                                                    CornerRadius="4"
+                                                    Padding="3,1"
+                                                    ToolTip.Tip="RAM đang vượt ngưỡng giới hạn đã cấu hình.">
+                                                <PathIcon Width="11" Height="11"
+                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Warning}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                          Foreground="{DynamicResource WarningBrush}" />
                                             </Border>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Cloud" Width="148" SortMemberPath="CloudSyncLabel">
+                            <DataGridTemplateColumn Header="Mở" Width="142" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                            <Border Classes="cloud-pill"
-                                                    Classes.synced="{Binding IsCloudSynced}"
-                                                    Classes.locked="{Binding IsCloudLockedByOther}"
-                                                    Classes.error="{Binding IsCloudError}"
-                                                    ToolTip.Tip="{Binding CloudSyncTooltip}">
-                                                <StackPanel Orientation="Horizontal" Spacing="3">
-                                                    <PathIcon Width="10" Height="10"
-                                                              IsVisible="{Binding IsCloudLockedByOther}"
-                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Lock}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                                              Foreground="{DynamicResource WarningBrush}" />
-                                                    <TextBlock Classes="cloud-label"
-                                                               Classes.synced="{Binding IsCloudSynced}"
-                                                               Classes.locked="{Binding IsCloudLockedByOther}"
-                                                               Classes.error="{Binding IsCloudError}"
-                                                               Text="{Binding CloudSyncLabel}" />
-                                                </StackPanel>
-                                            </Border>
-                                            <Button Command="{Binding CloudPushCommand}"
-                                                    ToolTip.Tip="Đẩy profile lên Cloud"
-                                                    Padding="5,3"
-                                                    CornerRadius="4">
-                                                <PathIcon Width="11" Height="11"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.CloudUp}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                            </Button>
-                                            <Button Command="{Binding CloudPullCommand}"
-                                                    ToolTip.Tip="Tải profile từ Cloud về máy"
-                                                    Padding="5,3"
-                                                    CornerRadius="4">
-                                                <PathIcon Width="11" Height="11"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.CloudDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                            </Button>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <DataGridTemplateColumn Header="Thao tác" Width="170" CanUserResize="False">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Button Classes="row-action"
+                                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Button Classes="open-btn"
                                                     Classes.running="{Binding IsRunning}"
-                                                    Content="{Binding ActionButtonText}"
+                                                    Classes.loading="{Binding IsActionLoading}"
                                                     Command="{Binding ToggleCommand}"
-                                                    ToolTip.Tip="Mở hoặc dừng trình duyệt" />
-                                            <Button Command="{Binding EditCommand}"
-                                                    Padding="7,5"
-                                                    CornerRadius="6"
-                                                    ToolTip.Tip="Sửa thông tin Profile">
-                                                <PathIcon Width="12" Height="12"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Edit}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                    ToolTip.Tip="{Binding EngineDisplayName}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <PathIcon Width="13" Height="13"
+                                                              IsVisible="{Binding !IsActionLoading}"
+                                                              Data="{Binding EngineIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                    <TextBlock Text="{Binding ActionButtonDisplayText}" VerticalAlignment="Center" />
+                                                </StackPanel>
                                             </Button>
-                                            <Button Command="{Binding CloneCommand}"
-                                                    Padding="7,5"
-                                                    CornerRadius="6"
-                                                    ToolTip.Tip="Nhân bản Profile (bỏ qua cache &amp; file khóa)">
-                                                <PathIcon Width="12" Height="12"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Copy}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+
+                                            <Button Classes="icon-tool" Padding="5,6" ToolTip.Tip="Tùy chọn hồ sơ">
+                                                <Button.Flyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                        <MenuItem Header="Sửa hồ sơ" Command="{Binding EditCommand}" />
+                                                        <MenuItem Header="Nhân bản" Command="{Binding CloneCommand}" />
+                                                        <Separator />
+                                                        <MenuItem Header="Cloud Push" Command="{Binding CloudPushCommand}" />
+                                                        <MenuItem Header="Cloud Pull" Command="{Binding CloudPullCommand}" />
+                                                        <Separator />
+                                                        <MenuItem Header="Xóa hồ sơ" Command="{Binding DeleteCommand}" />
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                                <PathIcon Width="14" Height="14"
+                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.MoreVertical}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
                                             </Button>
                                         </StackPanel>
                                     </DataTemplate>
@@ -575,76 +448,187 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <!-- Empty State: No Profiles Yet -->
+                    <!-- Friendly Centered Empty State (No Profiles Yet) -->
                     <Border IsVisible="{Binding ShowEmptyLibraryState}"
                             Background="{DynamicResource CardBrush}"
                             Padding="32">
-                        <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-                            <Border Background="{DynamicResource AccentBgBrush}" CornerRadius="24" Width="48" Height="48" HorizontalAlignment="Center">
-                                <PathIcon Width="22" Height="22"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.InboxEmpty}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                          Foreground="{DynamicResource AccentBrush}" />
-                            </Border>
-                            <TextBlock Text="Chưa có Profile nào"
-                                       FontSize="17"
+                        <StackPanel Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                            <PathIcon Width="62" Height="62"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.EmptyBrowserIllustration}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource BorderBrush}"
+                                      HorizontalAlignment="Center" />
+                            <TextBlock Text="Chưa có dữ liệu"
+                                       FontSize="15"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Tạo ngay 1 Profile hoàn chỉnh chỉ với 1 chạm (tự sinh vân tay trình duyệt và gán Proxy Live nếu có), hoặc chọn Tạo tùy chỉnh."
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Tạo ngay hồ sơ đầu tiên chỉ với 1 chạm hoặc tùy chỉnh chi tiết theo nhu cầu."
                                        FontSize="12"
                                        TextAlignment="Center"
                                        TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <Button Command="{Binding QuickCreateOneProfileCommand}"
-                                        Padding="14,8"
-                                        CornerRadius="6"
-                                        Background="{DynamicResource AccentBrush}"
-                                        Foreground="{DynamicResource AccentForegroundBrush}"
-                                        FontWeight="SemiBold">
+                                <Button Classes="cta-primary"
+                                        Command="{Binding QuickCreateOneProfileCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Width="13" Height="13"
                                                   Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
                                                   Foreground="{DynamicResource AccentForegroundBrush}" />
-                                        <TextBlock Text="+ Tạo nhanh ngẫu nhiên" />
+                                        <TextBlock Text="Tạo nhanh 1 chạm" />
                                     </StackPanel>
                                 </Button>
                                 <Button Content="Tạo tùy chỉnh"
                                         Command="{Binding NewProfileCommand}"
                                         Padding="14,8"
-                                        CornerRadius="6" />
+                                        CornerRadius="20" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
 
-                    <!-- Empty State: Filter returned no matches -->
+                    <!-- Empty Filter Result State -->
                     <Border IsVisible="{Binding ShowEmptyFilterState}"
                             Background="{DynamicResource CardBrush}"
                             Padding="28">
                         <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon Width="24" Height="24"
+                            <PathIcon Width="26" Height="26"
                                       Data="{Binding Source={x:Static vm:AppIconCatalog.Search}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Text="Không tìm thấy Profile phù hợp với bộ lọc."
+                            <TextBlock Text="Không tìm thấy hồ sơ phù hợp với bộ lọc."
                                        FontSize="14"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
                             <Button Content="Xóa bộ lọc"
                                     Command="{Binding ClearFiltersCommand}"
                                     Padding="12,6"
-                                    CornerRadius="6"
+                                    CornerRadius="8"
                                     HorizontalAlignment="Center" />
                         </StackPanel>
                     </Border>
                 </Grid>
-            </Border>
 
-            <!-- Dashboard Feedback -->
-            <TextBlock Grid.Row="4"
-                       Text="{Binding FeedbackMessage}"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
-        </Grid>
+                <!-- Row 4: Fixed Bottom Bulk Actions & Pagination Footer -->
+                <Border Grid.Row="4"
+                        Background="{DynamicResource CardBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="20,10">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <!-- Left Bulk Action Icon Strip -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Classes="icon-tool"
+                                    Command="{Binding StartSelectedCommand}"
+                                    IsEnabled="{Binding HasSelection}"
+                                    ToolTip.Tip="Mở các hồ sơ đã chọn">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Play}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                          Foreground="{DynamicResource SuccessBrush}" />
+                            </Button>
+                            <Button Classes="icon-tool"
+                                    Command="{Binding StopSelectedCommand}"
+                                    IsEnabled="{Binding HasSelection}"
+                                    ToolTip.Tip="Đóng các hồ sơ đã chọn">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Stop}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                          Foreground="{DynamicResource WarningBrush}" />
+                            </Button>
+                            <Button Classes="icon-tool"
+                                    Command="{Binding TileAutoGridCommand}"
+                                    ToolTip.Tip="Sắp xếp cửa sổ đã chọn (Auto Grid)">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.TileGrid}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+                            <Button Classes="icon-tool"
+                                    Command="{Binding OpenWindowSyncCommand}"
+                                    ToolTip.Tip="Đồng bộ thao tác cửa sổ">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.SyncLink}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+                            <Button Classes="icon-tool"
+                                    Command="{Binding RequestDeleteSelectedCommand}"
+                                    IsEnabled="{Binding HasSelection}"
+                                    ToolTip.Tip="Xóa các hồ sơ đã chọn">
+                                <PathIcon Width="15" Height="15"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Trash}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                          Foreground="{DynamicResource DangerBrush}" />
+                            </Button>
+                            <Border IsVisible="{Binding HasSelection}"
+                                    Background="{DynamicResource AccentBgBrush}"
+                                    CornerRadius="10"
+                                    Padding="8,2"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SelectedCount, StringFormat='Đã chọn {0}'}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Middle subtle feedback -->
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding FeedbackMessage}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="8,0" />
+
+                        <!-- Right Pagination Controls -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding FilteredCountSummary}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+
+                            <ComboBox ItemsSource="{Binding PageSizeOptions}"
+                                      SelectedItem="{Binding SelectedPageSizeOption}"
+                                      Width="122"
+                                      FontSize="12"
+                                      VerticalAlignment="Center" />
+
+                            <Button Classes="icon-tool"
+                                    Command="{Binding PreviousPageCommand}"
+                                    IsEnabled="{Binding CanGoPreviousPage}"
+                                    Padding="6"
+                                    ToolTip.Tip="Trang trước">
+                                <PathIcon Width="12" Height="12"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronLeft}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+
+                            <TextBlock Text="{Binding PageIndicatorText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}"
+                                       VerticalAlignment="Center"
+                                       MinWidth="38"
+                                       TextAlignment="Center" />
+
+                            <Button Classes="icon-tool"
+                                    Command="{Binding NextPageCommand}"
+                                    IsEnabled="{Binding CanGoNextPage}"
+                                    Padding="6"
+                                    ToolTip.Tip="Trang tiếp">
+                                <PathIcon Width="12" Height="12"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronRight}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+
+                            <TextBlock Text="Tới" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <TextBox Text="{Binding GoToPageText}"
+                                     Width="46"
+                                     FontSize="12"
+                                     TextAlignment="Center"
+                                     Padding="4,3"
+                                     VerticalAlignment="Center">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding GoToPageCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <TextBlock Text="trang" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
 
         <!-- Delete Confirmation Overlay -->
         <Border IsVisible="{Binding IsDeleteConfirmationOpen}"
@@ -653,13 +637,13 @@
             <Border Background="{DynamicResource CardBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="12"
+                    CornerRadius="14"
                     Padding="24"
                     Width="440"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center">
                 <StackPanel Spacing="14">
-                    <TextBlock Text="Xác nhận xóa hàng loạt"
+                    <TextBlock Text="Xác nhận xóa hồ sơ"
                                FontSize="17"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -671,11 +655,11 @@
                         <Button Content="Hủy"
                                 Command="{Binding CancelDeleteCommand}"
                                 Padding="14,7"
-                                CornerRadius="6" />
+                                CornerRadius="8" />
                         <Button Content="Xóa vĩnh viễn"
                                 Command="{Binding ConfirmDeleteSelectedCommand}"
                                 Padding="14,7"
-                                CornerRadius="6"
+                                CornerRadius="8"
                                 Background="{DynamicResource DangerBgBrush}"
                                 Foreground="{DynamicResource DangerBrush}"
                                 FontWeight="SemiBold" />
@@ -684,7 +668,7 @@
             </Border>
         </Border>
 
-        <!-- Profile Create / Edit / Clone Modal -->
+        <!-- Right Slide-over Drawer: Create / Edit / Clone Profile -->
         <views:ProfileEditorDialog DataContext="{Binding Editor}" ZIndex="30" />
 
         <!-- Window Synchronizer Modal -->
@@ -693,7 +677,7 @@
         <!-- Quick Auto-Profile Batch Modal -->
         <views:QuickAutoProfileDialog DataContext="{Binding QuickAutoProfile}" ZIndex="50" />
 
-        <!-- Auto Dependency Download Progress Modal -->
+        <!-- Compact Opening / Dependency Download Progress Modal -->
         <views:DependencyDownloadDialog DataContext="{Binding DependencyDownload}" ZIndex="60" />
     </Grid>
 </UserControl>

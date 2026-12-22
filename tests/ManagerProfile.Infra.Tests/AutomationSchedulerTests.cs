@@ -27,18 +27,29 @@ public sealed class AutomationSchedulerTests : IDisposable
         Assert.Equal(2, await migratorV2.GetCurrentSchemaVersionAsync());
 
         var profiles = new SqliteProfileRepository(connFactory);
-        var existing = await profiles.CreateAsync(new Profile
+        var existingId = Guid.NewGuid();
+        await using (var conn = await connFactory.OpenConnectionAsync())
         {
-            Name = "Legacy V2 Profile",
-            BrowserEngine = BrowserEngineType.Chrome,
-            UserDataDir = "/tmp/v2",
-        });
+            await using var insertCmd = conn.CreateCommand();
+            insertCmd.CommandText = """
+                INSERT INTO Profiles (
+                    Id, Name, BrowserEngine, UserDataDir, FingerprintSeed, FingerprintJson,
+                    ResourceLimitJson, ExtensionIdsJson, Status, CreatedAt, UpdatedAt
+                ) VALUES (
+                    $id, 'Legacy V2 Profile', 'Chrome', '/tmp/v2', 'seed-v2', '{}',
+                    '{}', '[]', 'Stopped', $now, $now
+                );
+                """;
+            insertCmd.Parameters.AddWithValue("$id", existingId.ToString("D"));
+            insertCmd.Parameters.AddWithValue("$now", SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow));
+            await insertCmd.ExecuteNonQueryAsync();
+        }
 
-        // Step 2: Upgrade to V003.
-        var migratorV3 = new DatabaseMigrator(connFactory);
-        await migratorV3.InitializeAsync();
-        Assert.Equal(3, await migratorV3.GetCurrentSchemaVersionAsync());
-        Assert.NotNull(await profiles.GetByIdAsync(existing.Id));
+        // Step 2: Upgrade using default migrations (V001..V004).
+        var migratorLatest = new DatabaseMigrator(connFactory);
+        await migratorLatest.InitializeAsync();
+        Assert.Equal(4, await migratorLatest.GetCurrentSchemaVersionAsync());
+        Assert.NotNull(await profiles.GetByIdAsync(existingId));
 
         // Verify CRUD + cascade delete on JobExecutionLogs.
         var jobs = new SqliteScheduledJobRepository(connFactory);

@@ -35,6 +35,7 @@ public sealed class ChromiumArgumentContext
     public bool Headless { get; init; }
     public bool DisableBraveShieldsAndRewards { get; init; } = true;
     public string? StartUrl { get; init; }
+    public IReadOnlyList<string> StartupUrls { get; init; } = [];
     public IReadOnlyList<string> ExtraArguments { get; init; } = [];
 }
 
@@ -54,6 +55,7 @@ public sealed class BrowserLaunchRequest
     public string? LocaleOverride { get; init; }
     public GeolocationOverride? GeolocationOverride { get; init; }
     public string? StartUrl { get; init; }
+    public IReadOnlyList<string> StartupUrls { get; init; } = [];
     public IReadOnlyList<string> ExtraArguments { get; init; } = [];
 }
 

@@ -50,13 +50,13 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
         await _db.Migrator.InitializeAsync();
 
         var version = await _db.Migrator.GetCurrentSchemaVersionAsync();
-        Assert.Equal(3, version);
+        Assert.Equal(4, version);
 
         await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM SchemaMigrations;";
         var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        Assert.Equal(3, count);
+        Assert.Equal(4, count);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
     {
         Assert.Equal("19995", await _db.Settings.GetAsync("api.port"));
         Assert.Equal("Dark", await _db.Settings.GetAsync("ui.theme"));
-        Assert.Equal("3", await _db.Settings.GetAsync("app.schema_version"));
+        Assert.Equal("4", await _db.Settings.GetAsync("app.schema_version"));
     }
 
     [Fact]
@@ -125,17 +125,70 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
                 await insertCmd.ExecuteNonQueryAsync();
             }
 
-            // Upgrade using default migrations (V001 + V002 + V003).
+            // Upgrade using default migrations (V001 + V002 + V003 + V004).
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(3, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(4, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             var profileRepo = new ManagerProfile.Infrastructure.Data.Repositories.SqliteProfileRepository(factory);
             var migrated = await profileRepo.GetByIdAsync(legacyId);
             Assert.NotNull(migrated);
             Assert.Equal("Legacy V1 Profile", migrated.Name);
             Assert.Equal("{}", migrated.ResourceLimitJson);
-            Assert.Equal("3", await new ManagerProfile.Infrastructure.Data.Repositories.SqliteAppSettingsRepository(factory).GetAsync("app.schema_version"));
+            Assert.Equal("[]", migrated.StartupUrlsJson);
+            Assert.Equal("4", await new ManagerProfile.Infrastructure.Data.Repositories.SqliteAppSettingsRepository(factory).GetAsync("app.schema_version"));
+        }
+        finally
+        {
+            factory.ClearPools();
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task V003ToV004Migration_BackfillsLegacyStartupUrlSafely()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", Guid.NewGuid().ToString("N"));
+        var dbPath = Path.Combine(tempDir, "upgrade-v4.db");
+        var factory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        try
+        {
+            var v3Migrator = new DatabaseMigrator(factory, [new V001InitialSchema(), new V002AddResourceLimits(), new V003AddAutomationScheduler()]);
+            await v3Migrator.InitializeAsync();
+            Assert.Equal(3, await v3Migrator.GetCurrentSchemaVersionAsync());
+
+            var profileWithQuotes = Guid.NewGuid();
+            var legacyUrl = "https://example.com/search?q=\"a'b\"&k=1";
+            await using (var conn = await factory.OpenConnectionAsync())
+            {
+                await using var insertCmd = conn.CreateCommand();
+                insertCmd.CommandText = """
+                    INSERT INTO Profiles (
+                        Id, Name, BrowserEngine, UserDataDir, FingerprintSeed, FingerprintJson,
+                        ResourceLimitJson, ExtensionIdsJson, StartupUrl, Status, CreatedAt, UpdatedAt
+                    ) VALUES (
+                        $id, 'Legacy V3 URL', 'Chrome', '/tmp/v3', 'seed-v3', '{}',
+                        '{}', '[]', $url, 'Stopped', $now, $now
+                    );
+                    """;
+                insertCmd.Parameters.AddWithValue("$id", profileWithQuotes.ToString("D"));
+                insertCmd.Parameters.AddWithValue("$url", legacyUrl);
+                insertCmd.Parameters.AddWithValue("$now", SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow));
+                await insertCmd.ExecuteNonQueryAsync();
+            }
+
+            var fullMigrator = new DatabaseMigrator(factory);
+            await fullMigrator.InitializeAsync();
+            Assert.Equal(4, await fullMigrator.GetCurrentSchemaVersionAsync());
+
+            var repo = new ManagerProfile.Infrastructure.Data.Repositories.SqliteProfileRepository(factory);
+            var migrated = await repo.GetByIdAsync(profileWithQuotes);
+            Assert.NotNull(migrated);
+            Assert.Equal(legacyUrl, migrated.StartupUrl);
+            Assert.Equal([legacyUrl], ManagerProfile.Core.Launching.StartupUrlsHelper.Parse(migrated.StartupUrlsJson));
         }
         finally
         {

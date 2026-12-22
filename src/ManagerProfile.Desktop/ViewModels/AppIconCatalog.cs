@@ -35,7 +35,26 @@ public static class AppIconCatalog
     public const string Refresh = "M23,4 V10 H17 M1,20 V14 H7 M3.51,9 A9,9 0 0,1 18.36,5.64 L23,10 M1,14 L5.64,18.36 A9,9 0 0,0 20.49,15";
     public const string ShieldPulse = "M12,2 L4,5 V11 C4,16.5 7.4,21 12,22 C16.6,21 20,16.5 20,11 V5 Z M7.5,12 H10 L11.5,9 L13,15 L14.5,12 H16.5";
     public const string ChevronDown = "M6,9 L12,15 L18,9";
+    public const string ChevronLeft = "M15,6 L9,12 L15,18";
+    public const string ChevronRight = "M9,6 L15,12 L9,18";
+    public const string CloseX = "M6,6 L18,18 M18,6 L6,18";
+    public const string MoreVertical = "M12,5 A1.2,1.2 0 1,0 12.01,5 Z M12,12 A1.2,1.2 0 1,0 12.01,12 Z M12,19 A1.2,1.2 0 1,0 12.01,19 Z";
+    public const string Shuffle = "M16,3 H21 V8 M4,20 L21,3 M21,16 V21 H16 M15,15 L21,21 M4,4 L9,9";
+    public const string Paste = "M9,3 H15 V6 H9 Z M6,5 H4 V21 H20 V5 H18 M9,11 H15 M9,15 H13";
+    public const string FilterFunnel = "M3,5 H21 L14,13 V20 L10,18 V13 Z";
     public const string Sliders = "M4,6 H20 M4,12 H20 M4,18 H20 M8,4 V8 M16,10 V14 M10,16 V20";
+
+    // OS Icons
+    public const string OsWindows = "M3,5.5 L10.5,4.4 V11.4 H3 Z M11.7,4.2 L21,3 V11.4 H11.7 Z M3,12.6 H10.5 V19.6 L3,18.5 Z M11.7,12.6 H21 V21 L11.7,19.8 Z";
+    public const string OsMacOs = "M16.5,12.8 C16.5,10.2 18.6,9 18.7,8.9 C17.5,7.1 15.6,6.9 14.9,6.8 C13.3,6.6 11.8,7.7 11,7.7 C10.2,7.7 9,6.8 7.7,6.8 C6,6.8 4.4,7.8 3.6,9.3 C1.8,12.4 3.1,17 4.9,19.5 C5.7,20.7 6.8,22.1 8.1,22 C9.4,21.9 9.9,21.2 11.5,21.2 C13.1,21.2 13.5,22 14.9,22 C16.3,22 17.2,20.8 18,19.6 C19,18.1 19.4,16.7 19.4,16.6 C19.4,16.6 16.5,15.5 16.5,12.8 Z M14,5.1 C14.7,4.2 15.2,3 15.1,1.8 C14,1.8 12.7,2.5 11.9,3.4 C11.2,4.2 10.6,5.4 10.8,6.6 C12,6.7 13.2,6 14,5.1 Z";
+    public const string OsLinux = "M12,3 C9.8,3 8.5,5.1 8.5,7.4 C8.5,8.7 8.1,9.7 7.1,11.1 C6.2,12.4 5.5,14.2 5.9,16.2 C6.2,17.8 7.1,19.1 8.3,19.7 L7,20.8 C6.6,21.1 6.8,21.7 7.4,21.7 H10.2 C10.7,21.7 11,21.3 11,20.9 H13 C13,21.3 13.3,21.7 13.8,21.7 H16.6 C17.2,21.7 17.4,21.1 17,20.8 L15.7,19.7 C16.9,19.1 17.8,17.8 18.1,16.2 C18.5,14.2 17.8,12.4 16.9,11.1 C15.9,9.7 15.5,8.7 15.5,7.4 C15.5,5.1 14.2,3 12,3 Z";
+
+    // Drawer 5-Icon Anchor Rail
+    public const string DrawerBasic = "M3,5 A2,2 0 0,1 5,3 H19 A2,2 0 0,1 21,5 V19 A2,2 0 0,1 19,21 H5 A2,2 0 0,1 3,19 Z M3,9 H21 M7,13 H12 M7,17 H15";
+    public const string DrawerCookie = "M12,2 A10,10 0 1,0 22,12 A4,4 0 0,1 17,8 A4,4 0 0,1 12,2 Z M8.5,10.5 A1,1 0 1,0 8.51,10.5 Z M11,15.5 A1.2,1.2 0 1,0 11.01,15.5 Z M15.5,13.5 A1,1 0 1,0 15.51,13.5 Z";
+    public const string DrawerProxy = "M12,2 C7.8,2 4.5,5.3 4.5,9.4 C4.5,14.8 12,22 12,22 C12,22 19.5,14.8 19.5,9.4 C19.5,5.3 16.2,2 12,2 Z M12,12 A2.6,2.6 0 1,0 12.01,12 Z";
+    public const string DrawerPreference = "M12,2 L14.8,8.2 L21.5,8.8 L16.4,13.2 L17.9,19.8 L12,16.4 L6.1,19.8 L7.6,13.2 L2.5,8.8 L9.2,8.2 Z";
+    public const string DrawerFingerprint = "M12,3 A9,9 0 0,0 4.2,7.5 M19.8,7.5 A9,9 0 0,1 21,12 M3,12 A9,9 0 0,0 4.5,17 M12,6.5 A5.5,5.5 0 0,0 6.5,12 C6.5,15 7.5,17.5 9.2,19.5 M17.5,12 A5.5,5.5 0 0,0 12,6.5 M14.8,19.5 C16.3,17.6 17.5,15.1 17.5,12 M12,10 A2,2 0 0,0 10,12 C10,15.2 10.9,18 12.5,20.5 M14,12 C14,14.3 14.3,16.5 15,18.2";
 
     // Status & Empty States
     public const string CheckCircle = "M12,2 A10,10 0 1,0 12.01,2 Z M8,12 L11,15 L16,9";
@@ -44,4 +63,5 @@ public static class AppIconCatalog
     public const string Lock = "M7,11 V7 A5,5 0 0,1 17,7 V11 M5,11 H19 V21 H5 Z";
     public const string Info = "M12,2 A10,10 0 1,0 12.01,2 Z M12,11 V16 M12,8 H12.01";
     public const string InboxEmpty = "M3,13 L6,5 H18 L21,13 V20 H3 Z M3,13 H8 L10,16 H14 L16,13 H21";
+    public const string EmptyBrowserIllustration = "M6,22 H54 A4,4 0 0,1 58,26 V54 A4,4 0 0,1 54,58 H6 A4,4 0 0,1 2,54 V26 A4,4 0 0,1 6,22 Z M2,32 H58 M10,27 H12 M16,27 H18 M22,27 H24 M38,18 L60,6 L50,24 L45,18 Z M45,18 L52,13";
 }
