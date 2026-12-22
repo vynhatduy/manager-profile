@@ -85,6 +85,9 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Grid.Column="0" Spacing="2">
                             <TextBlock Text="Installed Portable Chromium Cores" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Lõi Portable Chromium (fingerprint-chromium / Ungoogled) hỗ trợ giả lập sâu tầng C++ và quản lý nhiều phiên bản trong thư mục cores/."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                             <TextBlock Text="{Binding CoresDirectory}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>
                         <Button Grid.Column="1"
@@ -162,7 +165,7 @@
                                 FontSize="12"
                                 FontWeight="SemiBold"
                                 Background="{DynamicResource AccentBrush}"
-                                Foreground="White" />
+                                Foreground="{DynamicResource AccentForegroundBrush}" />
                     </Grid>
                 </StackPanel>
             </Border>

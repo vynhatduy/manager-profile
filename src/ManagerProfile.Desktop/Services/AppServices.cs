@@ -8,6 +8,7 @@ using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
 using ManagerProfile.Infrastructure.Launching;
+using ManagerProfile.Infrastructure.Profiles;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Platform;
@@ -49,6 +50,12 @@ public sealed class AppServices : IAsyncDisposable
         ProfileStorageOptions = new ProfileStorageOptions();
         ProfileStorage = new ProfileStorageService(ProfileStorageOptions, Profiles, Extensions);
         FingerprintGenerator = new FingerprintGenerator();
+        AutoProfileConfigurator = new AutoProfileConfigurator(
+            Profiles,
+            Proxies,
+            BrowserCores,
+            ProfileStorage,
+            FingerprintGenerator);
         WindowLayoutCalculator = new WindowLayoutCalculator();
         WindowManager = WindowManagerFactory.Create(WindowLayoutCalculator);
 
@@ -113,6 +120,7 @@ public sealed class AppServices : IAsyncDisposable
     public ProfileStorageOptions ProfileStorageOptions { get; }
     public IProfileStorageService ProfileStorage { get; }
     public IFingerprintGenerator FingerprintGenerator { get; }
+    public IAutoProfileConfigurator AutoProfileConfigurator { get; }
     public IWindowLayoutCalculator WindowLayoutCalculator { get; }
     public IWindowManager WindowManager { get; }
     public ILocalProxyBridge ProxyBridge => _proxyBridge;

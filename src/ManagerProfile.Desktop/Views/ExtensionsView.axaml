@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.ExtensionsView"
              x:DataType="vm:ExtensionsViewModel">
     <Grid RowDefinitions="Auto,*,Auto" Margin="20,16" RowSpacing="12">
@@ -31,25 +32,32 @@
                               VerticalAlignment="Center"
                               FontSize="12" />
                     <Button Grid.Column="3"
-                            Content="Add Extension"
                             Command="{Binding AddExtensionCommand}"
                             Padding="12,6"
                             CornerRadius="6"
                             FontSize="12"
                             FontWeight="SemiBold"
                             Background="{DynamicResource AccentBrush}"
-                            Foreground="White" />
+                            Foreground="{DynamicResource AccentForegroundBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Width="12" Height="12"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource AccentForegroundBrush}" />
+                            <TextBlock Text="Thêm Extension" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <!-- Extensions DataGrid -->
+        <!-- Extensions DataGrid + Empty State -->
         <Border Grid.Row="1"
-                Background="{DynamicResource CardBgBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 ClipToBounds="True">
+            <Grid>
             <DataGrid ItemsSource="{Binding Extensions}"
                       AutoGenerateColumns="False"
                       GridLinesVisibility="Horizontal"
@@ -112,6 +120,19 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+            <Border IsVisible="{Binding HasNoExtensions}"
+                    Background="{DynamicResource CardBrush}"
+                    Padding="28">
+                <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                    <PathIcon Width="26" Height="26"
+                              Data="{Binding Source={x:Static vm:AppIconCatalog.NavExtensions}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                              Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="Chưa có Extension nào" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Nhập đường dẫn thư mục extension đã giải nén (có tệp manifest.json) ở thanh phía trên để đính kèm nhanh vào các profile."
+                               FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+            </Grid>
         </Border>
 
         <TextBlock Grid.Row="2" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />

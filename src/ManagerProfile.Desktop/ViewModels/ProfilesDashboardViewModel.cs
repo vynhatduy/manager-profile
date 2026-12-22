@@ -21,6 +21,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IBrowserLauncher _browserLauncher;
     private readonly IWindowManager? _windowManager;
     private readonly ICloudSyncService? _cloudSyncService;
+    private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
@@ -46,7 +47,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IWindowManager? windowManager = null,
         Func<ScreenWorkArea>? screenWorkAreaProvider = null,
         IWindowSynchronizer? windowSynchronizer = null,
-        ICloudSyncService? cloudSyncService = null)
+        ICloudSyncService? cloudSyncService = null,
+        IAutoProfileConfigurator? autoProfileConfigurator = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -68,6 +70,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _browserLauncher = browserLauncher;
         _windowManager = windowManager;
         _cloudSyncService = cloudSyncService;
+        _autoProfileConfigurator = autoProfileConfigurator;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -100,6 +103,16 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 profileStorage,
                 fingerprintGenerator,
                 onSaved: LoadAsync,
+                dispatchToUi: _dispatchToUi,
+                autoProfileConfigurator: autoProfileConfigurator);
+        }
+
+        if (autoProfileConfigurator is not null)
+        {
+            QuickAutoProfile = new QuickAutoProfileViewModel(
+                autoProfileConfigurator,
+                groupRepository,
+                onCreated: LoadAsync,
                 dispatchToUi: _dispatchToUi);
         }
 
@@ -139,12 +152,53 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public IReadOnlyList<FilterOption<ProfileStatus?>> StatusFilters { get; }
     public ProfileEditorViewModel? Editor { get; }
     public bool HasEditor => Editor is not null;
+    public QuickAutoProfileViewModel? QuickAutoProfile { get; }
+    public bool HasAutoProfileConfigurator => _autoProfileConfigurator is not null;
     public bool HasCloudSync => _cloudSyncService is not null;
+    public bool HasNoProfiles => TotalCount == 0;
+    public bool ShowEmptyLibraryState => TotalCount == 0 && !IsLoading;
+    public bool ShowEmptyFilterState => TotalCount > 0 && FilteredProfiles.Count == 0;
     public WindowSyncViewModel? WindowSync { get; }
     public bool IsSyncActive => WindowSync?.IsActive ?? false;
 
     [RelayCommand]
     public void OpenWindowSync() => WindowSync?.Open();
+
+    [RelayCommand]
+    public async Task QuickCreateOneProfileAsync()
+    {
+        if (_autoProfileConfigurator is null)
+        {
+            if (Editor is not null)
+            {
+                await Editor.OpenForCreateAsync().ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        try
+        {
+            var result = await _autoProfileConfigurator.CreateQuickProfilesAsync(new AutoProfileRequest
+            {
+                Count = 1,
+                NamePrefix = "Profile",
+                GroupId = SelectedGroupFilter?.Value,
+                ProxyMode = AutoProfileProxyMode.BalancedLiveProxies,
+            }).ConfigureAwait(false);
+
+            await LoadAsync().ConfigureAwait(false);
+            _dispatchToUi(() => FeedbackMessage = result.SummaryMessage);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Không thể tạo nhanh profile: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public Task OpenQuickBatchDialogAsync() =>
+        QuickAutoProfile is not null ? QuickAutoProfile.OpenAsync() : Task.CompletedTask;
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -1070,6 +1124,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         }
 
         RecalculateSelection();
+        OnPropertyChanged(nameof(ShowEmptyFilterState));
     }
 
     private void OnRowSelectionChanged()
@@ -1105,6 +1160,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             .Where(r => r.Status == ProfileStatus.Running)
             .Sum(r => Math.Max(0L, r.RamBytes));
         TotalRamDisplay = $"{totalRamBytes / (1024d * 1024d):0.0} MB";
+        OnPropertyChanged(nameof(HasNoProfiles));
+        OnPropertyChanged(nameof(ShowEmptyLibraryState));
+        OnPropertyChanged(nameof(ShowEmptyFilterState));
     }
 
     private async Task<BrowserCore?> ResolveBrowserCoreAsync(Profile profile)

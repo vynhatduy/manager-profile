@@ -98,6 +98,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentThemeName))]
     [NotifyPropertyChangedFor(nameof(ThemeToggleLabel))]
+    [NotifyPropertyChangedFor(nameof(ThemeIconPath))]
     private bool _isDarkTheme = true;
 
     [ObservableProperty]
@@ -134,7 +135,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     };
 
     public string CurrentThemeName => IsDarkTheme ? "Dark" : "Light";
-    public string ThemeToggleLabel => IsDarkTheme ? "Light Mode" : "Dark Mode";
+    public string ThemeToggleLabel => IsDarkTheme ? "Nền sáng" : "Nền tối";
+    public string ThemeIconPath => IsDarkTheme ? AppIconCatalog.Sun : AppIconCatalog.Moon;
 
     [RelayCommand]
     public void NavigateProfiles() => NavigateTo(NavigationSection.Profiles);
