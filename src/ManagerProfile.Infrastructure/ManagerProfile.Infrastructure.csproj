@@ -8,6 +8,10 @@
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ManagerProfile.Infra.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ManagerProfile.Core\ManagerProfile.Core.csproj" />
     <ProjectReference Include="..\ManagerProfile.Platform\ManagerProfile.Platform.csproj" />
   </ItemGroup>
