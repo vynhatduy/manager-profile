@@ -88,7 +88,7 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             EngineType: engineType,
             Core: null,
             RequiresDownload: true,
-            Message: $"Chưa tải lõi {displayName} — sẽ tự động tải ở lần chạy đầu tiên.");
+            Message: $"Chưa tải gói tài nguyên {displayName} — sẽ tự tải khi mở hồ sơ lần đầu.");
     }
 
     public async Task<BrowserDependencyResult> EnsureReadyAsync(
@@ -151,7 +151,7 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             var entry = await _catalog.ResolveAsync(profile.BrowserEngine, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (entry is null || string.IsNullOrWhiteSpace(entry.DownloadUrl))
             {
-                var msg = $"Chưa có nguồn tải tự động cho {displayName} trên nền tảng '{_catalog.GetCurrentRuntimeId()}'. Hãy vào mục 'Lõi trình duyệt' để đặt đường dẫn thủ công hoặc cấu hình mirror trong AppSettings.";
+                var msg = $"Chưa có gói tài nguyên tải tự động cho {displayName} trên nền tảng '{_catalog.GetCurrentRuntimeId()}'. Hãy cài {displayName} trên máy rồi mở lại hồ sơ, hoặc cấu hình mirror trong AppSettings.";
                 progress?.Report(new BrowserDependencyProgress(profile.BrowserEngine, BrowserDependencyStage.Failed, 0, null, null, msg));
                 return new BrowserDependencyResult(false, initialStatus, Message: msg);
             }
@@ -192,8 +192,8 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
                 {
                     BrowserDependencyStage.Downloading => $"Đang tải {entry.DisplayName}...",
                     BrowserDependencyStage.VerifyingChecksum => "Đang xác minh mã kiểm tra SHA-256...",
-                    BrowserDependencyStage.Extracting => "Đang giải nén vào thư mục lõi...",
-                    BrowserDependencyStage.Registering => "Đang đăng ký lõi trình duyệt...",
+                    BrowserDependencyStage.Extracting => "Đang giải nén gói tài nguyên...",
+                    BrowserDependencyStage.Registering => "Đang kiểm tra và đăng ký gói tài nguyên...",
                     BrowserDependencyStage.Completed => $"Hoàn tất cài đặt {entry.DisplayName}.",
                     _ => p.Message ?? "Đang xử lý...",
                 };
@@ -318,7 +318,7 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
                 return new BrowserDependencyResult(true, afterStatus, afterStatus.Core, finalPath, Message: afterStatus.Message);
             }
 
-            var manualMsg = $"Đã tải bộ cài {entry.DisplayName} tại '{finalPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Start lại (hoặc vào 'Lõi trình duyệt' để quét lại).";
+            var manualMsg = $"Đã tải bộ cài {entry.DisplayName} tại '{finalPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Mở lại; app sẽ tự nhận diện trình duyệt đã cài.";
             progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, received, totalBytes, 100, manualMsg));
             return new BrowserDependencyResult(false, afterStatus, DownloadedFilePath: finalPath, RequiresManualInstall: true, Message: manualMsg);
         }

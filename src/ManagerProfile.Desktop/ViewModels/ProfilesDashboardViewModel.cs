@@ -23,6 +23,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly ICloudSyncService? _cloudSyncService;
     private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
     private readonly IBrowserDependencyService? _browserDependencyService;
+    private readonly Func<string, Task<bool>>? _clipboardWriter;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
@@ -50,7 +51,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IWindowSynchronizer? windowSynchronizer = null,
         ICloudSyncService? cloudSyncService = null,
         IAutoProfileConfigurator? autoProfileConfigurator = null,
-        IBrowserDependencyService? browserDependencyService = null)
+        IBrowserDependencyService? browserDependencyService = null,
+        Func<string, Task<bool>>? clipboardWriter = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -74,6 +76,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _cloudSyncService = cloudSyncService;
         _autoProfileConfigurator = autoProfileConfigurator;
         _browserDependencyService = browserDependencyService;
+        _clipboardWriter = clipboardWriter;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -108,7 +111,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 onSaved: LoadAsync,
                 dispatchToUi: _dispatchToUi,
                 autoProfileConfigurator: autoProfileConfigurator,
-                browserDependencyService: browserDependencyService);
+                browserDependencyService: browserDependencyService,
+                clipboardWriter: clipboardWriter);
         }
 
         if (autoProfileConfigurator is not null)
@@ -122,7 +126,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         EngineFilters =
         [
-            new("All Browsers", null),
+            new("Tất cả trình duyệt", null),
             new("Chrome", BrowserEngineType.Chrome),
             new("Edge", BrowserEngineType.Edge),
             new("Brave", BrowserEngineType.Brave),
@@ -132,10 +136,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         StatusFilters =
         [
-            new("All Status", null),
-            new("Running", ProfileStatus.Running),
-            new("Stopped", ProfileStatus.Stopped),
-            new("Error", ProfileStatus.Error),
+            new("Tất cả trạng thái", null),
+            new("Đang mở", ProfileStatus.Running),
+            new("Đã dừng", ProfileStatus.Stopped),
+            new("Lỗi", ProfileStatus.Error),
         ];
 
         PageSizeOptions =
@@ -148,10 +152,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         _selectedEngineFilter = EngineFilters[0];
         _selectedStatusFilter = StatusFilters[0];
-        _selectedPageSizeOption = PageSizeOptions[0];
+        _selectedPageSizeOption = PageSizeOptions[1]; // 20 dòng/trang mặc định
 
-        GroupFilters.Add(new("All Groups", null));
-        TagFilters.Add(new("All Tags", null));
+        GroupFilters.Add(new("Tất cả nhóm", null));
+        TagFilters.Add(new("Tất cả thẻ", null));
         _selectedGroupFilter = GroupFilters[0];
         _selectedTagFilter = TagFilters[0];
 
@@ -382,9 +386,6 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private int _proxyCount;
 
     [ObservableProperty]
-    private int _browserCoreCount;
-
-    [ObservableProperty]
     private int _extensionCount;
 
     [ObservableProperty]
@@ -409,7 +410,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private string _feedbackMessage = string.Empty;
 
     public bool HasSelection => SelectedCount > 0;
-    public string SelectionSummary => SelectedCount == 1 ? "1 profile selected" : $"{SelectedCount} profiles selected";
+    public string SelectionSummary => $"Đã chọn {SelectedCount} hồ sơ";
 
     public void ApplyTilingOptions(WindowLayoutOptions options)
     {
@@ -432,7 +433,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     {
         if (_windowManager is null)
         {
-            FeedbackMessage = "Window manager is not configured.";
+            FeedbackMessage = "Trình quản lý cửa sổ chưa được cấu hình.";
             return;
         }
 
@@ -443,7 +444,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         if (targetsRows.Length == 0)
         {
-            FeedbackMessage = "No running profiles to arrange.";
+            FeedbackMessage = "Không có hồ sơ đang mở để xếp cửa sổ.";
             return;
         }
 
@@ -463,7 +464,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         if (targets.Count == 0)
         {
-            FeedbackMessage = "No active browser sessions available to arrange.";
+            FeedbackMessage = "Không có phiên trình duyệt đang hoạt động để xếp cửa sổ.";
             return;
         }
 
@@ -484,7 +485,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         var result = await _windowManager.ArrangeWindowsAsync(targets, workArea, options).ConfigureAwait(false);
         _dispatchToUi(() =>
             FeedbackMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? $"Arranged {result.ArrangedCount}/{result.RequestedCount} window(s) ({mode})."
+                ? $"Đã xếp {result.ArrangedCount}/{result.RequestedCount} cửa sổ ({mode})."
                 : result.Message);
     }
 
@@ -527,7 +528,6 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
             var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
             var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
-            var cores = await _coreRepository.GetAllAsync().ConfigureAwait(false);
             var extensions = await _extensionRepository.GetAllAsync().ConfigureAwait(false);
 
             var tagIdsByProfile = new Dictionary<Guid, IReadOnlyList<Guid>>();
@@ -538,6 +538,18 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
             var snapshots = _browserLauncher.GetProcessSnapshots().ToDictionary(s => s.ProfileId);
             var activeSessions = _browserLauncher.ActiveSessions.Select(s => s.ProfileId).ToHashSet();
+
+            // Resource-package readiness is per browser type: a type whose package
+            // has not been downloaded yet shows a hint and downloads on first launch.
+            var readyByEngine = new Dictionary<BrowserEngineType, bool>();
+            if (_browserDependencyService is not null)
+            {
+                foreach (var engine in profiles.Select(pr => pr.BrowserEngine).Distinct())
+                {
+                    var engineStatus = await _browserDependencyService.IsEngineReadyAsync(engine).ConfigureAwait(false);
+                    readyByEngine[engine] = engineStatus.IsReady;
+                }
+            }
 
             _dispatchToUi(() =>
             {
@@ -560,10 +572,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
                 var tagNamesMap = tags.ToDictionary(t => t.Id, t => t.Name);
 
-                RebuildNamedFilters(GroupFilters, "All Groups", groups.Select(g => new FilterOption<Guid?>(g.Name, g.Id)));
+                RebuildNamedFilters(GroupFilters, "Tất cả nhóm", groups.Select(g => new FilterOption<Guid?>(g.Name, g.Id)));
                 SelectedGroupFilter = GroupFilters.FirstOrDefault(o => o.Value == prevGroupId) ?? GroupFilters[0];
 
-                RebuildNamedFilters(TagFilters, "All Tags", tags.Select(t => new FilterOption<Guid?>(t.Name, t.Id)));
+                RebuildNamedFilters(TagFilters, "Tất cả thẻ", tags.Select(t => new FilterOption<Guid?>(t.Name, t.Id)));
                 SelectedTagFilter = TagFilters.FirstOrDefault(o => o.Value == prevTagId) ?? TagFilters[0];
 
                 _allRows.Clear();
@@ -579,12 +591,12 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         .Select(id => tagNamesMap[id])
                         .ToArray();
 
-                    var proxyDisplay = "Direct";
+                    var proxyDisplay = "Trực tiếp";
                     var countryCode = string.Empty;
                     if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy))
                     {
                         proxyDisplay = proxy.ProxyType == ProxyType.Direct
-                            ? "Direct"
+                            ? "Trực tiếp"
                             : $"{proxy.Host}:{proxy.Port}";
                         countryCode = proxy.CountryCode ?? string.Empty;
                     }
@@ -617,7 +629,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         cloudPullAction: _cloudSyncService is not null ? CloudPullProfileAsync : null,
                         createdAt: profile.CreatedAt,
                         osType: osType,
-                        deleteAction: RequestDeleteSingle)
+                        deleteAction: RequestDeleteSingle,
+                        lastStartedAt: profile.LastStartedAt,
+                        needsResourcePackage: readyByEngine.TryGetValue(profile.BrowserEngine, out var engineReady) && !engineReady,
+                        copyUuidAction: CopyUuidAsync)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
                         IsOverMemoryLimit = overLimit,
@@ -629,7 +644,6 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 GroupCount = groups.Count;
                 ProxyCount = proxies.Count;
                 LiveProxyCount = proxies.Count(p => p.Status == ProxyStatus.Online && p.ProxyType != ProxyType.Direct);
-                BrowserCoreCount = cores.Count;
                 ExtensionCount = extensions.Count;
 
                 ApplyFilters();
@@ -639,7 +653,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => FeedbackMessage = $"Failed to load dashboard: {ex.Message}");
+            _dispatchToUi(() => FeedbackMessage = $"Không tải được danh sách hồ sơ: {ex.Message}");
         }
         finally
         {
@@ -760,12 +774,12 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     }
                 }
 
-                FeedbackMessage = $"Refreshed cloud sync status for {ids.Length} profile(s).";
+                FeedbackMessage = $"Đã làm mới trạng thái Cloud Sync cho {ids.Length} hồ sơ.";
             });
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => FeedbackMessage = $"Failed to refresh cloud statuses: {ex.Message}");
+            _dispatchToUi(() => FeedbackMessage = $"Không làm mới được trạng thái Cloud Sync: {ex.Message}");
         }
     }
 
@@ -780,7 +794,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         {
             row.IsCloudBusy = true;
             row.CloudSyncState = ProfileCloudSyncState.Syncing;
-            row.CloudSyncTooltip = "Uploading archive to cloud...";
+            row.CloudSyncTooltip = $"Đang tải bản lưu trữ lên Cloud...";
         });
 
         try
@@ -813,7 +827,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.CloudSyncState = ProfileCloudSyncState.Error;
                 row.CloudSyncTooltip = ex.Message;
-                FeedbackMessage = $"Cloud push failed for '{row.Name}': {ex.Message}";
+                FeedbackMessage = $"Đẩy Cloud thất bại cho '{row.Name}': {ex.Message}";
             });
         }
         finally
@@ -833,7 +847,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         {
             row.IsCloudBusy = true;
             row.CloudSyncState = ProfileCloudSyncState.Syncing;
-            row.CloudSyncTooltip = "Downloading archive from cloud...";
+            row.CloudSyncTooltip = $"Đang tải bản lưu trữ từ Cloud...";
         });
 
         try
@@ -866,7 +880,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.CloudSyncState = ProfileCloudSyncState.Error;
                 row.CloudSyncTooltip = ex.Message;
-                FeedbackMessage = $"Cloud pull failed for '{row.Name}': {ex.Message}";
+                FeedbackMessage = $"Kéo Cloud thất bại cho '{row.Name}': {ex.Message}";
             });
         }
         finally
@@ -906,8 +920,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         _dispatchToUi(() =>
             FeedbackMessage = succeeded == targets.Length
-                ? $"Pushed {succeeded} selected profile(s) to cloud."
-                : $"Pushed {succeeded}/{targets.Length} profile(s). Last issue: {lastError}");
+                ? $"Đã đẩy {succeeded} hồ sơ đã chọn lên Cloud."
+                : $"Đã đẩy {succeeded}/{targets.Length} hồ sơ. Vấn đề gần nhất: {lastError}");
     }
 
     [RelayCommand]
@@ -941,8 +955,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         _dispatchToUi(() =>
             FeedbackMessage = succeeded == targets.Length
-                ? $"Pulled {succeeded} selected profile(s) from cloud."
-                : $"Pulled {succeeded}/{targets.Length} profile(s). Last issue: {lastError}");
+                ? $"Đã kéo {succeeded} hồ sơ đã chọn từ Cloud."
+                : $"Đã kéo {succeeded}/{targets.Length} hồ sơ. Vấn đề gần nhất: {lastError}");
     }
 
     [RelayCommand]
@@ -978,7 +992,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             }
         }
 
-        _dispatchToUi(() => FeedbackMessage = $"Force unlocked {succeeded}/{targets.Length} selected profile(s).");
+        _dispatchToUi(() => FeedbackMessage = $"Đã mở khóa cưỡng bức {succeeded}/{targets.Length} hồ sơ đã chọn.");
     }
 
     private static void ApplyCloudStatus(ProfileRowViewModel row, ProfileSyncStatus status)
@@ -987,6 +1001,26 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         row.CloudSyncTooltip = string.IsNullOrWhiteSpace(status.Message)
             ? row.CloudSyncLabel
             : status.Message;
+    }
+
+    public async Task CopyUuidAsync(ProfileRowViewModel row)
+    {
+        var copied = false;
+        if (_clipboardWriter is not null)
+        {
+            try
+            {
+                copied = await _clipboardWriter(row.UuidText).ConfigureAwait(false);
+            }
+            catch
+            {
+                copied = false;
+            }
+        }
+
+        _dispatchToUi(() => FeedbackMessage = copied
+            ? $"Đã sao chép UUID {row.UuidShortDisplay} của hồ sơ '{row.Name}'."
+            : $"Không sao chép tự động được. UUID của '{row.Name}': {row.UuidText}");
     }
 
     public Task ToggleProfileAsync(ProfileRowViewModel row) =>
@@ -1012,7 +1046,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 profile = await _profileRepository.GetByIdAsync(row.Id).ConfigureAwait(false);
                 if (profile is null)
                 {
-                    throw new InvalidOperationException($"Profile '{row.Name}' no longer exists.");
+                    throw new InvalidOperationException($"Hồ sơ '{row.Name}' không còn tồn tại.");
                 }
             }
 
@@ -1090,10 +1124,15 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             var snap = _browserLauncher.GetProcessSnapshot(row.Id);
             _dispatchToUi(() =>
             {
+                foreach (var sameEngine in _allRows.Where(r => r.EngineType == row.EngineType))
+                {
+                    sameEngine.NeedsResourcePackage = false;
+                }
+
                 row.Status = ProfileStatus.Running;
                 row.RamBytes = snap?.MemoryBytes ?? 0L;
                 row.IsOverMemoryLimit = snap?.IsOverMemoryLimit ?? false;
-                FeedbackMessage = $"Started '{row.Name}'.";
+                FeedbackMessage = $"Đã mở '{row.Name}'.";
                 RecalculateCounts();
                 if (SelectedStatusFilter?.Value is not null)
                 {
@@ -1117,7 +1156,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.Status = ProfileStatus.Error;
                 row.RamBytes = 0L;
-                FeedbackMessage = $"Failed to start '{row.Name}': {ex.Message}";
+                FeedbackMessage = $"Không mở được '{row.Name}': {ex.Message}";
                 RecalculateCounts();
             });
         }
@@ -1148,7 +1187,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 row.Status = ProfileStatus.Stopped;
                 row.RamBytes = 0L;
                 row.IsOverMemoryLimit = false;
-                FeedbackMessage = $"Stopped '{row.Name}'.";
+                FeedbackMessage = $"Đã dừng '{row.Name}'.";
                 RecalculateCounts();
                 if (SelectedStatusFilter?.Value is not null)
                 {
@@ -1161,7 +1200,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             _dispatchToUi(() =>
             {
                 row.Status = ProfileStatus.Error;
-                FeedbackMessage = $"Failed to stop '{row.Name}': {ex.Message}";
+                FeedbackMessage = $"Không dừng được '{row.Name}': {ex.Message}";
                 RecalculateCounts();
             });
         }
@@ -1192,8 +1231,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         _dispatchToUi(() =>
             FeedbackMessage = errors == 0
-                ? $"Started {targets.Length} selected profile(s)."
-                : $"Started {targets.Length - errors}/{targets.Length} profile(s) ({errors} failed).");
+                ? $"Đã mở {targets.Length} hồ sơ đã chọn."
+                : $"Đã mở {targets.Length - errors}/{targets.Length} hồ sơ ({errors} thất bại).");
     }
 
     [RelayCommand]
@@ -1206,7 +1245,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         }
 
         await Task.WhenAll(targets.Select(StopProfileAsync)).ConfigureAwait(false);
-        _dispatchToUi(() => FeedbackMessage = $"Stopped {targets.Length} selected profile(s).");
+        _dispatchToUi(() => FeedbackMessage = $"Đã dừng {targets.Length} hồ sơ đã chọn.");
     }
 
     public void RequestDeleteSingle(ProfileRowViewModel row)
@@ -1232,8 +1271,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         var runningSelected = _allRows.Count(r => r.IsSelected && r.IsRunning);
         PendingDeleteCount = count;
         PendingDeleteMessage = runningSelected > 0
-            ? $"Delete {count} selected profile(s)? {runningSelected} running session(s) will be stopped first, and their isolated user-data-dir folders will be permanently removed."
-            : $"Delete {count} selected profile(s)? Their isolated user-data-dir folders will be permanently removed.";
+            ? $"Xóa {count} hồ sơ đã chọn? {runningSelected} phiên đang chạy sẽ được dừng trước và thư mục dữ liệu cô lập của chúng sẽ bị xóa vĩnh viễn."
+            : $"Xóa {count} hồ sơ đã chọn? Thư mục dữ liệu cô lập của chúng sẽ bị xóa vĩnh viễn.";
         IsDeleteConfirmationOpen = true;
     }
 
@@ -1284,7 +1323,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
             ApplyFilters();
             RecalculateCounts();
-            FeedbackMessage = $"Deleted {targets.Length} profile(s).";
+            FeedbackMessage = $"Đã xóa {targets.Length} hồ sơ.";
         });
     }
 

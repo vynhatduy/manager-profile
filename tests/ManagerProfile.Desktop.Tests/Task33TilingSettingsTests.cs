@@ -31,7 +31,7 @@ public sealed class Task33TilingSettingsTests
         // 0 running profiles -> graceful message, no window manager invocation.
         await dashboard.TileAutoGridCommand.ExecuteAsync(null);
         Assert.Equal(0, fakeWm.CallCount);
-        Assert.Contains("No running profiles", dashboard.FeedbackMessage);
+        Assert.Contains("Không có hồ sơ đang mở", dashboard.FeedbackMessage);
 
         // Start 2 profiles, leave 3rd stopped.
         var r1 = dashboard.FilteredProfiles[0];
@@ -83,21 +83,22 @@ public sealed class Task33TilingSettingsTests
 
         await settingsVm.LoadAsync();
         Assert.Equal(19995, settingsVm.ApiPort);
-        Assert.Equal("Dark", settingsVm.SelectedTheme);
+        Assert.Equal("Light", settingsVm.SelectedThemeOption.Value);
+        Assert.Equal("Sáng", settingsVm.SelectedThemeOption.Label);
         Assert.Equal("/default/profiles", settingsVm.ProfilesDirectory);
 
         // Validation rejects invalid port and negative gap.
         settingsVm.ApiPort = 70000;
         await settingsVm.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("1 and 65535", settingsVm.ValidationError);
+        Assert.Contains("1–65535", settingsVm.ValidationError);
 
         settingsVm.ApiPort = 20001;
         settingsVm.TilingGap = -5;
         await settingsVm.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("negative", settingsVm.ValidationError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("không được âm", settingsVm.ValidationError);
 
         // Valid save persists and triggers live callbacks.
-        settingsVm.SelectedTheme = "Light";
+        settingsVm.SelectedThemeOption = settingsVm.ThemeOptions.Single(o => o.Value == "Light");
         settingsVm.ProfilesDirectory = "/custom/profiles";
         settingsVm.CoresDirectory = "/custom/cores";
         settingsVm.SelectedTilingModeOption = settingsVm.TilingModeOptions.Single(o => o.Value == WindowLayoutMode.Cascade);

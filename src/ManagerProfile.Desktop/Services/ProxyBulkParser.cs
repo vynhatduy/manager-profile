@@ -52,28 +52,33 @@ public static class ProxyBulkParser
 
         if (string.IsNullOrWhiteSpace(line))
         {
-            error = "Line is empty.";
+            error = "Dòng trống.";
             return false;
         }
 
+        // Accepted forms: IP:Port, IP:Port:Tài khoản:Mật khẩu (HTTP mặc định),
+        // type://ip:port:user:pass and type://user:pass@ip:port.
         var sepIndex = line.IndexOf("://", StringComparison.Ordinal);
-        if (sepIndex <= 0)
+        var proxyType = ProxyType.Http;
+        string body;
+        if (sepIndex > 0)
         {
-            error = "Missing scheme separator '://' (expected http://, https://, or socks5://).";
-            return false;
-        }
+            var scheme = line[..sepIndex].Trim().ToLowerInvariant();
+            if (!TryParseScheme(scheme, out proxyType))
+            {
+                error = $"Loại Proxy '{scheme}' không được hỗ trợ (chỉ http, https, socks5).";
+                return false;
+            }
 
-        var scheme = line[..sepIndex].Trim().ToLowerInvariant();
-        if (!TryParseScheme(scheme, out var proxyType))
+            body = line[(sepIndex + 3)..].Trim();
+        }
+        else
         {
-            error = $"Unsupported proxy type '{scheme}' (allowed: http, https, socks5).";
-            return false;
+            body = line.Trim();
         }
-
-        var body = line[(sepIndex + 3)..].Trim();
         if (string.IsNullOrEmpty(body))
         {
-            error = "Missing proxy host and port.";
+            error = "Thiếu host và cổng Proxy.";
             return false;
         }
 
@@ -127,7 +132,7 @@ public static class ProxyBulkParser
                 var colon = remainder.IndexOf(':');
                 if (colon < 0)
                 {
-                    error = "Incomplete credentials (expected :user:pass).";
+                    error = "Thông tin xác thực chưa đủ (cần IP:Port:Tài khoản:Mật khẩu).";
                     return false;
                 }
 
@@ -183,7 +188,7 @@ public static class ProxyBulkParser
 
         if (string.IsNullOrWhiteSpace(input))
         {
-            error = "Missing host and port.";
+            error = "Thiếu host và cổng.";
             return false;
         }
 
@@ -193,7 +198,7 @@ public static class ProxyBulkParser
             var closeBracket = input.IndexOf(']');
             if (closeBracket <= 1 || closeBracket + 1 >= input.Length || input[closeBracket + 1] != ':')
             {
-                error = "Invalid IPv6 bracket notation (expected [host]:port).";
+                error = "Ký hiệu IPv6 không hợp lệ (cần [host]:port).";
                 return false;
             }
 
@@ -205,7 +210,7 @@ public static class ProxyBulkParser
             var colon = input.IndexOf(':');
             if (colon <= 0 || colon + 1 >= input.Length)
             {
-                error = "Missing port (expected host:port).";
+                error = "Thiếu cổng (cần host:port).";
                 return false;
             }
 
@@ -215,7 +220,7 @@ public static class ProxyBulkParser
 
         if (string.IsNullOrWhiteSpace(host))
         {
-            error = "Host cannot be empty.";
+            error = "Host không được để trống.";
             return false;
         }
 
@@ -234,7 +239,7 @@ public static class ProxyBulkParser
         if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) ||
             port < 1 || port > 65535)
         {
-            error = $"Invalid port '{portText}' (must be 1-65535).";
+            error = $"Cổng '{portText}' không hợp lệ (phải từ 1–65535).";
             return false;
         }
 

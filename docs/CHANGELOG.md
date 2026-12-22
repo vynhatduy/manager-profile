@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/ui-redesign-light-default` (2026-12-22):** Triển khai bản giao diện đã duyệt (BitBrowser/GPM) vào Avalonia.
+  - Design tokens mới (`ThemeResources.axaml`): Light mặc định (nền `#F4F6FA`, thẻ `#FFFFFF`, viền `#E5E7EB`, accent `#2563EB`), Dark (`#0F172A`/`#1E293B`/`#334155`/`#3B82F6`); chưa lưu lựa chọn theme thì Light, đã chọn Sáng/Tối thì giữ lựa chọn; DB mới seed `ui.theme=Light`.
+  - Sidebar 220px (icon + thẻ tên) / thu gọn 64px (icon + tooltip), mặc định phóng to; badge phiên bản lấy từ assembly version (mặc định `v0.1`, không tự đặt `v1.0`).
+  - Bỏ mục điều hướng và trang "Lõi trình duyệt" (sidebar còn 5 mục: Hồ sơ, Kho Proxy, Extensions, Automation & Nodes, Cài đặt); backend `CoreManager`/dependency giữ nguyên cho luồng gói tài nguyên; Cài đặt đổi nhãn thành "Thư mục gói tài nguyên trình duyệt".
+  - Gói tài nguyên theo loại trình duyệt: mở hồ sơ lần đầu khi loại trình duyệt (Core nhẹ/Chrome/Edge/Brave/Cốc Cốc) chưa có gói thì hiện modal tiến độ (phần trăm, dung lượng, bước tải/giải nén/kiểm tra) qua `BrowserDependencyService` thật rồi mới mở; đã có gói hoặc trình duyệt hệ thống đã cài sẵn (quét lại thấy) thì mở thẳng; drawer Fingerprint hiện trạng thái gói của loại đang chọn, bảng hồ sơ có gợi ý cho loại chưa tải gói.
+  - Dashboard: nút "+ Tạo hồ sơ", cột "Proxy & Quốc gia"/"Hành động", chấm trạng thái + "Lần chạy cuối" từ `LastStartedAt`, mặc định 20 dòng/trang, thanh thao tác hàng loạt có nhãn chữ khi đã chọn, UUID rút gọn mono dưới tên + tooltip đầy đủ, menu ⋮ có "Sao chép UUID" (clipboard thật + thông báo).
+  - Drawer rộng 70% kẹp 680–980; dải chip tóm tắt Fingerprint từ dữ liệu thật; segmented Noise/Real cho Canvas/ClientRects/AudioContext (Real = 0, Noise giữ seed hiện tại, không mất dữ liệu hồ sơ cũ; validator chấp nhận noise trong `[0, 1)`); drawer Chỉnh sửa hiện UUID đầy đủ + nút sao chép.
+  - Việt hoá nhãn còn lại của Kho Proxy/Extensions/Automation & Nodes/Cài đặt/Đồng bộ cửa sổ; gợi ý nhập Proxy `IP:Port:Tài khoản:Mật khẩu` và parser chấp nhận dạng không scheme (HTTP mặc định) bên cạnh `type://...`.
+  - Test mới `Task48UiRedesignTests` (theme mặc định, UUID copy, gợi ý gói theo loại + tải khi mở lần đầu, Noise/Real giữ seed, parser Proxy không scheme) và test validator noise `0 = Real`.
+
 - **`chore/repo-setup` (2026-12-22):**
   - Thiết lập `.gitignore` chuẩn cho .NET 8 / C# / Avalonia / SQLite / IDE / OS / dữ liệu runtime (`cores/`, `profiles/`, `user-data-dir/`, `.runtime-data/`, `*.db*`, logs, secrets).
   - Thiết lập `.dockerignore` tối ưu Docker build context.

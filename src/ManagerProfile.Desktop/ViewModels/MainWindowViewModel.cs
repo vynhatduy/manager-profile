@@ -1,3 +1,4 @@
+using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Interfaces;
@@ -18,7 +19,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ProfilesDashboardViewModel dashboard,
         ProxiesViewModel? proxiesViewModel = null,
         ExtensionsViewModel? extensionsViewModel = null,
-        BrowserCoresViewModel? browserCoresViewModel = null,
         SettingsViewModel? settingsViewModel = null,
         Action<Action>? dispatchToUi = null,
         AutomationViewModel? automationViewModel = null)
@@ -32,35 +32,28 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Dashboard = dashboard;
         ProxiesPage = proxiesViewModel;
         ExtensionsPage = extensionsViewModel;
-        BrowserCoresPage = browserCoresViewModel;
         AutomationPage = automationViewModel;
         SettingsPage = settingsViewModel;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
         ProxiesPlaceholder = new PlaceholderSectionViewModel(
             NavigationSection.Proxies,
-            "Proxy Pool",
-            "Bulk import HTTP/HTTPS/SOCKS5 proxies, run live latency & GeoIP checks, and assign proxies to profile groups.",
+            "Kho Proxy",
+            "Nhập hàng loạt Proxy HTTP/HTTPS/SOCKS5, kiểm tra Live/GeoIP và gán Proxy cho nhóm hồ sơ.",
             BrowserIconCatalog.NavProxiesPath);
 
         ExtensionsPlaceholder = new PlaceholderSectionViewModel(
             NavigationSection.Extensions,
             "Extensions",
-            "Manage unpacked Chromium extensions and bind extension bundles per profile.",
+            "Quản lý Extension Chromium đã giải nén và gắn Extension cho từng hồ sơ.",
             BrowserIconCatalog.NavExtensionsPath);
-
-        BrowserCoresPlaceholder = new PlaceholderSectionViewModel(
-            NavigationSection.BrowserCores,
-            "Lõi trình duyệt",
-            "Inspect detected system browsers (Chrome, Edge, Brave, Cốc Cốc) and download/manage Portable Chromium cores.",
-            BrowserIconCatalog.NavCoresPath);
 
         SettingsPlaceholder = new PlaceholderSectionViewModel(
             NavigationSection.Settings,
-            "Settings",
-            "Configure local API port, default browser paths, theme preference, and storage directories.",
+            "Cài đặt",
+            "Cấu hình cổng Local API, giao diện Sáng/Tối và thư mục lưu trữ.",
             BrowserIconCatalog.NavSettingsPath,
-            "Theme toggle active in topbar");
+            "Chuyển Sáng/Tối ở thanh điều hướng");
 
         _currentPage = Dashboard;
     }
@@ -74,19 +67,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public ProfilesDashboardViewModel Dashboard { get; }
     public ProxiesViewModel? ProxiesPage { get; }
     public ExtensionsViewModel? ExtensionsPage { get; }
-    public BrowserCoresViewModel? BrowserCoresPage { get; }
     public AutomationViewModel? AutomationPage { get; }
     public SettingsViewModel? SettingsPage { get; }
     public PlaceholderSectionViewModel ProxiesPlaceholder { get; }
     public PlaceholderSectionViewModel ExtensionsPlaceholder { get; }
-    public PlaceholderSectionViewModel BrowserCoresPlaceholder { get; }
     public PlaceholderSectionViewModel SettingsPlaceholder { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProfilesSelected))]
     [NotifyPropertyChangedFor(nameof(IsProxiesSelected))]
     [NotifyPropertyChangedFor(nameof(IsExtensionsSelected))]
-    [NotifyPropertyChangedFor(nameof(IsBrowserCoresSelected))]
     [NotifyPropertyChangedFor(nameof(IsAutomationSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
     [NotifyPropertyChangedFor(nameof(ShowPageHeader))]
@@ -106,7 +96,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(CurrentThemeName))]
     [NotifyPropertyChangedFor(nameof(ThemeToggleLabel))]
     [NotifyPropertyChangedFor(nameof(ThemeIconPath))]
-    private bool _isDarkTheme = true;
+    private bool _isDarkTheme;
 
     [ObservableProperty]
     private int _schemaVersion;
@@ -118,19 +108,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private string _apiEndpointUrl = string.Empty;
 
     [ObservableProperty]
-    private string _apiStatusText = "API: Starting...";
+    private string _apiStatusText = "API: Đang khởi động...";
 
     [ObservableProperty]
-    private string _statusMessage = "Initializing local database...";
+    private string _statusMessage = "Đang khởi tạo cơ sở dữ liệu cục bộ...";
 
     public bool IsProfilesSelected => SelectedSection == NavigationSection.Profiles;
     public bool IsProxiesSelected => SelectedSection == NavigationSection.Proxies;
     public bool IsExtensionsSelected => SelectedSection == NavigationSection.Extensions;
-    public bool IsBrowserCoresSelected => SelectedSection == NavigationSection.BrowserCores;
     public bool IsAutomationSelected => SelectedSection == NavigationSection.Automation;
     public bool IsSettingsSelected => SelectedSection == NavigationSection.Settings;
     public bool ShowPageHeader => SelectedSection != NavigationSection.Profiles;
-    public double SidebarWidth => IsSidebarCollapsed ? 68 : 228;
+    public double SidebarWidth => IsSidebarCollapsed ? 64 : 220;
+
+    public string AppVersionBadge => FormatVersionBadge(Assembly.GetExecutingAssembly().GetName().Version);
+
+    internal static string FormatVersionBadge(Version? version) =>
+        version is null ? "v0.1" : $"v{version.Major}.{version.Minor}";
     public string SidebarCollapseIconPath => IsSidebarCollapsed ? AppIconCatalog.ChevronRight : AppIconCatalog.ChevronLeft;
     public string SidebarCollapseTooltip => IsSidebarCollapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng";
 
@@ -139,7 +133,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         NavigationSection.Profiles => "Hồ sơ",
         NavigationSection.Proxies => "Kho Proxy",
         NavigationSection.Extensions => "Extensions",
-        NavigationSection.BrowserCores => "Lõi trình duyệt",
         NavigationSection.Automation => "Automation & Nodes",
         NavigationSection.Settings => "Cài đặt",
         _ => "Hồ sơ",
@@ -162,9 +155,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public void NavigateExtensions() => NavigateTo(NavigationSection.Extensions);
 
     [RelayCommand]
-    public void NavigateBrowserCores() => NavigateTo(NavigationSection.BrowserCores);
-
-    [RelayCommand]
     public void NavigateAutomation() => NavigateTo(NavigationSection.Automation);
 
     [RelayCommand]
@@ -180,7 +170,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             NavigationSection.Profiles => Dashboard,
             NavigationSection.Proxies => ProxiesPage is not null ? ProxiesPage : ProxiesPlaceholder,
             NavigationSection.Extensions => ExtensionsPage is not null ? ExtensionsPage : ExtensionsPlaceholder,
-            NavigationSection.BrowserCores => BrowserCoresPage is not null ? BrowserCoresPage : BrowserCoresPlaceholder,
             NavigationSection.Automation => AutomationPage is not null ? AutomationPage : SettingsPlaceholder,
             NavigationSection.Settings => SettingsPage is not null ? SettingsPage : SettingsPlaceholder,
             _ => Dashboard,
@@ -196,9 +185,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
                 break;
             case NavigationSection.Extensions when ExtensionsPage is not null:
                 _ = ExtensionsPage.LoadAsync();
-                break;
-            case NavigationSection.BrowserCores when BrowserCoresPage is not null:
-                _ = BrowserCoresPage.LoadAsync();
                 break;
             case NavigationSection.Automation when AutomationPage is not null:
                 _ = AutomationPage.LoadAsync();
@@ -225,7 +211,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _dispatchToUi(() =>
         {
             UpdatePlaceholderBadges();
-            StatusMessage = $"Theme switched to {themeValue} • {PlatformName}";
+            StatusMessage = $"Đã chuyển giao diện {(nextIsDark ? "Tối" : "Sáng")} • {PlatformName}";
         });
     }
 
@@ -246,12 +232,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 IsApiRunning = false;
                 ApiEndpointUrl = string.Empty;
-                ApiStatusText = string.IsNullOrWhiteSpace(apiError) ? "API: Stopped" : "API: Unavailable";
+                ApiStatusText = string.IsNullOrWhiteSpace(apiError) ? "API: Đã dừng" : "API: Không khả dụng";
             }
 
             StatusMessage = string.IsNullOrWhiteSpace(apiError)
-                ? $"Ready • SQLite v{schemaVersion} • {PlatformName}"
-                : $"Ready (API error: {apiError}) • SQLite v{schemaVersion}";
+                ? $"Sẵn sàng • SQLite v{schemaVersion} • {PlatformName}"
+                : $"Sẵn sàng (lỗi API: {apiError}) • SQLite v{schemaVersion}";
         });
     }
 
@@ -259,16 +245,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _dispatchToUi(() =>
         {
             IsApiRunning = false;
-            ApiStatusText = "API: Error";
-            StatusMessage = $"Startup error: {errorMessage}";
+            ApiStatusText = "API: Lỗi";
+            StatusMessage = $"Lỗi khởi động: {errorMessage}";
         });
 
     public void UpdatePlaceholderBadges()
     {
-        ProxiesPlaceholder.SummaryBadge = $"{Dashboard.ProxyCount} saved";
-        ExtensionsPlaceholder.SummaryBadge = $"{Dashboard.ExtensionCount} saved";
-        BrowserCoresPlaceholder.SummaryBadge = $"{Dashboard.BrowserCoreCount} detected / installed";
-        SettingsPlaceholder.SummaryBadge = $"Theme: {CurrentThemeName}";
+        ProxiesPlaceholder.SummaryBadge = $"Đã lưu {Dashboard.ProxyCount}";
+        ExtensionsPlaceholder.SummaryBadge = $"Đã lưu {Dashboard.ExtensionCount}";
+        SettingsPlaceholder.SummaryBadge = $"Giao diện: {(IsDarkTheme ? "Tối" : "Sáng")}";
     }
 
     public void Dispose()

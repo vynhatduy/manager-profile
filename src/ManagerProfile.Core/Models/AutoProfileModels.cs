@@ -34,10 +34,10 @@ public sealed record AutoProfileCreationResult(
 public static class BrowserCoreAvailabilityMessages
 {
     public const string NoBrowserAvailableMessage =
-        "Chưa tìm thấy trình duyệt nào khả dụng trên máy (Chrome, Brave, Edge, Cốc Cốc hoặc Portable Core). Hãy vào mục 'Lõi trình duyệt' để quét lại hoặc tải lõi Chromium nhẹ.";
+        "Chưa tìm thấy trình duyệt nào khả dụng trên máy (Chrome, Brave, Edge, Cốc Cốc hoặc Core nhẹ). Hãy mở hồ sơ để tải gói tài nguyên, hoặc cài trình duyệt trên máy rồi thử lại.";
 
     public static string MissingExecutable(string displayName) =>
-        $"Chưa tìm thấy tệp thực thi cho {displayName}. Hãy vào mục 'Lõi trình duyệt' để quét lại hoặc tải lõi Chromium nhẹ.";
+        $"Chưa tìm thấy tệp thực thi cho {displayName}. Gói tài nguyên sẽ được tải khi mở hồ sơ lần đầu; nếu vẫn lỗi, hãy cài {displayName} trên máy rồi thử lại.";
 
     public static string MissingExecutable(BrowserEngineType engineType) =>
         MissingExecutable(GetEngineDisplayName(engineType));

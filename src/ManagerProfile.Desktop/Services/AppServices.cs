@@ -154,7 +154,8 @@ public sealed class AppServices : IAsyncDisposable
         await Migrator.InitializeAsync(cancellationToken).ConfigureAwait(false);
         var schemaVersion = await Migrator.GetCurrentSchemaVersionAsync(cancellationToken).ConfigureAwait(false);
         var savedTheme = await AppSettings.GetAsync(ThemeSettingKey, cancellationToken).ConfigureAwait(false);
-        var isDarkTheme = !string.Equals(savedTheme, "Light", StringComparison.OrdinalIgnoreCase);
+        // Light is the default; only an explicitly saved "Dark" choice enables dark mode.
+        var isDarkTheme = string.Equals(savedTheme, "Dark", StringComparison.OrdinalIgnoreCase);
 
         // Apply previously configured profiles root immediately if valid.
         var (rootConfigured, configuredPath, _) = await ManagerProfile.Infrastructure.Storage.ProfileStoragePathProvider
@@ -176,7 +177,7 @@ public sealed class AppServices : IAsyncDisposable
         }
         catch
         {
-            // Non-fatal on startup; user can re-scan in Lõi trình duyệt.
+            // Non-fatal on startup; system browsers are re-scanned before first launch.
         }
 
         string? apiError = null;

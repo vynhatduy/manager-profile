@@ -1,0 +1,315 @@
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
+using ManagerProfile.Desktop.ViewModels;
+using ManagerProfile.Infrastructure.Data;
+using ManagerProfile.Infrastructure.Data.Migrations;
+using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Storage;
+
+namespace ManagerProfile.Desktop.Tests;
+
+public sealed class Task48UiRedesignTests : IDisposable
+{
+    private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"mp-ui-task48-{Guid.NewGuid():N}");
+
+    public Task48UiRedesignTests() => Directory.CreateDirectory(_tempRoot);
+
+    [Fact]
+    public async Task ThemeDefaultsToLight_Sidebar220And64_VersionBadgeFromAssembly()
+    {
+        var dbPath = Path.Combine(_tempRoot, "theme.db");
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+        var settings = new SqliteAppSettingsRepository(connFactory);
+
+        // New database seeds Light.
+        Assert.Equal("Light", await settings.GetAsync("ui.theme"));
+
+        var settingsVm = new SettingsViewModel(settings, "/tmp/profiles", "/tmp/cores");
+        await settingsVm.LoadAsync();
+        Assert.Equal("Light", settingsVm.SelectedThemeOption.Value);
+        Assert.Equal("Sáng", settingsVm.SelectedThemeOption.Label);
+
+        // Invalid saved value falls back to Light; explicit Dark is preserved.
+        await settings.SetAsync(SettingsViewModel.ThemeKey, "bogus");
+        await settingsVm.LoadAsync();
+        Assert.Equal("Light", settingsVm.SelectedThemeOption.Value);
+
+        await settings.SetAsync(SettingsViewModel.ThemeKey, "Dark");
+        await settingsVm.LoadAsync();
+        Assert.Equal("Dark", settingsVm.SelectedThemeOption.Value);
+        Assert.Equal("Tối", settingsVm.SelectedThemeOption.Label);
+
+        // Saving Sáng persists the stored value "Light".
+        settingsVm.SelectedThemeOption = settingsVm.ThemeOptions.Single(o => o.Value == "Light");
+        await settingsVm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Light", await settings.GetAsync(SettingsViewModel.ThemeKey));
+
+        connFactory.ClearPools();
+    }
+
+    [Fact]
+    public async Task Dashboard_UuidCopy_LastRun_ResourceHintPerEngine_AndFirstLaunchDownload()
+    {
+        var dbPath = Path.Combine(_tempRoot, "dash.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var launcher = new RecordingLauncher();
+        var deps = new FakeDependencyService();
+        deps.ReadyEngines.Add(BrowserEngineType.Chrome);
+
+        var lastRun = new DateTimeOffset(2026, 12, 20, 10, 30, 0, TimeSpan.Zero);
+        var chromeProfile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Chrome One",
+            BrowserEngine = BrowserEngineType.Chrome,
+            UserDataDir = Path.Combine(profilesDir, "chrome-one"),
+            LastStartedAt = lastRun,
+        });
+        var edgeProfile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Edge One",
+            BrowserEngine = BrowserEngineType.Edge,
+            UserDataDir = Path.Combine(profilesDir, "edge-one"),
+        });
+
+        string? copied = null;
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, launcher,
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator(),
+            browserDependencyService: deps,
+            clipboardWriter: text =>
+            {
+                copied = text;
+                return Task.FromResult(true);
+            });
+
+        // Default page size is 20.
+        Assert.Equal(20, dashboard.SelectedPageSizeOption.Value);
+
+        await dashboard.LoadAsync();
+        var chromeRow = dashboard.FilteredProfiles.Single(r => r.Id == chromeProfile.Id);
+        var edgeRow = dashboard.FilteredProfiles.Single(r => r.Id == edgeProfile.Id);
+
+        // UUID display: shortened mono form + full UUID for tooltip/copy.
+        Assert.Equal(chromeProfile.Id.ToString("D"), chromeRow.UuidText);
+        Assert.StartsWith(chromeRow.UuidText[..8], chromeRow.UuidShortDisplay, StringComparison.Ordinal);
+        Assert.Contains("Lần chạy cuối:", chromeRow.LastRunDisplay);
+        Assert.Equal("Chưa mở lần nào", edgeRow.LastRunDisplay);
+
+        // Resource-package hint only for the engine type without a package.
+        Assert.False(chromeRow.NeedsResourcePackage);
+        Assert.True(edgeRow.NeedsResourcePackage);
+        Assert.Contains("Chưa tải gói Microsoft Edge", edgeRow.ResourcePackageHint);
+
+        // Copy UUID from the row ⋮ menu command writes the full UUID.
+        await chromeRow.CopyUuidCommand.ExecuteAsync(null);
+        Assert.Equal(chromeProfile.Id.ToString("D"), copied);
+        Assert.Contains("Đã sao chép UUID", dashboard.FeedbackMessage);
+
+        // Ready engine opens directly without a package download.
+        await dashboard.StartProfileAsync(chromeRow);
+        Assert.Equal(1, launcher.LaunchCount);
+        Assert.Empty(deps.EnsureReadyEngines);
+
+        // First launch of a not-yet-downloaded type downloads its package, then opens;
+        // the hint clears for that type afterwards.
+        await dashboard.StartProfileAsync(edgeRow);
+        Assert.Equal(2, launcher.LaunchCount);
+        Assert.Equal([BrowserEngineType.Edge], deps.EnsureReadyEngines);
+        Assert.False(edgeRow.NeedsResourcePackage);
+        Assert.Equal(ProfileStatus.Running, edgeRow.Status);
+
+        connFactory.ClearPools();
+    }
+
+    [Fact]
+    public async Task Editor_NoiseRealMappingPreservesSeed_SummaryChips_AndEditUuidCopy()
+    {
+        var dbPath = Path.Combine(_tempRoot, "editor.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles2");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+
+        string? copied = null;
+        var editor = new ProfileEditorViewModel(
+            profiles, groups, tags, proxies, cores, extensions, settings, storage,
+            new FingerprintGenerator(),
+            clipboardWriter: text =>
+            {
+                copied = text;
+                return Task.FromResult(true);
+            });
+
+        await editor.OpenForCreateAsync();
+        Assert.Equal("Tạo hồ sơ mới", editor.Title);
+        Assert.False(editor.ShowEditingUuid);
+
+        // Existing positive seed = Noise; switching to Real stores 0 and
+        // switching back restores the exact previous seed (no data loss).
+        editor.CanvasNoiseText = "0.42";
+        Assert.True(editor.IsCanvasNoise);
+        editor.SetCanvasNoiseModeCommand.Execute(false);
+        Assert.Equal("0", editor.CanvasNoiseText);
+        Assert.True(editor.IsCanvasReal);
+        editor.SetCanvasNoiseModeCommand.Execute(true);
+        Assert.Equal("0.42", editor.CanvasNoiseText);
+        Assert.True(editor.IsCanvasNoise);
+
+        // Summary chips reflect real current values.
+        Assert.Contains(editor.FingerprintSummaryChips, c => c.Contains("Canvas: Noise", StringComparison.Ordinal));
+        editor.SetAudioNoiseModeCommand.Execute(false);
+        Assert.Contains(editor.FingerprintSummaryChips, c => c.Contains("Audio: Real", StringComparison.Ordinal));
+
+        // Edit drawer shows the full UUID under the title and can copy it.
+        var profile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Edit Me",
+            BrowserEngine = BrowserEngineType.Chrome,
+            UserDataDir = Path.Combine(profilesDir, "edit-me"),
+        });
+        await editor.OpenForEditAsync(profile.Id);
+        Assert.Equal("Chỉnh sửa hồ sơ", editor.Title);
+        Assert.True(editor.ShowEditingUuid);
+        Assert.Equal(profile.Id.ToString("D"), editor.EditingUuidText);
+
+        await editor.CopyEditingUuidCommand.ExecuteAsync(null);
+        Assert.Equal(profile.Id.ToString("D"), copied);
+        Assert.Contains("Đã sao chép UUID", editor.CopyUuidFeedback);
+
+        connFactory.ClearPools();
+    }
+
+    [Fact]
+    public void ProxyBulkParser_AcceptsSchemelessIpPortAndCredentials()
+    {
+        var result = ProxyBulkParser.Parse("1.2.3.4:8080\n5.6.7.8:3128:user1:pass1\nsocks5://9.10.11.12:1080");
+
+        Assert.Equal(3, result.ValidProxies.Count);
+        Assert.Empty(result.Errors);
+        Assert.Equal(ProxyType.Http, result.ValidProxies[0].ProxyType);
+        Assert.Equal("1.2.3.4", result.ValidProxies[0].Host);
+        Assert.Equal(8080, result.ValidProxies[0].Port);
+        Assert.Equal("user1", result.ValidProxies[1].Username);
+        Assert.Equal("pass1", result.ValidProxies[1].Password);
+        Assert.Equal(ProxyType.Socks5, result.ValidProxies[2].ProxyType);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempRoot))
+        {
+            try { Directory.Delete(_tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class FakeDependencyService : IBrowserDependencyService
+    {
+        public HashSet<BrowserEngineType> ReadyEngines { get; } = [];
+        public List<BrowserEngineType> EnsureReadyEngines { get; } = [];
+
+        public Task<BrowserDependencyStatus> IsReadyAsync(Profile profile, CancellationToken ct = default) =>
+            IsEngineReadyAsync(profile.BrowserEngine, profile.BrowserCoreId, ct);
+
+        public Task<BrowserDependencyStatus> IsEngineReadyAsync(
+            BrowserEngineType engineType, Guid? preferredCoreId = null, CancellationToken ct = default)
+        {
+            var ready = ReadyEngines.Contains(engineType);
+            return Task.FromResult(new BrowserDependencyStatus(
+                ready,
+                engineType,
+                ready ? MakeCore(engineType) : null,
+                !ready,
+                ready ? "Đã sẵn sàng trên máy." : "Chưa tải gói tài nguyên — sẽ tự tải khi mở hồ sơ lần đầu."));
+        }
+
+        public Task<BrowserDependencyResult> EnsureReadyAsync(
+            Profile profile, IProgress<BrowserDependencyProgress>? progress = null, CancellationToken ct = default)
+        {
+            EnsureReadyEngines.Add(profile.BrowserEngine);
+            progress?.Report(new BrowserDependencyProgress(
+                profile.BrowserEngine, BrowserDependencyStage.Downloading, 512, 1024, 50, "Đang tải gói tài nguyên..."));
+            ReadyEngines.Add(profile.BrowserEngine);
+            var core = MakeCore(profile.BrowserEngine);
+            progress?.Report(new BrowserDependencyProgress(
+                profile.BrowserEngine, BrowserDependencyStage.Completed, 1024, 1024, 100, "Hoàn tất"));
+            return Task.FromResult(new BrowserDependencyResult(
+                true,
+                new BrowserDependencyStatus(true, profile.BrowserEngine, core, false, "Đã sẵn sàng trên máy."),
+                core,
+                Message: "Đã sẵn sàng trên máy."));
+        }
+
+        private static BrowserCore MakeCore(BrowserEngineType engine) => new()
+        {
+            Name = engine.ToString(),
+            EngineType = engine,
+            Version = "131.0.0",
+            ExecutablePath = "/tmp/browser",
+            IsInstalled = true,
+            IsDefault = true,
+        };
+    }
+
+    private sealed class RecordingLauncher : IBrowserLauncher
+    {
+        public int LaunchCount { get; private set; }
+        public event EventHandler<BrowserSessionStoppedEventArgs>? SessionStopped { add { } remove { } }
+        public IReadOnlyList<IBrowserLaunchSession> ActiveSessions => [];
+        public IBrowserLaunchSession? GetSession(Guid profileId) => null;
+        public ManagedProcessSnapshot? GetProcessSnapshot(Guid profileId) => null;
+        public IReadOnlyList<ManagedProcessSnapshot> GetProcessSnapshots() => [];
+        public Task<bool> StopAsync(Guid profileId, CancellationToken ct = default) => Task.FromResult(true);
+        public Task StopAllAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public Task<IBrowserLaunchSession> LaunchAsync(BrowserLaunchRequest request, CancellationToken ct = default)
+        {
+            LaunchCount++;
+            return Task.FromResult<IBrowserLaunchSession>(new FakeSession(request.Profile.Id));
+        }
+
+        private sealed class FakeSession(Guid id) : IBrowserLaunchSession
+        {
+            public Guid ProfileId { get; } = id;
+            public BrowserEngineType EngineType => BrowserEngineType.Chrome;
+            public int ProcessId => 9999;
+            public int RemoteDebuggingPort => 9222;
+            public string WebSocketDebuggerUrl => "ws://127.0.0.1:9222";
+            public int? LocalProxyPort => null;
+            public string UserDataDir => "/tmp/udd";
+            public DateTimeOffset StartedAt => DateTimeOffset.UtcNow;
+            public bool IsRunning => true;
+            public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+}

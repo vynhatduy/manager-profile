@@ -101,7 +101,7 @@ public sealed class Task46FirstRunAndDepsUiTests : IDisposable
         // 3. ProfileEditor shows readiness hint when selecting not-yet-downloaded engine.
         await dashboard.Editor!.OpenForCreateAsync();
         await Task.Delay(50);
-        Assert.Contains("Chưa tải lõi", dashboard.Editor.EngineReadinessHint);
+        Assert.Contains("Chưa tải gói tài nguyên", dashboard.Editor.EngineReadinessHint);
 
         connFactory.ClearPools();
     }
@@ -119,10 +119,10 @@ public sealed class Task46FirstRunAndDepsUiTests : IDisposable
         public bool NextResultSuccess { get; set; } = true;
 
         public Task<BrowserDependencyStatus> IsReadyAsync(Profile profile, CancellationToken ct = default) =>
-            Task.FromResult(new BrowserDependencyStatus(false, profile.BrowserEngine, null, true, "Chưa tải lõi — sẽ tự động tải ở lần chạy đầu tiên."));
+            Task.FromResult(new BrowserDependencyStatus(false, profile.BrowserEngine, null, true, "Chưa tải gói tài nguyên — sẽ tự tải khi mở hồ sơ lần đầu."));
 
         public Task<BrowserDependencyStatus> IsEngineReadyAsync(BrowserEngineType engineType, Guid? preferredCoreId = null, CancellationToken ct = default) =>
-            Task.FromResult(new BrowserDependencyStatus(false, engineType, null, true, "Chưa tải lõi — sẽ tự động tải ở lần chạy đầu tiên."));
+            Task.FromResult(new BrowserDependencyStatus(false, engineType, null, true, "Chưa tải gói tài nguyên — sẽ tự tải khi mở hồ sơ lần đầu."));
 
         public Task<BrowserDependencyResult> EnsureReadyAsync(Profile profile, IProgress<BrowserDependencyProgress>? progress = null, CancellationToken ct = default)
         {

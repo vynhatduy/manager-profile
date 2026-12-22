@@ -29,6 +29,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly IFingerprintGenerator _fingerprintGenerator;
     private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
     private readonly IBrowserDependencyService? _browserDependencyService;
+    private readonly Func<string, Task<bool>>? _clipboardWriter;
+    private double _canvasNoiseSeed = 0.5;
+    private double _audioNoiseSeed = 0.5;
+    private double _clientRectsNoiseSeed = 0.5;
     private readonly Func<Task>? _onSaved;
     private readonly Action<Action> _dispatchToUi;
 
@@ -50,7 +54,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         Func<Task>? onSaved = null,
         Action<Action>? dispatchToUi = null,
         IAutoProfileConfigurator? autoProfileConfigurator = null,
-        IBrowserDependencyService? browserDependencyService = null)
+        IBrowserDependencyService? browserDependencyService = null,
+        Func<string, Task<bool>>? clipboardWriter = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -73,6 +78,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _fingerprintGenerator = fingerprintGenerator;
         _autoProfileConfigurator = autoProfileConfigurator;
         _browserDependencyService = browserDependencyService;
+        _clipboardWriter = clipboardWriter;
         _onSaved = onSaved;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -161,12 +167,15 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private DrawerSection _activeSection = DrawerSection.Basic;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEditingUuid))]
     private ProfileEditorMode _mode = ProfileEditorMode.Create;
 
     [ObservableProperty]
-    private string _title = "Tạo hồ sơ";
+    private string _title = "Tạo hồ sơ mới";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditingUuidText))]
+    [NotifyPropertyChangedFor(nameof(ShowEditingUuid))]
     private Guid? _editingProfileId;
 
     [ObservableProperty]
@@ -186,6 +195,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsEngineEdge))]
     [NotifyPropertyChangedFor(nameof(IsEngineBrave))]
     [NotifyPropertyChangedFor(nameof(IsEngineCocCoc))]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private FilterOption<BrowserEngineType> _selectedEngineOption;
 
     [ObservableProperty]
@@ -222,9 +232,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsOsWindows))]
     [NotifyPropertyChangedFor(nameof(IsOsMacOs))]
     [NotifyPropertyChangedFor(nameof(IsOsLinux))]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private FilterOption<FingerprintOs> _selectedOsOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private FilterOption<WebRtcPolicy> _selectedWebRtcOption;
 
     [ObservableProperty]
@@ -243,24 +255,37 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private string _webGlRenderer = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCanvasNoise))]
+    [NotifyPropertyChangedFor(nameof(IsCanvasReal))]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private string _canvasNoiseText = "0.5";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAudioNoise))]
+    [NotifyPropertyChangedFor(nameof(IsAudioReal))]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private string _audioNoiseText = "0.5";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClientRectsNoise))]
+    [NotifyPropertyChangedFor(nameof(IsClientRectsReal))]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private string _clientRectsNoiseText = "0.5";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private int _hardwareConcurrency = 8;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private int _deviceMemoryGb = 8;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private string _timezone = "UTC";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
     private string _locale = "en-US";
 
     [ObservableProperty]
@@ -374,6 +399,128 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     public bool IsOsLinux => SelectedOsOption.Value == FingerprintOs.Linux;
 
     public bool CanManageCookiesNow => Mode == ProfileEditorMode.Edit && EditingProfileId.HasValue;
+
+    public bool ShowEditingUuid => Mode == ProfileEditorMode.Edit && EditingProfileId.HasValue;
+
+    public string EditingUuidText => EditingProfileId?.ToString("D") ?? string.Empty;
+
+    [ObservableProperty]
+    private string _copyUuidFeedback = string.Empty;
+
+    [RelayCommand]
+    public async Task CopyEditingUuidAsync()
+    {
+        if (!ShowEditingUuid)
+        {
+            return;
+        }
+
+        var copied = false;
+        if (_clipboardWriter is not null)
+        {
+            try
+            {
+                copied = await _clipboardWriter(EditingUuidText).ConfigureAwait(false);
+            }
+            catch
+            {
+                copied = false;
+            }
+        }
+
+        _dispatchToUi(() => CopyUuidFeedback = copied
+            ? "Đã sao chép UUID."
+            : $"Không sao chép tự động được. UUID: {EditingUuidText}");
+    }
+
+    // Segmented Noise/Real: Real maps to noise value 0; Noise restores the last
+    // positive seed so toggling never loses the profile's existing value.
+    public bool IsCanvasNoise => ParseNoiseValue(CanvasNoiseText) > 0.0;
+    public bool IsCanvasReal => !IsCanvasNoise;
+    public bool IsAudioNoise => ParseNoiseValue(AudioNoiseText) > 0.0;
+    public bool IsAudioReal => !IsAudioNoise;
+    public bool IsClientRectsNoise => ParseNoiseValue(ClientRectsNoiseText) > 0.0;
+    public bool IsClientRectsReal => !IsClientRectsNoise;
+
+    [RelayCommand]
+    public void SetCanvasNoiseMode(bool noise) =>
+        CanvasNoiseText = noise ? FormatNoise(EnsureNoiseSeed(ref _canvasNoiseSeed)) : "0";
+
+    [RelayCommand]
+    public void SetAudioNoiseMode(bool noise) =>
+        AudioNoiseText = noise ? FormatNoise(EnsureNoiseSeed(ref _audioNoiseSeed)) : "0";
+
+    [RelayCommand]
+    public void SetClientRectsNoiseMode(bool noise) =>
+        ClientRectsNoiseText = noise ? FormatNoise(EnsureNoiseSeed(ref _clientRectsNoiseSeed)) : "0";
+
+    partial void OnCanvasNoiseTextChanged(string value) => RememberNoiseSeed(value, ref _canvasNoiseSeed);
+
+    partial void OnAudioNoiseTextChanged(string value) => RememberNoiseSeed(value, ref _audioNoiseSeed);
+
+    partial void OnClientRectsNoiseTextChanged(string value) => RememberNoiseSeed(value, ref _clientRectsNoiseSeed);
+
+    private static double ParseNoiseValue(string? text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&
+        double.IsFinite(value)
+            ? value
+            : 0.0;
+
+    private static void RememberNoiseSeed(string? text, ref double seed)
+    {
+        var value = ParseNoiseValue(text);
+        if (value > 0.0 && value < 1.0)
+        {
+            seed = value;
+        }
+    }
+
+    private static double EnsureNoiseSeed(ref double seed)
+    {
+        if (seed <= 0.0 || seed >= 1.0 || !double.IsFinite(seed))
+        {
+            seed = Math.Clamp(Random.Shared.NextDouble(), 0.000001, 0.999999);
+        }
+
+        return seed;
+    }
+
+    private static string FormatNoise(double value) =>
+        value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    public IReadOnlyList<string> FingerprintSummaryChips
+    {
+        get
+        {
+            var chips = new List<string>
+            {
+                SelectedEngineOption.Label,
+                SelectedOsOption.Label,
+            };
+
+            if (_currentFingerprint is { } fp)
+            {
+                chips.Add($"{fp.Screen.Width}×{fp.Screen.Height}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(Timezone))
+            {
+                chips.Add(Timezone.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(Locale))
+            {
+                chips.Add(Locale.Trim());
+            }
+
+            chips.Add($"WebRTC: {SelectedWebRtcOption.Label}");
+            chips.Add(IsCanvasNoise ? "Canvas: Noise" : "Canvas: Real");
+            chips.Add(IsClientRectsNoise ? "ClientRects: Noise" : "ClientRects: Real");
+            chips.Add(IsAudioNoise ? "Audio: Noise" : "Audio: Real");
+            chips.Add($"CPU {HardwareConcurrency} · RAM {DeviceMemoryGb} GB");
+            return chips;
+        }
+    }
     public bool HasNoTags => TagOptions.Count == 0;
     public bool HasNoExtensions => ExtensionOptions.Count == 0;
 
@@ -504,10 +651,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             try
             {
                 Mode = ProfileEditorMode.Create;
-                Title = "Tạo hồ sơ";
+                Title = "Tạo hồ sơ mới";
                 ActiveSection = DrawerSection.Basic;
                 EditingProfileId = null;
                 SourceProfileId = null;
+                CopyUuidFeedback = string.Empty;
                 Name = string.Empty;
                 SelectedEngineOption = EngineOptions.First(o => o.Value == BrowserEngineType.Chrome);
                 SelectedOsOption = OsOptions[0];
@@ -1009,9 +1157,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         try
         {
             Mode = mode;
-            Title = mode == ProfileEditorMode.Clone ? "Nhân bản hồ sơ" : "Sửa hồ sơ";
+            Title = mode == ProfileEditorMode.Clone ? "Nhân bản hồ sơ" : "Chỉnh sửa hồ sơ";
             ActiveSection = DrawerSection.Basic;
             EditingProfileId = mode == ProfileEditorMode.Edit ? profile.Id : null;
+            CopyUuidFeedback = string.Empty;
             SourceProfileId = mode == ProfileEditorMode.Clone ? profile.Id : null;
             _sourceEngine = profile.BrowserEngine;
 
@@ -1122,6 +1271,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         DeviceMemoryGb = fp.DeviceMemoryGb;
         Timezone = fp.Timezone;
         Locale = fp.Locale;
+        OnPropertyChanged(nameof(FingerprintSummaryChips));
     }
 
     private bool TryBuildValidatedFingerprint(out string json, out string seed, out string? error)
@@ -1257,9 +1407,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     {
         error = null;
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
-            double.IsNaN(value) || double.IsInfinity(value) || value <= 0.0 || value >= 1.0)
+            double.IsNaN(value) || double.IsInfinity(value) || value < 0.0 || value >= 1.0)
         {
-            error = $"Giá trị noise {label} phải nằm trong khoảng (0, 1).";
+            error = $"Giá trị noise {label} phải nằm trong khoảng [0, 1) (0 = Real).";
             return false;
         }
 

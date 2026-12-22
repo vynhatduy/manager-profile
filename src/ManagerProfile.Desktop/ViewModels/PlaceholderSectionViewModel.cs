@@ -9,7 +9,7 @@ public sealed partial class PlaceholderSectionViewModel : ViewModelBase
         string title,
         string description,
         string iconPath,
-        string milestoneLabel = "Scheduled for Task 3.2")
+        string milestoneLabel = "Dự kiến ở Task 3.2")
     {
         Section = section;
         Title = title;

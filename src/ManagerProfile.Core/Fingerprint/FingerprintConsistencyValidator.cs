@@ -192,12 +192,12 @@ public static class FingerprintConsistencyValidator
             !IsValidNoise(noise.AudioNoiseSeed) ||
             !IsValidNoise(noise.ClientRectsNoiseSeed))
         {
-            errors.Add("Noise seeds must be finite values strictly between 0 and 1.");
+            errors.Add("Noise seeds must be finite values in [0, 1); 0 means Real (no noise).");
         }
     }
 
     private static bool IsValidNoise(double value) =>
-        double.IsFinite(value) && value > 0.0 && value < 1.0;
+        double.IsFinite(value) && value >= 0.0 && value < 1.0;
 
     private static bool ContainsAny(string source, params string[] terms) =>
         terms.Any(term => source.Contains(term, StringComparison.OrdinalIgnoreCase));

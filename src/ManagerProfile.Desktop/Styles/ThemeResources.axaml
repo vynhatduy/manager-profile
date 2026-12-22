@@ -2,41 +2,42 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="AppBgBrush" Color="#0B1016" />
-            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#10161F" />
-            <SolidColorBrush x:Key="SurfaceBrush" Color="#10161F" />
-            <SolidColorBrush x:Key="SidebarBgBrush" Color="#121923" />
-            <SolidColorBrush x:Key="TopbarBgBrush" Color="#121923" />
-            <SolidColorBrush x:Key="CardBgBrush" Color="#18202B" />
-            <SolidColorBrush x:Key="CardBrush" Color="#18202B" />
-            <SolidColorBrush x:Key="ControlBgBrush" Color="#202A38" />
-            <SolidColorBrush x:Key="InputBgBrush" Color="#131B25" />
-            <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#A6060A0F" />
-            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#253040" />
-            <SolidColorBrush x:Key="BorderBrush" Color="#2E3B4E" />
-            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#EAF0F6" />
+            <SolidColorBrush x:Key="AppBgBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#1E293B" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#1E293B" />
+            <SolidColorBrush x:Key="SidebarBgBrush" Color="#111C30" />
+            <SolidColorBrush x:Key="TopbarBgBrush" Color="#1E293B" />
+            <SolidColorBrush x:Key="CardBgBrush" Color="#1E293B" />
+            <SolidColorBrush x:Key="CardBrush" Color="#1E293B" />
+            <SolidColorBrush x:Key="ControlBgBrush" Color="#334155" />
+            <SolidColorBrush x:Key="InputBgBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#A6020617" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#334155" />
+            <SolidColorBrush x:Key="BorderBrush" Color="#475569" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8" />
             <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6" />
-            <SolidColorBrush x:Key="AccentHoverBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentButtonBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8" />
             <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="AccentBgBrush" Color="#1B3458" />
+            <SolidColorBrush x:Key="AccentBgBrush" Color="#1E3A5F" />
             <SolidColorBrush x:Key="TabIndicatorBrush" Color="#3B82F6" />
             <SolidColorBrush x:Key="TealBrush" Color="#2DD4BF" />
-            <SolidColorBrush x:Key="TealBgBrush" Color="#133A3A" />
+            <SolidColorBrush x:Key="TealBgBrush" Color="#134E4A" />
             <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
-            <SolidColorBrush x:Key="SuccessBgBrush" Color="#123128" />
+            <SolidColorBrush x:Key="SuccessBgBrush" Color="#064E3B" />
             <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
-            <SolidColorBrush x:Key="DangerBgBrush" Color="#3B1A1E" />
+            <SolidColorBrush x:Key="DangerBgBrush" Color="#450A0A" />
             <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24" />
-            <SolidColorBrush x:Key="WarningBgBrush" Color="#3A2B11" />
-            <SolidColorBrush x:Key="SoftNoticeBorderBrush" Color="#6B4E16" />
-            <SolidColorBrush x:Key="BadgeBgBrush" Color="#242F3E" />
-            <SolidColorBrush x:Key="ChipBgBrush" Color="#222C3A" />
+            <SolidColorBrush x:Key="WarningBgBrush" Color="#451A03" />
+            <SolidColorBrush x:Key="SoftNoticeBorderBrush" Color="#92400E" />
+            <SolidColorBrush x:Key="BadgeBgBrush" Color="#334155" />
+            <SolidColorBrush x:Key="ChipBgBrush" Color="#334155" />
             <SolidColorBrush x:Key="ChipTextBrush" Color="#CBD5E1" />
-            <SolidColorBrush x:Key="ProgressTrackBrush" Color="#222E3E" />
-            <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#141C27" />
-            <SolidColorBrush x:Key="DataGridRowHoverBrush" Color="#1F2A38" />
-            <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#1B3252" />
+            <SolidColorBrush x:Key="ProgressTrackBrush" Color="#334155" />
+            <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#16233A" />
+            <SolidColorBrush x:Key="DataGridRowHoverBrush" Color="#24344D" />
+            <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#1E3A5F" />
 
             <!-- Drawer 5-icon semantic accents -->
             <SolidColorBrush x:Key="DrawerBasicAccentBrush" Color="#60A5FA" />
@@ -47,29 +48,30 @@
             <SolidColorBrush x:Key="DrawerProxyBgBrush" Color="#3E2514" />
             <SolidColorBrush x:Key="DrawerPrefAccentBrush" Color="#2DD4BF" />
             <SolidColorBrush x:Key="DrawerPrefBgBrush" Color="#133835" />
-            <SolidColorBrush x:Key="DrawerFpAccentBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="DrawerFpAccentBrush" Color="#FB7185" />
             <SolidColorBrush x:Key="DrawerFpBgBrush" Color="#3E1E24" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="AppBgBrush" Color="#EEF3FA" />
-            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#F4F7FC" />
-            <SolidColorBrush x:Key="SurfaceBrush" Color="#F4F7FC" />
-            <SolidColorBrush x:Key="SidebarBgBrush" Color="#F3F7FD" />
+            <SolidColorBrush x:Key="AppBgBrush" Color="#F4F6FA" />
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SidebarBgBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TopbarBgBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="ControlBgBrush" Color="#F1F5F9" />
             <SolidColorBrush x:Key="InputBgBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#660F172A" />
-            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E2E8F0" />
-            <SolidColorBrush x:Key="BorderBrush" Color="#CBD5E1" />
-            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A" />
-            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#64748B" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E5E7EB" />
+            <SolidColorBrush x:Key="BorderBrush" Color="#D1D5DB" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#111827" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B7280" />
             <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentButtonBrush" Color="#2563EB" />
             <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8" />
             <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="AccentBgBrush" Color="#DBEAFE" />
+            <SolidColorBrush x:Key="AccentBgBrush" Color="#EFF6FF" />
             <SolidColorBrush x:Key="TabIndicatorBrush" Color="#2563EB" />
             <SolidColorBrush x:Key="TealBrush" Color="#0F766E" />
             <SolidColorBrush x:Key="TealBgBrush" Color="#CCFBF1" />
@@ -78,15 +80,15 @@
             <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
             <SolidColorBrush x:Key="DangerBgBrush" Color="#FEE2E2" />
             <SolidColorBrush x:Key="WarningBrush" Color="#B45309" />
-            <SolidColorBrush x:Key="WarningBgBrush" Color="#FFF7ED" />
-            <SolidColorBrush x:Key="SoftNoticeBorderBrush" Color="#FED7AA" />
-            <SolidColorBrush x:Key="BadgeBgBrush" Color="#EBF1F8" />
-            <SolidColorBrush x:Key="ChipBgBrush" Color="#F1F5F9" />
-            <SolidColorBrush x:Key="ChipTextBrush" Color="#475569" />
-            <SolidColorBrush x:Key="ProgressTrackBrush" Color="#E2E8F0" />
-            <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#F8FAFC" />
-            <SolidColorBrush x:Key="DataGridRowHoverBrush" Color="#F1F5FD" />
-            <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#E0EDFF" />
+            <SolidColorBrush x:Key="WarningBgBrush" Color="#FFFBEB" />
+            <SolidColorBrush x:Key="SoftNoticeBorderBrush" Color="#FDE68A" />
+            <SolidColorBrush x:Key="BadgeBgBrush" Color="#F3F4F6" />
+            <SolidColorBrush x:Key="ChipBgBrush" Color="#F3F4F6" />
+            <SolidColorBrush x:Key="ChipTextBrush" Color="#4B5563" />
+            <SolidColorBrush x:Key="ProgressTrackBrush" Color="#F1F5F9" />
+            <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#F9FAFB" />
+            <SolidColorBrush x:Key="DataGridRowHoverBrush" Color="#F8FAFC" />
+            <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#EFF6FF" />
 
             <!-- Drawer 5-icon semantic accents -->
             <SolidColorBrush x:Key="DrawerBasicAccentBrush" Color="#2563EB" />

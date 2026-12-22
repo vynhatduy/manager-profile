@@ -15,7 +15,8 @@
         <Style Selector="Button.nav">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Height" Value="40" />
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -25,7 +26,7 @@
         </Style>
         <Style Selector="Button.nav.collapsed">
             <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="Padding" Value="8,10" />
+            <Setter Property="Padding" Value="0" />
         </Style>
         <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
@@ -90,7 +91,7 @@
                                     CornerRadius="8"
                                     Padding="5,1"
                                     VerticalAlignment="Center">
-                                <TextBlock Text="v0.1"
+                                <TextBlock Text="{Binding AppVersionBadge}"
                                            FontSize="9"
                                            FontWeight="Bold"
                                            Foreground="{DynamicResource AccentBrush}" />
@@ -142,19 +143,6 @@
                             </StackPanel>
                         </Button>
 
-                        <Button Classes="nav"
-                                Classes.active="{Binding IsBrowserCoresSelected}"
-                                Classes.collapsed="{Binding IsSidebarCollapsed}"
-                                Command="{Binding NavigateBrowserCoresCommand}"
-                                ToolTip.Tip="Quét trình duyệt hệ thống &amp; tải lõi Chromium nhẹ">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <PathIcon Width="16" Height="16"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavBrowserCores}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                                <TextBlock Text="Lõi trình duyệt"
-                                           IsVisible="{Binding !IsSidebarCollapsed}"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
 
                         <Button Classes="nav"
                                 Classes.active="{Binding IsAutomationSelected}"

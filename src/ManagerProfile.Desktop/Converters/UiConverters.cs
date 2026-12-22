@@ -66,7 +66,7 @@ public sealed class DrawerWidthConverter : IValueConverter
     {
         if (value is double hostWidth && !double.IsNaN(hostWidth) && hostWidth > 0)
         {
-            return Math.Clamp(hostWidth * 0.74, 620.0, 1080.0);
+            return Math.Clamp(hostWidth * 0.70, 680.0, 980.0);
         }
 
         return 820.0;
