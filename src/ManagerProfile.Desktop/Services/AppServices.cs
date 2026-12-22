@@ -55,7 +55,8 @@ public sealed class AppServices : IAsyncDisposable
             Proxies,
             BrowserCores,
             ProfileStorage,
-            FingerprintGenerator);
+            FingerprintGenerator,
+            browserDetector: BrowserDetector);
         WindowLayoutCalculator = new WindowLayoutCalculator();
         WindowManager = WindowManagerFactory.Create(WindowLayoutCalculator);
 
@@ -141,6 +142,20 @@ public sealed class AppServices : IAsyncDisposable
         var schemaVersion = await Migrator.GetCurrentSchemaVersionAsync(cancellationToken).ConfigureAwait(false);
         var savedTheme = await AppSettings.GetAsync(ThemeSettingKey, cancellationToken).ConfigureAwait(false);
         var isDarkTheme = !string.Equals(savedTheme, "Light", StringComparison.OrdinalIgnoreCase);
+
+        // Ensure system browser entries exist in SQLite before first profile creation.
+        try
+        {
+            var existingCores = await BrowserCores.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            if (!existingCores.Any(c => c.IsSystemBrowser && c.IsInstalled))
+            {
+                await BrowserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Non-fatal on startup; user can re-scan in Lõi trình duyệt.
+        }
 
         string? apiError = null;
         try

@@ -190,6 +190,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             await LoadAsync().ConfigureAwait(false);
             _dispatchToUi(() => FeedbackMessage = result.SummaryMessage);
         }
+        catch (InvalidOperationException ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = ex.Message);
+        }
         catch (Exception ex)
         {
             _dispatchToUi(() => FeedbackMessage = $"Không thể tạo nhanh profile: {ex.Message}");
@@ -870,7 +874,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             }
 
             var core = await ResolveBrowserCoreAsync(profile).ConfigureAwait(false)
-                ?? throw new InvalidOperationException($"No browser core available for {row.EngineDisplayName}.");
+                ?? throw new InvalidOperationException(BrowserCoreAvailabilityMessages.MissingExecutable(row.EngineDisplayName));
 
             ProxyServer? proxy = null;
             if (profile.ProxyId.HasValue)
@@ -907,6 +911,16 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 {
                     ApplyFilters();
                 }
+            });
+        }
+        catch (FileNotFoundException)
+        {
+            _dispatchToUi(() =>
+            {
+                row.Status = ProfileStatus.Error;
+                row.RamBytes = 0L;
+                FeedbackMessage = BrowserCoreAvailabilityMessages.MissingExecutable(row.EngineDisplayName);
+                RecalculateCounts();
             });
         }
         catch (Exception ex)

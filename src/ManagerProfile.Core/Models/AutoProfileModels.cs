@@ -31,44 +31,102 @@ public sealed record AutoProfileCreationResult(
     int AssignedProxyCount,
     string SummaryMessage);
 
+public static class BrowserCoreAvailabilityMessages
+{
+    public const string NoBrowserAvailableMessage =
+        "Chưa tìm thấy trình duyệt nào khả dụng trên máy (Chrome, Brave, Edge, Cốc Cốc hoặc Portable Core). Hãy vào mục 'Lõi trình duyệt' để quét lại hoặc tải lõi Chromium nhẹ.";
+
+    public static string MissingExecutable(string displayName) =>
+        $"Chưa tìm thấy tệp thực thi cho {displayName}. Hãy vào mục 'Lõi trình duyệt' để quét lại hoặc tải lõi Chromium nhẹ.";
+
+    public static string MissingExecutable(BrowserEngineType engineType) =>
+        MissingExecutable(GetEngineDisplayName(engineType));
+
+    public static string GetEngineDisplayName(BrowserEngineType engineType) => engineType switch
+    {
+        BrowserEngineType.Chrome => "Google Chrome",
+        BrowserEngineType.Brave => "Brave Browser",
+        BrowserEngineType.Edge => "Microsoft Edge",
+        BrowserEngineType.CocCoc => "Cốc Cốc",
+        BrowserEngineType.PortableChromium => "Portable Chromium",
+        _ => engineType.ToString(),
+    };
+}
+
 public static class AutoProfileEngineSelector
 {
     private static readonly BrowserEngineType[] PriorityOrder =
     [
         BrowserEngineType.PortableChromium,
         BrowserEngineType.Chrome,
-        BrowserEngineType.Edge,
         BrowserEngineType.Brave,
+        BrowserEngineType.Edge,
         BrowserEngineType.CocCoc,
     ];
 
     public static BrowserEngineType SelectBestAvailableEngine(
         IReadOnlyList<BrowserCore> cores,
-        BrowserEngineType? preferred = null)
+        BrowserEngineType? preferred = null,
+        Func<string, bool>? fileExists = null)
     {
         if (preferred.HasValue && Enum.IsDefined(preferred.Value))
         {
             return preferred.Value;
         }
 
-        if (cores is not null)
+        if (TrySelectBestAvailableCore(cores, preferred: null, fileExists, out var core) && core is not null)
         {
-            foreach (var engine in PriorityOrder)
-            {
-                var installed = cores.Any(c => c.EngineType == engine && c.IsInstalled);
-                if (installed)
-                {
-                    return engine;
-                }
-            }
+            return core.EngineType;
         }
 
         return BrowserEngineType.Chrome;
     }
 
-    public static BrowserCore? SelectCoreForEngine(IReadOnlyList<BrowserCore> cores, BrowserEngineType engine) =>
-        cores.FirstOrDefault(c => c.EngineType == engine && c.IsInstalled && c.IsDefault)
-        ?? cores.FirstOrDefault(c => c.EngineType == engine && c.IsInstalled);
+    public static bool TrySelectBestAvailableCore(
+        IReadOnlyList<BrowserCore>? cores,
+        BrowserEngineType? preferred,
+        Func<string, bool>? fileExists,
+        out BrowserCore? selectedCore)
+    {
+        selectedCore = null;
+        if (cores is null || cores.Count == 0)
+        {
+            return false;
+        }
+
+        if (preferred.HasValue && Enum.IsDefined(preferred.Value))
+        {
+            selectedCore = SelectCoreForEngine(cores, preferred.Value, fileExists);
+            return selectedCore is not null;
+        }
+
+        foreach (var engine in PriorityOrder)
+        {
+            var candidate = SelectCoreForEngine(cores, engine, fileExists);
+            if (candidate is not null)
+            {
+                selectedCore = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static BrowserCore? SelectCoreForEngine(
+        IReadOnlyList<BrowserCore> cores,
+        BrowserEngineType engine,
+        Func<string, bool>? fileExists = null)
+    {
+        bool IsUsable(BrowserCore core) =>
+            core.EngineType == engine &&
+            core.IsInstalled &&
+            !string.IsNullOrWhiteSpace(core.ExecutablePath) &&
+            (fileExists is null || fileExists(core.ExecutablePath));
+
+        return cores.FirstOrDefault(c => IsUsable(c) && c.IsDefault)
+               ?? cores.FirstOrDefault(IsUsable);
+    }
 
     public static FingerprintOs SelectHostFriendlyOs(FingerprintOs? explicitOs = null)
     {

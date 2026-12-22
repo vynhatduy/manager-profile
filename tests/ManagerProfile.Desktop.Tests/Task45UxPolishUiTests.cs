@@ -37,6 +37,18 @@ public sealed class Task45UxPolishUiTests : IDisposable
         var settings = new SqliteAppSettingsRepository(connFactory);
         var storage = new ProfileStorageService(new ProfileStorageOptions(profilesRoot), profiles, extensions);
         var fpGen = new FingerprintGenerator();
+        var chromeStub = Path.Combine(_tempRoot, "fake-chrome");
+        await File.WriteAllTextAsync(chromeStub, "stub");
+        await cores.CreateAsync(new BrowserCore
+        {
+            Name = "Google Chrome",
+            EngineType = BrowserEngineType.Chrome,
+            Version = "131.0.0",
+            ExecutablePath = chromeStub,
+            IsSystemBrowser = true,
+            IsDefault = true,
+            IsInstalled = true,
+        });
         var configurator = new AutoProfileConfigurator(profiles, proxies, cores, storage, fpGen);
 
         using var dashboard = new ProfilesDashboardViewModel(
@@ -106,6 +118,13 @@ public sealed class Task45UxPolishUiTests : IDisposable
         Assert.Equal(AppIconCatalog.Moon, mainVm.ThemeIconPath);
         Assert.Equal("Light", await settings.GetAsync(MainWindowViewModel.ThemeSettingKey));
 
+        // Verify Vietnamese missing-binary error message on Start when launcher throws FileNotFoundException.
+        var rowToStart = dashboard.FilteredProfiles[0];
+        await dashboard.StartProfileAsync(rowToStart);
+        Assert.Equal(ProfileStatus.Error, rowToStart.Status);
+        Assert.Contains("Chưa tìm thấy tệp thực thi cho", dashboard.FeedbackMessage);
+        Assert.Contains("Lõi trình duyệt", dashboard.FeedbackMessage);
+
         connFactory.ClearPools();
     }
 
@@ -130,7 +149,8 @@ public sealed class Task45UxPolishUiTests : IDisposable
     {
         public event EventHandler<BrowserSessionStoppedEventArgs>? SessionStopped { add { } remove { } }
         public IReadOnlyList<IBrowserLaunchSession> ActiveSessions => [];
-        public Task<IBrowserLaunchSession> LaunchAsync(BrowserLaunchRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IBrowserLaunchSession> LaunchAsync(BrowserLaunchRequest request, CancellationToken ct = default) =>
+            throw new FileNotFoundException("Browser executable not found.");
         public Task<bool> StopAsync(Guid profileId, CancellationToken ct = default) => Task.FromResult(true);
         public Task StopAllAsync(CancellationToken ct = default) => Task.CompletedTask;
         public IBrowserLaunchSession? GetSession(Guid profileId) => null;

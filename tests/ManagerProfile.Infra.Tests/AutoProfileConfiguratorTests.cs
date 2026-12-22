@@ -1,6 +1,7 @@
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
@@ -31,6 +32,11 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
         var cores = new SqliteBrowserCoreRepository(connFactory);
         var extensions = new SqliteExtensionRepository(connFactory);
         var storage = new ProfileStorageService(new ProfileStorageOptions(profilesRoot), profiles, extensions);
+        var chromePath = Path.Combine(_tempRoot, "fake-chrome");
+        var portablePath = Path.Combine(_tempRoot, "fake-portable");
+        await File.WriteAllTextAsync(chromePath, "stub");
+        await File.WriteAllTextAsync(portablePath, "stub");
+
         var fpGen = new FingerprintGenerator();
         var configurator = new AutoProfileConfigurator(profiles, proxies, cores, storage, fpGen);
 
@@ -39,7 +45,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
             Name = "Chrome",
             EngineType = BrowserEngineType.Chrome,
             Version = "131.0.0",
-            ExecutablePath = "/usr/bin/google-chrome",
+            ExecutablePath = chromePath,
             IsSystemBrowser = true,
             IsInstalled = true,
         });
@@ -48,7 +54,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
             Name = "Portable Chromium",
             EngineType = BrowserEngineType.PortableChromium,
             Version = "132.0.0",
-            ExecutablePath = "/cores/chrome",
+            ExecutablePath = portablePath,
             IsSystemBrowser = false,
             IsDefault = true,
             IsInstalled = true,
@@ -124,6 +130,98 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
         Assert.Equal("Direct #01", direct.CreatedProfiles[0].Name);
 
         connFactory.ClearPools();
+    }
+
+    [Fact]
+    public async Task CreateQuickProfiles_SkipsMissingPortableCore_AutoSyncs_AndWarnsInVietnameseWhenNoBrowserExists()
+    {
+        var dbPath = Path.Combine(_tempRoot, "fallback.db");
+        var profilesRoot = Path.Combine(_tempRoot, "profiles-fb");
+        Directory.CreateDirectory(profilesRoot);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesRoot), profiles, extensions);
+        var fpGen = new FingerprintGenerator();
+
+        // 1. Stale PortableChromium row missing on disk + no system browser rows -> auto-sync finds Brave.
+        await cores.CreateAsync(new BrowserCore
+        {
+            Name = "Stale Portable",
+            EngineType = BrowserEngineType.PortableChromium,
+            Version = "132.0.0",
+            ExecutablePath = Path.Combine(_tempRoot, "deleted-portable"),
+            IsSystemBrowser = false,
+            IsDefault = true,
+            IsInstalled = true,
+        });
+
+        var bravePath = Path.Combine(_tempRoot, "real-brave");
+        await File.WriteAllTextAsync(bravePath, "stub");
+
+        var detector = new StubBrowserDetector(cores, [
+            new BrowserCore
+            {
+                Name = "Brave Browser",
+                EngineType = BrowserEngineType.Brave,
+                Version = "131.0.0",
+                ExecutablePath = bravePath,
+                IsSystemBrowser = true,
+                IsDefault = true,
+                IsInstalled = true,
+            },
+        ]);
+
+        var configurator = new AutoProfileConfigurator(profiles, proxies, cores, storage, fpGen, browserDetector: detector);
+        var created = await configurator.CreateQuickProfilesAsync(new AutoProfileRequest { Count = 1 });
+        Assert.Equal(1, detector.SyncCalls);
+        Assert.Equal(BrowserEngineType.Brave, created.AssignedEngine);
+
+        // 2. When no browser exists on disk at all -> throws clear Vietnamese error mentioning 'Lõi trình duyệt'.
+        var emptyDbPath = Path.Combine(_tempRoot, "empty.db");
+        var emptyFactory = new SqliteConnectionFactory(new SqliteOptions(emptyDbPath));
+        await new DatabaseMigrator(emptyFactory).InitializeAsync();
+        var emptyDetector = new StubBrowserDetector(new SqliteBrowserCoreRepository(emptyFactory), []);
+        var emptyConfigurator = new AutoProfileConfigurator(
+            new SqliteProfileRepository(emptyFactory),
+            new SqliteProxyRepository(emptyFactory),
+            new SqliteBrowserCoreRepository(emptyFactory),
+            new ProfileStorageService(new ProfileStorageOptions(Path.Combine(_tempRoot, "p-empty")), new SqliteProfileRepository(emptyFactory), new SqliteExtensionRepository(emptyFactory)),
+            fpGen,
+            browserDetector: emptyDetector);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            emptyConfigurator.CreateQuickProfilesAsync(new AutoProfileRequest { Count = 1 }));
+        Assert.Contains("Lõi trình duyệt", ex.Message);
+        Assert.Equal(1, emptyDetector.SyncCalls);
+
+        connFactory.ClearPools();
+        emptyFactory.ClearPools();
+    }
+
+    private sealed class StubBrowserDetector(IBrowserCoreRepository cores, IReadOnlyList<BrowserCore> toSeed) : IBrowserDetector
+    {
+        public int SyncCalls { get; private set; }
+        public Task<IReadOnlyList<BrowserDetectionResult>> DetectAllAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<BrowserDetectionResult>>([]);
+        public Task<BrowserDetectionResult> DetectAsync(BrowserEngineType engineType, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<BrowserDetectionResult> SetManualPathAsync(BrowserEngineType engineType, string executablePath, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task ClearManualPathAsync(BrowserEngineType engineType, CancellationToken ct = default) => Task.CompletedTask;
+
+        public async Task<IReadOnlyList<BrowserCore>> SyncSystemBrowsersAsync(CancellationToken ct = default)
+        {
+            SyncCalls++;
+            var list = new List<BrowserCore>();
+            foreach (var c in toSeed)
+            {
+                list.Add(await cores.CreateAsync(c, ct));
+            }
+            return list;
+        }
     }
 
     public void Dispose()
