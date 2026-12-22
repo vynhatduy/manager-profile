@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ManagerProfile
+Comment=Native cross-platform antidetect browser profile manager
+Exec=ManagerProfile.Desktop
+Icon=manager-profile
+Terminal=false
+Categories=Network;WebBrowser;Development;
+StartupWMClass=ManagerProfile.Desktop

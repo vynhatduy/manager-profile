@@ -10,322 +10,138 @@
 
 A **cross-platform, local-first, native desktop antidetect browser profile manager** built with **C# / .NET 8**, **Avalonia UI v11+**, **SQLite**, and an embedded **ASP.NET Core Kestrel Minimal API**.
 
-Designed as a self-hosted, full-control alternative to GPM Login with **0% Web / WebView UI** (target `< 80 MB RAM` idle footprint for the manager app) so maximum system memory stays available for running browser profiles.
-
----
-
-## Table of Contents
-
-- [Core Goals](#core-goals)
-- [Current Status](#current-status)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Implemented Features](#implemented-features)
-- [Database Schema](#database-schema)
-- [Getting Started (Docker)](#getting-started-docker)
-- [Running Tests](#running-tests)
-- [Optional: Running the Native GUI](#optional-running-the-native-gui)
-- [Roadmap](#roadmap)
-- [Engineering Standards & Git Workflow](#engineering-standards--git-workflow)
-- [Security Notes](#security-notes)
-- [Documentation & License](#documentation--license)
-
----
-
-## Core Goals
-
-- **Full Data Ownership (Local-First):** No third-party cloud lock-in. All profiles, metadata, and settings live locally in SQLite plus isolated per-profile directories, with self-hosted cloud sync planned in Phase 4.
-- **True Native UI (0% Web/WebView):** No Electron, Tauri, Wails, or embedded browser views for the management UI. Rendered natively with GPU/Skia via Avalonia UI v11+ (`< 80 MB RAM` target when idle).
-- **Unified Multi-Browser Support:** Manage 5 Chromium-based browser groups from a single interface:
-  1. **Google Chrome** (system browser)
-  2. **Microsoft Edge** (system browser)
-  3. **Brave Browser** (system browser)
-  4. **Cốc Cốc** (system browser)
-  5. **Portable Chromium Core** (`fingerprint-chromium` / Ungoogled Chromium managed inside `cores/`)
-- **Automation & Operations Ready:** Planned Local Proxy Bridge (silent HTTP/HTTPS/SOCKS5 authentication), embedded Local REST API (CDP endpoints for Playwright/Puppeteer/Python), cross-OS process supervision, window tiling, input synchronization, resource limits, cloud sync, and headless Linux remote nodes.
-
----
-
-## Current Status
-
-| Branch / Task | Status | Notes |
-| :--- | :--- | :--- |
-| `chore/repo-setup` | Merged (`main`) | `.gitignore`, `.dockerignore`, Docker `.NET 8 SDK`, `AGENTS.md`, `docs/CHANGELOG.md` |
-| **Task 1.1** `feat/native-avalonia-shell` | Merged (`main`) | 7-project solution, SQLite schema (8 tables) + atomic migrations + 7 repositories, Avalonia shell, 41 tests |
-| **Task 1.2** `feat/browser-discovery-core` | Merged (`main`) | Cross-OS `IBrowserDetector`, `ICoreManager` (`.zip` / `.tar.gz` / `.tar.xz`, SHA-256), 93 tests passing on `main` |
-| **Task 1.3** `feat/profile-storage-fingerprint` | Pushed (awaiting PR merge) | Isolated `IProfileStorageService`, Cookie/Bookmark/Extension I/O, deterministic `IFingerprintGenerator` |
-| **Phases 2–4** | Planned | Proxy Bridge, Chromium Launcher, Process Manager, Local REST API, Full UI, Extensions & Packaging |
-
----
-
-## Tech Stack
-
-| Layer | Technology | Version / Notes |
-| :--- | :--- | :--- |
-| Runtime & Language | C# / .NET 8 (Native AOT / self-contained friendly) | SDK `8.0.428` (inside Docker) |
-| Desktop UI | Avalonia UI + `Avalonia.Themes.Fluent` + `Avalonia.Fonts.Inter` + `Avalonia.Controls.DataGrid` | `11.3.11` |
-| MVVM | `CommunityToolkit.Mvvm` | `8.4.2` |
-| Database | SQLite via `Microsoft.Data.Sqlite` (custom atomic SQL migrations) | `8.0.*` |
-| Archive Decompression | BCL (`ZipFile`, `GZipStream`, `TarReader`) + `SharpCompress` (managed `.xz` only) | `0.50.12` |
-| Local API (Phase 2.4) | ASP.NET Core Minimal API (Kestrel, `Microsoft.AspNetCore.App` framework ref) | .NET 8 built-in |
-| Testing | xUnit + `Microsoft.NET.Test.Sdk` | `2.9.3` / `17.12.0` |
-| Dev Toolchain | Docker + Docker Compose (`mcr.microsoft.com/dotnet/sdk:8.0`, non-root `1000:1000`) | Zero host `.NET` SDK required |
+Designed as a self-hosted, full-control alternative to GPM Login with **0% Web / WebView UI** (Skia GPU-rendered native controls, targeting `< 80 MB RAM` idle footprint) so maximum system memory stays available for browser profiles.
 
 ---
 
 ## Architecture
 
-`ManagerProfile` follows a **Modular Monolith** architecture with strict separation between domain rules, OS-specific interop, infrastructure, API hosting, and desktop UI.
+`ManagerProfile` uses a **Modular Monolith** layout (9 projects in `ManagerProfile.sln`):
 
-```mermaid
-flowchart TD
-    subgraph Host["Host Machine (No .NET SDK Installed)"]
-        Docker["Docker Engine & Compose"]
-        X11["Optional Host X11 Display"]
-    end
-
-    subgraph Container["Docker Dev Container (mcr.microsoft.com/dotnet/sdk:8.0, UID 1000:1000)"]
-        Desktop["ManagerProfile.Desktop (Avalonia UI v11+ / MVVM)"]
-        Api["ManagerProfile.Api (Embedded Kestrel Local API)"]
-        Infra["ManagerProfile.Infrastructure (SQLite, Browsers, Storage, Proxy, Sync)"]
-        Platform["ManagerProfile.Platform (Windows / macOS / Linux Interop)"]
-        Core["ManagerProfile.Core (Entities, Enums, Interfaces, Validators)"]
-        CoreTests["ManagerProfile.Core.Tests (xUnit)"]
-        InfraTests["ManagerProfile.Infra.Tests (xUnit Integration)"]
-        Nuget["Named Volume: nuget-cache"]
-    end
-
-    Docker --> Container
-    Desktop -.->|"Optional GUI profile"| X11
-    Desktop --> Core
-    Desktop --> Infra
-    Desktop --> Platform
-    Desktop --> Api
-    Api --> Core
-    Api --> Infra
-    Infra --> Core
-    Infra --> Platform
-    Platform --> Core
-    CoreTests --> Core
-    InfraTests --> Infra
-    InfraTests --> Core
-    Container --> Nuget
-```
-
----
-
-## Project Structure
-
-```text
-ManagerProfile.sln
-├── docker/
-│   └── Dockerfile.dotnet             # Non-root .NET 8 SDK image with Skia/X11 libs + sqlite3
-├── docker-compose.yml                # `dotnet` CLI service + optional `gui` desktop service
-├── Directory.Build.props             # Shared net8.0, nullable, implicit usings, deterministic build
-├── AGENTS.md                         # Mandatory engineering standards (Zero-Repeat Bugs, Docker-only, Git)
-├── .gitignore                        # .NET, Avalonia, IDE, OS, SQLite runtime, cores/, profiles/, secrets
-├── .dockerignore                     # Keeps Docker build context minimal
-├── docs/
-│   ├── CHANGELOG.md                  # Keep a Changelog history
-│   └── project_spec_master_prompt.md # Full architecture & 4-phase roadmap specification
-├── src/
-│   ├── ManagerProfile.Core/          # Entities, enums, models, interfaces, validators, parsers
-│   ├── ManagerProfile.Platform/      # OS abstractions (browser paths, file probes, version reader)
-│   ├── ManagerProfile.Infrastructure/# SQLite migrations/repositories, BrowserDetector, CoreManager
-│   ├── ManagerProfile.Api/           # Embedded Kestrel Local REST API defaults (Task 2.4 target)
-│   └── ManagerProfile.Desktop/       # Avalonia UI v11+ native desktop shell (0% Web/WebView)
-└── tests/
-    ├── ManagerProfile.Core.Tests/    # Fast unit tests for validation, defaults, parsers, safety
-    └── ManagerProfile.Infra.Tests/   # Integration tests (SQLite, migrations, mocked HTTP/FS, archives)
-```
-
----
-
-## Implemented Features
-
-### 1. SQLite Storage, Atomic Migrations & Repositories (`Task 1.1`)
-- Automatic `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`, and `WAL` journal mode on file-backed databases.
-- Versioned, transactional, idempotent `DatabaseMigrator` rejecting duplicate versions and rolling back cleanly on failure.
-- Default settings seeded on initialization: `api.port = 19995`, `ui.theme = Dark`, `app.schema_version = 1`.
-- 7 parameterized SQL repositories with domain validation (`EntityValidator`), escaped `LIKE` wildcard search, transactional `SetTagsAsync`, and atomic single-default-per-engine enforcement for `BrowserCores`.
-
-### 2. Cross-Platform Browser Discovery (`Task 1.2`)
-- `IBrowserDetector` / `BrowserDetector` scans default installation paths (plus `$PATH` on Linux) across **Windows**, **macOS**, and **Linux** for:
-  - **Google Chrome**
-  - **Microsoft Edge**
-  - **Brave Browser**
-  - **Cốc Cốc** *(gracefully returns `IsFound = false` without error when absent on Linux)*
-- Supports user-configured manual executable path overrides stored in `AppSettings` (`browser.path.<engine>`).
-- Safe binary version detection per OS:
-  - **Windows:** `FileVersionInfo`
-  - **macOS:** `.app/Contents/Info.plist` (`CFBundleShortVersionString` / `CFBundleVersion`) with CLI fallback
-  - **Linux:** `<binary> --version` with a `3s` timeout and full process-tree cleanup on timeout or cancellation
-- `SyncSystemBrowsersAsync` updates `BrowserCores` (`IsSystemBrowser = true`) while preserving existing `Id` / `IsDefault` flags and never touching `PortableChromium` records.
-
-### 3. Portable Chromium Core Manager (`Task 1.2`)
-- `ICoreManager` / `CoreManager` manages multi-version portable browser cores under `<LocalApplicationData>/ManagerProfile/cores` (configurable via `CoreManagerOptions`).
-- Streaming download via `HttpClient` with structured `IProgress<CoreDownloadProgress>` stage reporting (`Downloading` → `VerifyingChecksum` → `Extracting` → `Finalizing` → `Completed`).
-- Streaming **SHA-256** checksum verification (supports optional `sha256:` prefix and case-insensitive hex); aborts and cleans `.tmp/` immediately on mismatch or HTTP errors.
-- Hardened archive extraction (`CoreArchiveExtractor`) supporting **`.zip`**, **`.tar.gz` / `.tgz`**, and **`.tar.xz` / `.txz`** (via managed `SharpCompress` `XZStream` piped into BCL `TarReader`, requiring no external `xz` binary):
-  - Zip-Slip / Tar-Slip path traversal blocking
-  - Rejection of escaping symlinks and hardlinks
-  - Preservation of POSIX executable permissions (`UnixFileMode`) and automatic top-level wrapper folder unwrapping
-- Supports atomic overwrite backup-swap, default-version switching, `ReconcileInstalledCoresAsync`, and guarded `UninstallCoreAsync` (refuses to delete system browsers or paths outside `cores/`).
-
-### 4. Avalonia Native Desktop Shell (`Task 1.1`)
-- Minimal Dark Fluent window (`ManagerProfile.Desktop`) with `CommunityToolkit.Mvvm` and native `DataGrid`.
-- Automatically initializes and migrates the local SQLite database on startup and reports database summary metrics.
-
----
-
-## Database Schema
-
-All 8 business tables plus `SchemaMigrations` are created by `V001InitialSchema`:
-
-| Table | Purpose & Key Constraints |
+| Project | Purpose |
 | :--- | :--- |
-| `Groups` | Profile groups (`Name` `UNIQUE COLLATE NOCASE`, `SortOrder`) |
-| `Tags` | Profile tags (`Name` `UNIQUE COLLATE NOCASE`) |
-| `Proxies` | Proxy pool (`ProxyType`, `Host`, `Port CHECK (0..65535)`, auth fields, GeoIP, latency, `Status`) |
-| `BrowserCores` | System & portable Chromium binaries (`EngineType`, `Version`, `ExecutablePath`, `ChecksumSha256`, `IsSystemBrowser`, `IsDefault`, `IsInstalled`) |
-| `Extensions` | Browser extensions metadata (`Name`, `Version`, `Path`, `IsEnabledByDefault`) |
-| `Profiles` | Profile configs (`GroupId`/`ProxyId`/`BrowserCoreId` FK `ON DELETE SET NULL`, `BrowserEngine`, `UserDataDir`, `FingerprintSeed`, `FingerprintJson`, `ExtensionIdsJson`, `Status`) |
-| `ProfileTags` | Many-to-many join (`PRIMARY KEY (ProfileId, TagId)`, `ON DELETE CASCADE` on both FKs) |
-| `AppSettings` | Key/value settings (`Key PK`, `Value`, `UpdatedAt`) |
-| `SchemaMigrations` | Applied migration tracking (`Version PK`, `Name`, `AppliedAt`) |
+| `src/ManagerProfile.Core` | Domain entities, enums, validation, deterministic Fingerprint generator, Cron parser, Window layout calculator, archive exclusion rules, interfaces |
+| `src/ManagerProfile.Platform` | Cross-OS interop guarded by `OperatingSystem.IsWindows()/IsMacOS()/IsLinux()` (Browser discovery, Win32 Job Objects / POSIX Process Groups, Window Tiling, Win32 LL Input Hooks / POSIX adapters) |
+| `src/ManagerProfile.Infrastructure` | SQLite (`V001`–`V003`), repositories, `CoreManager`, `ProfileStorageService`, pure-socket `LocalProxyBridge`, `ChromiumLauncher` + CDP client, `CloudSyncService` (S3/R2 SigV4 + SFTP), `AutomationSchedulerService`, `RemoteNodeClient` |
+| `src/ManagerProfile.Api` | Embedded Kestrel Minimal API (`LocalApiServer`, default `127.0.0.1:19995`, optional `X-API-Key` auth mandatory on non-loopback binds) |
+| `src/ManagerProfile.Node` | Lightweight headless Linux/VPS daemon host (**zero Avalonia/X11 dependencies**, defaults launches to `--headless=new`) |
+| `src/ManagerProfile.Desktop` | Native Avalonia UI v11+ app (`Profiles`, `Proxies`, `Extensions`, `Browser Cores`, `Automation`, `Settings`, Dark/Light themes) |
+| `tests/ManagerProfile.Core.Tests` | Unit tests for Domain, Fingerprint consistency, Proxy helpers, Window layout, Window Sync, Cloud rules, Cron parser |
+| `tests/ManagerProfile.Infra.Tests` | Integration tests for SQLite `V001`–`V003`, `CoreManager`, `LocalProxyBridge`, `ChromiumLauncher` + mock CDP, `PosixProcessGroupManager`, Local REST API, Cloud Sync S3 SigV4 mock server, Scheduler, Remote Node |
+| `tests/ManagerProfile.Desktop.Tests` | Headless ViewModel tests (zero X11 required in Docker) |
 
 ---
 
-## Getting Started (Docker)
+## Key Features (Phases 1–4 Complete)
 
-> **Important:** You do **not** need to install the `.NET SDK` on your host machine. All `dotnet` commands run inside Docker using a non-root user (`1000:1000`) and a persistent `nuget-cache` volume.
+- **Multi-Browser Discovery & Portable Core Manager:** Chrome, Edge, Brave, Cốc Cốc + managed Portable Chromium cores (`.zip`/`.tar.gz`/`.tar.xz`, SHA-256 verification, Zip-Slip/Tar-Slip guards).
+- **Isolated Storage & Deterministic Fingerprint:** Per-engine/per-profile `user-data-dir`, clone filtering, Cookie (JSON/Netscape) & Bookmark I/O, deterministic SHA-256 + `SplitMix64` hardware presets (OS/UA/GPU/ClientHints/fonts/noise consistency).
+- **Local Proxy Bridge & GeoIP Checker:** Pure .NET 8 socket bridge (`127.0.0.1:0`) supporting HTTP, HTTPS, and SOCKS5 (`ATYP = 0x03` DNS-leak safe + RFC 1929 auth), silent credential injection (no auth popup).
+- **Cross-OS Process Supervision & Resource Limits:** Win32 Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` + `JOB_OBJECT_LIMIT_JOB_MEMORY`), POSIX Process Groups (`setsid`/`killpg` + RSS monitoring), CLI flags & CDP `Network.setBlockedURLs`.
+- **Native Desktop UI:** Dashboard DataGrid with real-time RAM & warning badges, Bulk actions, Profile/Fingerprint/Resource Editor, Proxy Bulk Import & Live Check, Extensions, Core Manager, Window Tiling (Auto Grid / N×M / Cascade), Window Synchronizer (Master/Slave), Settings.
+- **Self-Hosted Cloud Sync:** Streaming `.tar.gz` archiving excluding `Cache`/`Code Cache`/`GPUCache`/`GrShaderCache`/`DawnCache`/`ShaderCache`/`Crashpad`/`Service Worker/CacheStorage`/`Singleton*` (≥ 70% smaller), AWS S3 / Cloudflare R2 / MinIO (pure BCL SigV4), SFTP (`SSH.NET 2026.0.0`), distributed lock files with lease TTL & Force Unlock.
+- **Automation & Remote Headless Nodes:** 5-field Cron Scheduler running external scripts/AI Agents (`MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`) + `ManagerProfile.Node` headless VPS daemon secured with `X-API-Key`.
 
-### Prerequisites
-- Docker Engine (with Docker Compose v2)
-- Git
+---
 
-### 1. Clone the repository
+## Getting Started (Docker Only — No Host `.NET SDK` Needed)
+
 ```bash
 git clone https://github.com/vynhatduy/manager-profile.git
 cd manager-profile
-```
-
-### 2. Build the .NET 8 SDK Docker image
-```bash
 docker compose build dotnet
+docker compose run --rm dotnet bash -lc 'dotnet build ManagerProfile.sln -c Release && dotnet test ManagerProfile.sln -c Release --no-build'
 ```
 
-*(If your host UID/GID differs from `1000:1000`, pass `UID=$(id -u) GID=$(id -g)` when building and running.)*
+Latest verified test suite (`Release`, `0 Warning(s), 0 Error(s)`):
+- `ManagerProfile.Core.Tests`: **160 / 160 Passed**
+- `ManagerProfile.Infra.Tests`: **102 / 102 Passed**
+- `ManagerProfile.Desktop.Tests`: **24 / 24 Passed**
+- **Total: 286 / 286 Passed (100%)**
 
-### 3. Restore and build (Release)
-```bash
-docker compose run --rm dotnet bash -lc '
-  dotnet restore ManagerProfile.sln &&
-  dotnet build ManagerProfile.sln -c Release --no-restore
-'
-```
-
-### 4. Inspect the solution or SQLite tools
-```bash
-docker compose run --rm dotnet dotnet sln ManagerProfile.sln list
-docker compose run --rm dotnet dotnet --info
-```
-
----
-
-## Running Tests
-
-Tests run completely **offline** inside Docker using mocked HTTP handlers, mocked filesystem probes, and tiny in-memory/embedded archives (including a 200-byte `.tar.xz` fixture):
-
-```bash
-docker compose run --rm dotnet dotnet test ManagerProfile.sln -c Release --verbosity normal
-```
-
-Or run after building without rebuilding:
-
-```bash
-docker compose run --rm dotnet dotnet test ManagerProfile.sln -c Release --no-build --verbosity normal
-```
-
-On the current `main` branch (`7196805`):
-- `ManagerProfile.Core.Tests`: **64 / 64 Passed**
-- `ManagerProfile.Infra.Tests`: **29 / 29 Passed**
-- Total: **93 / 93 Passed** (`0 Warning(s), 0 Error(s)`)
-
----
-
-## Optional: Running the Native GUI
-
-### Via Docker X11 Forwarding (Linux host)
+### Running the Desktop GUI (Linux X11)
 ```bash
 docker compose --profile gui run --rm desktop
 ```
 
-Runtime data created inside Docker is stored under `.runtime-data/ManagerProfile/` (gitignored). You can inspect the initialized SQLite database directly via the container:
+---
 
-```bash
-docker compose run --rm dotnet sqlite3 /workspace/.runtime-data/ManagerProfile/manager_profile.db ".tables" "SELECT * FROM SchemaMigrations;"
-```
+## Local REST API (`http://127.0.0.1:19995`)
 
-### Via Self-Contained Publish (No host .NET SDK required)
-```bash
-docker compose run --rm dotnet dotnet publish src/ManagerProfile.Desktop/ManagerProfile.Desktop.csproj \
-  -c Release -r linux-x64 --self-contained true -o publish/linux-x64
-./publish/linux-x64/ManagerProfile.Desktop
-```
+All JSON payloads use `snake_case`. When `api_key` is configured (mandatory on non-loopback binds), include header `X-API-Key: <secret>`.
+
+| Method & Endpoint | Description |
+| :--- | :--- |
+| `GET /api/v1/health` | Service status, version, active session count, listening URL |
+| `GET /api/v1/profiles` | List profiles (supports `groupId`, `tag`, `status`, `search`) |
+| `GET /api/v1/profiles/{id}` | Retrieve profile details (including `resource_limits`) |
+| `POST /api/v1/profiles` | Create profile (auto-generates fingerprint & `user-data-dir` if omitted) |
+| `PUT /api/v1/profiles/{id}` | Update profile metadata, proxy, extensions, or `resource_limits` |
+| `DELETE /api/v1/profiles/{id}?force=true` | Delete profile (`409` while running unless `force=true`) |
+| `POST /api/v1/profiles/{id}/start` | Launch browser (optional `{ "headless": true }`); returns `pid`, `remote_debugging_port`, `ws_endpoint`, `proxy_local_port` |
+| `POST /api/v1/profiles/{id}/stop` | Stop browser process tree, proxy bridge & free debugging port |
+| `GET /api/v1/profiles/{id}/status` | Live status, `ram_bytes`, `process_count`, `over_memory_limit`, `ws_endpoint` |
 
 ---
 
-## Roadmap
+## Remote Linux Headless Node (`ManagerProfile.Node`)
 
-Full details live in [docs/project_spec_master_prompt.md](docs/project_spec_master_prompt.md).
+Run on a Linux VPS without Avalonia/X11:
 
-| Phase | Task | Branch | Scope | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| Setup | Governance & Docker | `chore/repo-setup` | `.gitignore`, `.dockerignore`, Docker `.NET 8`, `AGENTS.md`, `CHANGELOG.md` | Done (PR #1) |
-| Phase 1 | Task 1.1 | `feat/native-avalonia-shell` | Solution skeleton, SQLite 8-table schema, migrations, repositories, Avalonia shell | Done (PR #2) |
-| Phase 1 | Task 1.2 | `feat/browser-discovery-core` | Cross-OS `IBrowserDetector`, `ICoreManager` (`.zip`/`.tar.gz`/`.tar.xz`, SHA-256) | Done (PR #3) |
-| Phase 1 | Task 1.3 | `feat/profile-storage-fingerprint` | Isolated `user-data-dir`, clone filter, Cookie/Bookmark/Extension I/O, deterministic Fingerprint | PR pending |
-| Phase 2 | Task 2.1 | `feat/local-proxy-bridge` | Async local proxy bridge (HTTP/HTTPS/SOCKS5 auth) & GeoIP/latency checker | Planned |
-| Phase 2 | Task 2.2 | `feat/chromium-driver-adapter` | Unified launcher for system browsers (CDP overrides) & portable core flags | Planned |
-| Phase 2 | Task 2.3 | `feat/cross-os-process-manager` | Win32 Job Object / POSIX `setpgid`/`killpg`, RAM monitor, leak-free teardown | Planned |
-| Phase 2 | Task 2.4 | `feat/local-rest-api` | Embedded Kestrel REST API (`127.0.0.1:19995`), CDP bridge, integration tests | Planned |
-| Phase 3 | Task 3.1 | `feat/ui-avalonia-dashboard` | Sidebar, filters, batch start/stop, native `DataGrid`, Dark/Light theme | Planned |
-| Phase 3 | Task 3.2 | `feat/ui-profile-proxy-editor` | Profile/Fingerprint dialog, Proxy pool, Extensions & Core Manager screens | Planned |
-| Phase 3 | Task 3.3 | `feat/ui-native-window-tiling` | Cross-OS window tiling (Grid / Tile / Cascade) | Planned |
-| Phase 4 | Task 4.1 | `feat/ext-resource-limiter` | Per-profile media blocking (CDP) & CPU/RAM limits | Planned |
-| Phase 4 | Task 4.2 | `feat/ext-window-sync` | Master/Slave input synchronizer (`IInputHook`) | Planned |
-| Phase 4 | Task 4.3 | `feat/ext-cloud-sync` | S3/R2/SFTP sync, cache exclusion (`>= 70%` smaller), distributed lock | Planned |
-| Phase 4 | Task 4.4 | `feat/ext-automation-packaging` | Cron scheduler, headless Linux remote node, `.exe`/`.dmg`/`AppImage` packaging | Planned |
+```bash
+./ManagerProfile.Node \
+  --host 0.0.0.0 \
+  --port 19995 \
+  --api-key "your-strong-secret" \
+  --allow-non-loopback \
+  --headless
+```
+
+Environment variable equivalents: `MP_HOST`, `MP_PORT`, `MP_API_KEY`, `MP_ALLOW_NON_LOOPBACK=true`, `MP_DB_PATH`, `MP_PROFILES_DIR`, `MP_CORES_DIR`, `MP_HEADLESS=true`. Add the VPS endpoint and key under **Automation → Remote Nodes** in the Desktop app.
 
 ---
 
-## Engineering Standards & Git Workflow
+## Native Cross-OS Packaging
 
-All mandatory project rules are documented in [AGENTS.md](AGENTS.md):
+All packaging templates live in `packaging/` and scripts in `scripts/` (self-contained, 0% WebView):
 
-1. **Zero-Repeat Bugs Rule:** Every build error, runtime exception, test failure, or edge case must be fixed at its root cause, guarded with defensive code, covered by at least one automated regression test, and recorded under `### Fixed` in [docs/CHANGELOG.md](docs/CHANGELOG.md).
-2. **Docker-Only `.NET 8`:** Never install `.NET SDK` on the host machine; always run `dotnet` commands inside Docker (`docker compose run --rm dotnet dotnet ...`).
-3. **Git Branching & Approval Gate:** Never commit features directly to `main`. Create one branch per task (`chore/...`, `feat/...`, `fix/...`, `docs/...`), push only after `Release` build and tests pass 100%, update `docs/CHANGELOG.md`, and wait for review before merging into `main` or moving to the next task.
-4. **Minimal Dependencies & Native Only:** Prefer .NET 8 BCL; zero Web/WebView in the management UI.
-5. **Cross-OS Safety:** Wrap OS-specific APIs behind interfaces in `ManagerProfile.Platform` guarded by `OperatingSystem.IsWindows()` / `IsMacOS()` / `IsLinux()`.
-6. **Repository Hygiene:** Never commit build outputs (`bin/`, `obj/`, `publish/`), runtime SQLite databases (`*.db*`), `cores/`, `profiles/`, `.runtime-data/`, logs, or secrets.
+- **Windows (`win-x64` — `.exe` installer via Inno Setup + Portable `.zip`):**
+  ```powershell
+  .\scripts\package-windows.ps1 -Version "0.1.0" -Runtime "win-x64"
+  ```
+- **macOS (`osx-arm64` / `osx-x64` — `.app` bundle + `.dmg`):**
+  ```bash
+  ./scripts/package-macos.sh 0.1.0 osx-arm64
+  ```
+- **Linux (`linux-x64` — `AppImage` via `appimagetool` + `.tar.gz` Desktop & Node bundle):**
+  ```bash
+  ./scripts/package-linux.sh 0.1.0 linux-x64
+  ```
+
+---
+
+## SQLite Schema (v3)
+
+Migrations in `ManagerProfile.Infrastructure/Data/Migrations/`:
+- **`V001InitialSchema`:** `Groups`, `Tags`, `Proxies`, `BrowserCores`, `Extensions`, `Profiles`, `ProfileTags`, `AppSettings`, `SchemaMigrations`.
+- **`V002AddResourceLimits`:** Adds `Profiles.ResourceLimitJson`.
+- **`V003AddAutomationScheduler`:** Adds `ScheduledJobs` and `JobExecutionLogs` (`ON DELETE CASCADE`).
 
 ---
 
 ## Security Notes
 
-- **Parameterized SQL everywhere** to prevent SQL injection.
-- **Archive & path traversal hardening:** `CorePathSafety` and `CoreArchiveExtractor` block `..` traversal, absolute entry paths, prefix bypasses (`/cores_evil`), Zip-Slip, Tar-Slip, and escaping symlinks/hardlinks; `UninstallCoreAsync` refuses to delete system browsers or paths outside `cores/`.
-- **Planned hardening:** `Proxies.Password` is currently stored locally in SQLite schema v1 to keep Task 1.1 minimal. OS-native secret encryption (DPAPI / Keychain / libsecret) is tracked as a future security enhancement.
+- Parameterized SQL everywhere; path traversal / Zip-Slip / Tar-Slip / escaping symlink defenses on core extraction, profile cloning, and cloud sync archiving.
+- `LocalApiServer` enforces `X-API-Key` (constant-time `FixedTimeEquals`) whenever binding non-loopback addresses.
+- `SSH.NET 2026.0.0` (patched against `GHSA-mggc-4xg6-vcxf` / `GHSA-q939-rpr3-3284`).
+- Planned hardening: Proxy passwords, Cloud Sync secrets, and Remote Node API keys are currently stored locally in SQLite (masked with `PasswordChar` in UI); OS keychain / DPAPI / libsecret integration is tracked for security hardening.
 
 ---
 
-## Documentation & License
+## License & Docs
 
 - [Tiếng Việt README](README.vi.md)
-- [Engineering Rules (`AGENTS.md`)](AGENTS.md)
+- [Engineering Standards (`AGENTS.md`)](AGENTS.md)
 - [Changelog (`docs/CHANGELOG.md`)](docs/CHANGELOG.md)
 - [Master Specification (`docs/project_spec_master_prompt.md`)](docs/project_spec_master_prompt.md)
-- Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE).
+- Licensed under **Apache License 2.0** — see [LICENSE](LICENSE).

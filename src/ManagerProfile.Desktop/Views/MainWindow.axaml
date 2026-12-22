@@ -110,6 +110,16 @@
                     </Button>
 
                     <Button Classes="nav"
+                            Classes.active="{Binding IsAutomationSelected}"
+                            Command="{Binding NavigateAutomationCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="16" Height="16"
+                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavAutomationPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            <TextBlock Text="Automation" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav"
                             Classes.active="{Binding IsSettingsSelected}"
                             Command="{Binding NavigateSettingsCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="10">

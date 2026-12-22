@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ManagerProfile.Api.Endpoints;
@@ -48,6 +50,14 @@ public sealed class LocalApiServer : ILocalApiServer
             }
 
             var ipAddress = ResolveBindAddress(_options.Host, _options.AllowNonLoopbackHost);
+            if (!IPAddress.IsLoopback(ipAddress) &&
+                _options.RequireApiKeyForNonLoopback &&
+                string.IsNullOrWhiteSpace(_options.ApiKey))
+            {
+                throw new InvalidOperationException(
+                    "Binding LocalApiServer to a non-loopback address requires ApiKey (X-API-Key authentication).");
+            }
+
             var port = await ResolvePortAsync(cancellationToken).ConfigureAwait(false);
 
             var builder = WebApplication.CreateSlimBuilder();
@@ -65,11 +75,33 @@ public sealed class LocalApiServer : ILocalApiServer
                 kestrel.Listen(ipAddress, port);
             });
 
+            var expectedApiKeyBytes = string.IsNullOrWhiteSpace(_options.ApiKey)
+                ? null
+                : Encoding.UTF8.GetBytes(_options.ApiKey.Trim());
+
             var app = builder.Build();
             app.Use(async (context, next) =>
             {
                 try
                 {
+                    if (expectedApiKeyBytes is not null &&
+                        context.Request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var providedKey = context.Request.Headers["X-API-Key"].ToString();
+                        var providedBytes = Encoding.UTF8.GetBytes(providedKey);
+                        if (providedBytes.Length != expectedApiKeyBytes.Length ||
+                            !CryptographicOperations.FixedTimeEquals(providedBytes, expectedApiKeyBytes))
+                        {
+                            await WriteErrorAsync(
+                                    context,
+                                    StatusCodes.Status401Unauthorized,
+                                    "unauthorized",
+                                    "Missing or invalid X-API-Key header.")
+                                .ConfigureAwait(false);
+                            return;
+                        }
+                    }
+
                     await next(context).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
@@ -96,7 +128,7 @@ public sealed class LocalApiServer : ILocalApiServer
                 }
             });
 
-            ProfileEndpoints.Map(app, _dependencies, this);
+            ProfileEndpoints.Map(app, _dependencies, this, _options.ForceHeadless);
 
             await app.StartAsync(cancellationToken).ConfigureAwait(false);
 

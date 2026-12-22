@@ -1,0 +1,197 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using ManagerProfile.Api;
+using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Infrastructure.Browsers;
+using ManagerProfile.Infrastructure.Data;
+using ManagerProfile.Infrastructure.Data.Migrations;
+using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Launching;
+using ManagerProfile.Infrastructure.Proxies;
+using ManagerProfile.Infrastructure.Storage;
+using ManagerProfile.Platform.Processes;
+
+var config = ParseArguments(args);
+if (config.ShowHelp)
+{
+    PrintHelp();
+    return 0;
+}
+
+using var shutdownCts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    shutdownCts.Cancel();
+};
+
+using var sigTerm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, ctx =>
+{
+    ctx.Cancel = true;
+    shutdownCts.Cancel();
+});
+
+var sqliteOptions = new SqliteOptions(config.DbPath);
+var connectionFactory = new SqliteConnectionFactory(sqliteOptions);
+var migrator = new DatabaseMigrator(connectionFactory);
+await migrator.InitializeAsync(shutdownCts.Token).ConfigureAwait(false);
+
+var profiles = new SqliteProfileRepository(connectionFactory);
+var groups = new SqliteGroupRepository(connectionFactory);
+var tags = new SqliteTagRepository(connectionFactory);
+var proxies = new SqliteProxyRepository(connectionFactory);
+var cores = new SqliteBrowserCoreRepository(connectionFactory);
+var extensions = new SqliteExtensionRepository(connectionFactory);
+var settings = new SqliteAppSettingsRepository(connectionFactory);
+
+var detector = new BrowserDetector(settings, cores);
+var storage = new ProfileStorageService(new ProfileStorageOptions(config.ProfilesDir), profiles, extensions);
+var fingerprint = new FingerprintGenerator();
+await using var proxyBridge = new LocalProxyBridge();
+await using var processManager = ProcessManagerFactory.Create();
+await using var launcher = new ChromiumLauncher(
+    proxyBridge: proxyBridge,
+    processManager: processManager,
+    profileRepository: profiles);
+
+await detector.SyncSystemBrowsersAsync(shutdownCts.Token).ConfigureAwait(false);
+
+var apiOptions = new LocalApiOptions
+{
+    Host = config.Host,
+    Port = config.Port,
+    AllowNonLoopbackHost = config.AllowNonLoopback,
+    ApiKey = config.ApiKey,
+    RequireApiKeyForNonLoopback = true,
+    ForceHeadless = config.Headless,
+};
+
+await using var apiServer = new LocalApiServer(new LocalApiDependencies
+{
+    Profiles = profiles,
+    Groups = groups,
+    Tags = tags,
+    Proxies = proxies,
+    BrowserCores = cores,
+    Extensions = extensions,
+    AppSettings = settings,
+    ProfileStorage = storage,
+    FingerprintGenerator = fingerprint,
+    BrowserLauncher = launcher,
+}, apiOptions);
+
+string url;
+try
+{
+    url = await apiServer.StartAsync(shutdownCts.Token).ConfigureAwait(false);
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"[ManagerProfile.Node] Failed to start: {ex.Message}");
+    return 1;
+}
+
+Console.WriteLine($"[ManagerProfile.Node] Listening on {url} (headless={config.Headless}, apiKey={(string.IsNullOrWhiteSpace(config.ApiKey) ? "disabled" : "enabled")})");
+Console.WriteLine($"[ManagerProfile.Node] Database: {sqliteOptions.DatabasePath}");
+Console.WriteLine("[ManagerProfile.Node] Press Ctrl+C or send SIGTERM to stop.");
+
+try
+{
+    await Task.Delay(Timeout.Infinite, shutdownCts.Token).ConfigureAwait(false);
+}
+catch (OperationCanceledException)
+{
+    // Graceful shutdown requested.
+}
+
+Console.WriteLine("[ManagerProfile.Node] Shutting down...");
+await apiServer.StopAsync(CancellationToken.None).ConfigureAwait(false);
+await launcher.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
+await processManager.StopAllAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false);
+connectionFactory.ClearPools();
+return 0;
+
+static NodeConfig ParseArguments(string[] args)
+{
+    var host = Environment.GetEnvironmentVariable("MP_HOST") ?? LocalApiDefaults.DefaultHost;
+    int? port = int.TryParse(Environment.GetEnvironmentVariable("MP_PORT"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var envPort)
+        ? envPort
+        : LocalApiDefaults.DefaultPort;
+    var apiKey = Environment.GetEnvironmentVariable("MP_API_KEY");
+    var dbPath = Environment.GetEnvironmentVariable("MP_DB_PATH");
+    var profilesDir = Environment.GetEnvironmentVariable("MP_PROFILES_DIR");
+    var coresDir = Environment.GetEnvironmentVariable("MP_CORES_DIR");
+    var allowNonLoopback = string.Equals(Environment.GetEnvironmentVariable("MP_ALLOW_NON_LOOPBACK"), "true", StringComparison.OrdinalIgnoreCase);
+    var headless = !string.Equals(Environment.GetEnvironmentVariable("MP_HEADLESS"), "false", StringComparison.OrdinalIgnoreCase);
+    var showHelp = false;
+
+    for (var i = 0; i < args.Length; i++)
+    {
+        switch (args[i])
+        {
+            case "--help":
+            case "-h":
+                showHelp = true;
+                break;
+            case "--host" when i + 1 < args.Length:
+                host = args[++i];
+                break;
+            case "--port" when i + 1 < args.Length && int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var p):
+                port = p;
+                break;
+            case "--api-key" when i + 1 < args.Length:
+                apiKey = args[++i];
+                break;
+            case "--db-path" when i + 1 < args.Length:
+                dbPath = args[++i];
+                break;
+            case "--profiles-dir" when i + 1 < args.Length:
+                profilesDir = args[++i];
+                break;
+            case "--cores-dir" when i + 1 < args.Length:
+                coresDir = args[++i];
+                break;
+            case "--allow-non-loopback":
+                allowNonLoopback = true;
+                break;
+            case "--headless":
+                headless = true;
+                break;
+            case "--no-headless":
+                headless = false;
+                break;
+        }
+    }
+
+    return new NodeConfig(host, port, apiKey, dbPath, profilesDir, coresDir, allowNonLoopback, headless, showHelp);
+}
+
+static void PrintHelp()
+{
+    Console.WriteLine("""
+        ManagerProfile.Node — Headless Remote Browser Worker Daemon (no GUI/X11)
+
+        Options:
+          --host <ip>            Bind IP address (default: 127.0.0.1, or MP_HOST)
+          --port <port>          Listen port (default: 19995, or MP_PORT)
+          --api-key <secret>     Shared secret required in X-API-Key header (or MP_API_KEY)
+          --allow-non-loopback   Allow binding 0.0.0.0 or LAN IP (requires --api-key)
+          --db-path <path>       Custom SQLite DB path (or MP_DB_PATH)
+          --profiles-dir <path>  Custom profiles user-data-dir root (or MP_PROFILES_DIR)
+          --cores-dir <path>     Custom portable cores root (or MP_CORES_DIR)
+          --headless             Default browser launches to --headless=new (default: enabled)
+          --no-headless          Default browser launches to headed mode
+          -h, --help             Show this help message
+        """);
+}
+
+internal sealed record NodeConfig(
+    string Host,
+    int? Port,
+    string? ApiKey,
+    string? DbPath,
+    string? ProfilesDir,
+    string? CoresDir,
+    bool AllowNonLoopback,
+    bool Headless,
+    bool ShowHelp);

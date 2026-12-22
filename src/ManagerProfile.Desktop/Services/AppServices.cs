@@ -1,6 +1,7 @@
 using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Infrastructure.Automation;
 using ManagerProfile.Infrastructure.Browsers;
 using ManagerProfile.Infrastructure.CloudSync;
 using ManagerProfile.Infrastructure.Data;
@@ -38,6 +39,8 @@ public sealed class AppServices : IAsyncDisposable
         BrowserCores = new SqliteBrowserCoreRepository(ConnectionFactory);
         Extensions = new SqliteExtensionRepository(ConnectionFactory);
         AppSettings = new SqliteAppSettingsRepository(ConnectionFactory);
+        ScheduledJobs = new SqliteScheduledJobRepository(ConnectionFactory);
+        RemoteNodes = new SqliteAppSettingsRemoteNodeRepository(AppSettings);
 
         _httpClient = new HttpClient();
         BrowserDetector = new BrowserDetector(AppSettings, BrowserCores);
@@ -80,6 +83,12 @@ public sealed class AppServices : IAsyncDisposable
             FingerprintGenerator = FingerprintGenerator,
             BrowserLauncher = BrowserLauncher,
         }, apiOptions);
+
+        AutomationScheduler = new AutomationSchedulerService(
+            ScheduledJobs,
+            Profiles,
+            () => LocalApiServer.ListeningUrl);
+        RemoteNodeClient = new RemoteNodeClient(_httpClient);
     }
 
     public SqliteOptions SqliteOptions { get; }
@@ -93,6 +102,10 @@ public sealed class AppServices : IAsyncDisposable
     public IBrowserCoreRepository BrowserCores { get; }
     public IExtensionRepository Extensions { get; }
     public IAppSettingsRepository AppSettings { get; }
+    public IScheduledJobRepository ScheduledJobs { get; }
+    public IRemoteNodeRepository RemoteNodes { get; }
+    public IAutomationSchedulerService AutomationScheduler { get; }
+    public IRemoteNodeClient RemoteNodeClient { get; }
 
     public IBrowserDetector BrowserDetector { get; }
     public CoreManagerOptions CoreManagerOptions { get; }
@@ -131,6 +144,7 @@ public sealed class AppServices : IAsyncDisposable
             apiError = ex.Message;
         }
 
+        AutomationScheduler.Start();
         return (schemaVersion, isDarkTheme, apiError);
     }
 
@@ -141,12 +155,14 @@ public sealed class AppServices : IAsyncDisposable
             return;
         }
 
+        try { await AutomationScheduler.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await LocalApiServer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await WindowSynchronizer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await CloudSync.ReleaseOwnedLocksAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await ProcessManager.StopAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false); } catch { }
 
+        try { await AutomationScheduler.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await LocalApiServer.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await WindowSynchronizer.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await CloudSync.DisposeAsync().ConfigureAwait(false); } catch { }

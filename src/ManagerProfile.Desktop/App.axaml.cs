@@ -70,6 +70,14 @@ public partial class App : Application
                 services.CoreManager,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action));
 
+            var automationVm = new AutomationViewModel(
+                services.ScheduledJobs,
+                services.Groups,
+                services.AutomationScheduler,
+                services.RemoteNodes,
+                services.RemoteNodeClient,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+
             MainWindowViewModel? viewModel = null;
             var settingsVm = new SettingsViewModel(
                 services.AppSettings,
@@ -89,7 +97,8 @@ public partial class App : Application
                 extensionsVm,
                 browserCoresVm,
                 settingsVm,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                automationViewModel: automationVm);
 
             viewModel.ThemeChanged += OnThemeChanged;
 

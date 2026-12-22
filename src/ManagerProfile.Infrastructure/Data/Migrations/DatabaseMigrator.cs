@@ -25,6 +25,7 @@ public sealed class DatabaseMigrator : IDatabaseInitializer
     [
         new V001InitialSchema(),
         new V002AddResourceLimits(),
+        new V003AddAutomationScheduler(),
     ];
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
