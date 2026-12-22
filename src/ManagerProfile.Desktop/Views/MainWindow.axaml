@@ -109,7 +109,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Width="16" Height="16"
                                       Data="{Binding Source={x:Static vm:AppIconCatalog.NavBrowserCores}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
-                            <TextBlock Text="Browser Cores" VerticalAlignment="Center" />
+                            <TextBlock Text="Lõi trình duyệt" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 

@@ -38,8 +38,39 @@ public sealed class AutoProfileHelpersTests
         };
         Assert.Equal(BrowserEngineType.Brave, AutoProfileEngineSelector.SelectBestAvailableEngine(portableMissing));
 
-        // Empty list falls back to Chrome.
+        // Empty list falls back to Chrome on legacy helper, while TrySelectBestAvailableCore returns false.
         Assert.Equal(BrowserEngineType.Chrome, AutoProfileEngineSelector.SelectBestAvailableEngine([]));
+        Assert.False(AutoProfileEngineSelector.TrySelectBestAvailableCore([], null, _ => true, out _));
+
+        // Priority order: PortableChromium -> Chrome -> Brave -> Edge -> CocCoc.
+        var braveAndEdge = new[]
+        {
+            new BrowserCore { Name = "Edge", EngineType = BrowserEngineType.Edge, Version = "131", ExecutablePath = "/edge", IsInstalled = true },
+            new BrowserCore { Name = "Brave", EngineType = BrowserEngineType.Brave, Version = "131", ExecutablePath = "/brave", IsInstalled = true },
+        };
+        Assert.Equal(BrowserEngineType.Brave, AutoProfileEngineSelector.SelectBestAvailableEngine(braveAndEdge));
+
+        // Stale PortableChromium row missing on disk must be skipped in favor of existing Chrome/Brave.
+        var stalePortableAndBrave = new[]
+        {
+            new BrowserCore { Name = "Portable", EngineType = BrowserEngineType.PortableChromium, Version = "132", ExecutablePath = "/missing/portable", IsInstalled = true, IsDefault = true },
+            new BrowserCore { Name = "Edge", EngineType = BrowserEngineType.Edge, Version = "131", ExecutablePath = "/real/edge", IsInstalled = true },
+            new BrowserCore { Name = "Brave", EngineType = BrowserEngineType.Brave, Version = "131", ExecutablePath = "/real/brave", IsInstalled = true },
+        };
+        Assert.True(AutoProfileEngineSelector.TrySelectBestAvailableCore(
+            stalePortableAndBrave,
+            preferred: null,
+            fileExists: path => path.StartsWith("/real/", StringComparison.Ordinal),
+            out var selected));
+        Assert.Equal(BrowserEngineType.Brave, selected!.EngineType);
+
+        // Zero usable binaries on disk returns false.
+        Assert.False(AutoProfileEngineSelector.TrySelectBestAvailableCore(
+            stalePortableAndBrave,
+            preferred: null,
+            fileExists: _ => false,
+            out var missing));
+        Assert.Null(missing);
     }
 
     [Fact]

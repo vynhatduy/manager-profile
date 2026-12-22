@@ -51,7 +51,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
         BrowserCoresPlaceholder = new PlaceholderSectionViewModel(
             NavigationSection.BrowserCores,
-            "Browser Cores",
+            "Lõi trình duyệt",
             "Inspect detected system browsers (Chrome, Edge, Brave, Cốc Cốc) and download/manage Portable Chromium cores.",
             BrowserIconCatalog.NavCoresPath);
 
@@ -128,7 +128,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         NavigationSection.Profiles => "Profiles",
         NavigationSection.Proxies => "Proxies",
         NavigationSection.Extensions => "Extensions",
-        NavigationSection.BrowserCores => "Browser Cores",
+        NavigationSection.BrowserCores => "Lõi trình duyệt",
         NavigationSection.Automation => "Automation & Nodes",
         NavigationSection.Settings => "Settings",
         _ => "Profiles",
