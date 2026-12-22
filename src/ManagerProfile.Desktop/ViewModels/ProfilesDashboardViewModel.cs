@@ -43,7 +43,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IAppSettingsRepository? settingsRepository = null,
         IFingerprintGenerator? fingerprintGenerator = null,
         IWindowManager? windowManager = null,
-        Func<ScreenWorkArea>? screenWorkAreaProvider = null)
+        Func<ScreenWorkArea>? screenWorkAreaProvider = null,
+        IWindowSynchronizer? windowSynchronizer = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -66,6 +67,22 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _windowManager = windowManager;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
+
+        if (windowSynchronizer is not null)
+        {
+            WindowSync = new WindowSyncViewModel(
+                windowSynchronizer,
+                browserLauncher,
+                () => _allRows.Where(r => r.IsRunning).ToArray(),
+                _dispatchToUi);
+            WindowSync.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(WindowSyncViewModel.IsActive))
+                {
+                    OnPropertyChanged(nameof(IsSyncActive));
+                }
+            };
+        }
 
         if (settingsRepository is not null && fingerprintGenerator is not null)
         {
@@ -119,6 +136,11 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public IReadOnlyList<FilterOption<ProfileStatus?>> StatusFilters { get; }
     public ProfileEditorViewModel? Editor { get; }
     public bool HasEditor => Editor is not null;
+    public WindowSyncViewModel? WindowSync { get; }
+    public bool IsSyncActive => WindowSync?.IsActive ?? false;
+
+    [RelayCommand]
+    public void OpenWindowSync() => WindowSync?.Open();
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -891,5 +913,6 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
         _disposed = true;
         _browserLauncher.SessionStopped -= OnSessionStopped;
+        WindowSync?.Dispose();
     }
 }

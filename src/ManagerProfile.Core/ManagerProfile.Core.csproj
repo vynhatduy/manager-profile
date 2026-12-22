@@ -3,4 +3,7 @@
     <RootNamespace>ManagerProfile.Core</RootNamespace>
     <AssemblyName>ManagerProfile.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ManagerProfile.Core.Tests" />
+  </ItemGroup>
 </Project>

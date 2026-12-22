@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             x:Class="ManagerProfile.Desktop.Views.WindowSyncDialog"
+             x:DataType="vm:WindowSyncViewModel">
+    <Border IsVisible="{Binding IsOpen}"
+            Background="{DynamicResource OverlayBackdropBrush}"
+            Padding="24">
+        <Border Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Width="540"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <Border Grid.Row="0"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="20,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="Window Synchronizer" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="1" Content="Close" Command="{Binding CloseCommand}" Padding="10,4" CornerRadius="6" FontSize="12" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Row="1" Margin="20,16" Spacing="12">
+                    <!-- OS Compatibility Note -->
+                    <Border IsVisible="{Binding ShowPlatformNote}"
+                            Background="{DynamicResource WarningBgBrush}"
+                            BorderBrush="{DynamicResource WarningBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,8">
+                        <TextBlock Text="{Binding PlatformNote}" Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Validation Error -->
+                    <Border IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            Background="{DynamicResource DangerBgBrush}"
+                            BorderBrush="{DynamicResource DangerBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,8">
+                        <TextBlock Text="{Binding ValidationError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Master Selector -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Master Window (source of input)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ComboBox ItemsSource="{Binding MasterOptions}"
+                                  SelectedItem="{Binding SelectedMasterOption}"
+                                  HorizontalAlignment="Stretch"
+                                  FontSize="12" />
+                    </StackPanel>
+
+                    <!-- Slave Checkboxes -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Slave Windows (targets)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <Border Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10"
+                                MaxHeight="140">
+                            <ScrollViewer>
+                                <ItemsControl ItemsSource="{Binding SlaveOptions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SelectableGuidItem">
+                                            <CheckBox Content="{Binding Label}"
+                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      Margin="0,0,0,4"
+                                                      FontSize="12" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Event Toggles -->
+                    <WrapPanel Orientation="Horizontal">
+                        <CheckBox Content="Clicks" IsChecked="{Binding SyncClicks}" Margin="0,0,14,4" FontSize="12" />
+                        <CheckBox Content="Mouse Move" IsChecked="{Binding SyncMouseMove}" Margin="0,0,14,4" FontSize="12" />
+                        <CheckBox Content="Scroll" IsChecked="{Binding SyncScroll}" Margin="0,0,14,4" FontSize="12" />
+                        <CheckBox Content="Keyboard" IsChecked="{Binding SyncKeyboard}" Margin="0,0,0,4" FontSize="12" />
+                    </WrapPanel>
+
+                    <!-- Jitter Range -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                            <TextBlock Text="Jitter Min (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding JitterMinMs}" Minimum="0" Maximum="5000" Increment="10" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="Jitter Max (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding JitterMaxMs}" Minimum="0" Maximum="5000" Increment="10" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+
+                <Border Grid.Row="2"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="20,12">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                        <Button Content="Refresh Running" Command="{Binding OpenCommand}" Padding="12,6" CornerRadius="6" FontSize="12" />
+                        <Button Content="{Binding ActionButtonText}"
+                                Command="{Binding ToggleSyncCommand}"
+                                Padding="16,6"
+                                CornerRadius="6"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Background="{DynamicResource AccentBrush}"
+                                Foreground="White" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>
