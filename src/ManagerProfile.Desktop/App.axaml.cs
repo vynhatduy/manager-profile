@@ -49,7 +49,8 @@ public partial class App : Application
                     return area is { Width: > 0, Height: > 0 } rect
                         ? new ScreenWorkArea(rect.X, rect.Y, rect.Width, rect.Height)
                         : new ScreenWorkArea(0, 0, 1920, 1080);
-                });
+                },
+                windowSynchronizer: services.WindowSynchronizer);
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,

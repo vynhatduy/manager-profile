@@ -10,6 +10,7 @@ using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Platform;
 using ManagerProfile.Platform.Processes;
+using ManagerProfile.Platform.Sync;
 using ManagerProfile.Platform.Windows;
 using ManagerProfile.Core.Windows;
 
@@ -54,6 +55,7 @@ public sealed class AppServices : IAsyncDisposable
             proxyBridge: _proxyBridge,
             processManager: ProcessManager,
             profileRepository: Profiles);
+        WindowSynchronizer = WindowSynchronizerFactory.Create(BrowserLauncher);
 
         LocalApiServer = new LocalApiServer(new LocalApiDependencies
         {
@@ -94,6 +96,7 @@ public sealed class AppServices : IAsyncDisposable
     public IProxyCheckerService ProxyChecker { get; }
     public IProcessManager ProcessManager { get; }
     public IBrowserLauncher BrowserLauncher { get; }
+    public IWindowSynchronizer WindowSynchronizer { get; }
     public ILocalApiServer LocalApiServer { get; }
 
     public string PlatformName => PlatformInfo.CurrentOsName;
@@ -126,10 +129,12 @@ public sealed class AppServices : IAsyncDisposable
         }
 
         try { await LocalApiServer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
+        try { await WindowSynchronizer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await ProcessManager.StopAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false); } catch { }
 
         try { await LocalApiServer.DisposeAsync().ConfigureAwait(false); } catch { }
+        try { await WindowSynchronizer.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await ProcessManager.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await _proxyBridge.DisposeAsync().ConfigureAwait(false); } catch { }
