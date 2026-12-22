@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:conv="using:ManagerProfile.Desktop.Converters"
+             x:Class="ManagerProfile.Desktop.Views.DependencyDownloadDialog"
+             x:DataType="vm:DependencyDownloadViewModel">
+    <Border IsVisible="{Binding IsOpen}"
+            Background="{DynamicResource OverlayBackdropBrush}"
+            Padding="24">
+        <Border Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Width="480"
+                Padding="22"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+            <StackPanel Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Background="{DynamicResource AccentBgBrush}" CornerRadius="8" Width="38" Height="38">
+                        <PathIcon Width="18" Height="18"
+                                  Data="{Binding Source={x:Static vm:AppIconCatalog.CloudDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                  Foreground="{DynamicResource AccentBrush}" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="Đang chuẩn bị trình duyệt" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding EngineDisplayName}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Step chips -->
+                <WrapPanel Orientation="Horizontal">
+                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="1. Kiểm tra" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="2. Tải về" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="3. Xác minh" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="4. Giải nén" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,0,4">
+                        <TextBlock Text="5. Hoàn tất" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                </WrapPanel>
+
+                <StackPanel Spacing="6">
+                    <ProgressBar Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressPercent}"
+                                 IsIndeterminate="{Binding IsIndeterminate}"
+                                 Height="10" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding StepText}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding BytesSummary}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="8,0,0,0" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Hủy tải"
+                            Command="{Binding CancelCommand}"
+                            IsEnabled="{Binding CanCancel}"
+                            Padding="14,6"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource DangerBgBrush}"
+                            Foreground="{DynamicResource DangerBrush}"
+                            FontWeight="SemiBold" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Border>
+</UserControl>

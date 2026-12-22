@@ -517,8 +517,19 @@ internal static class ProfileEndpoints
             return readError;
         }
 
-        BrowserCore? core;
-        if (profile.BrowserCoreId.HasValue)
+        BrowserCore? core = null;
+        if (deps.BrowserDependencyService is not null)
+        {
+            var depResult = await deps.BrowserDependencyService.EnsureReadyAsync(profile, progress: null, ct)
+                .ConfigureAwait(false);
+            if (!depResult.Success || depResult.Core is null)
+            {
+                return BadRequest("browser_dependency_not_ready", depResult.Message);
+            }
+
+            core = depResult.Core;
+        }
+        else if (profile.BrowserCoreId.HasValue)
         {
             core = await deps.BrowserCores.GetByIdAsync(profile.BrowserCoreId.Value, ct).ConfigureAwait(false);
         }

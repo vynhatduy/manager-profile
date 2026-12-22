@@ -22,6 +22,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IWindowManager? _windowManager;
     private readonly ICloudSyncService? _cloudSyncService;
     private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
+    private readonly IBrowserDependencyService? _browserDependencyService;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
@@ -48,7 +49,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         Func<ScreenWorkArea>? screenWorkAreaProvider = null,
         IWindowSynchronizer? windowSynchronizer = null,
         ICloudSyncService? cloudSyncService = null,
-        IAutoProfileConfigurator? autoProfileConfigurator = null)
+        IAutoProfileConfigurator? autoProfileConfigurator = null,
+        IBrowserDependencyService? browserDependencyService = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -71,6 +73,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _windowManager = windowManager;
         _cloudSyncService = cloudSyncService;
         _autoProfileConfigurator = autoProfileConfigurator;
+        _browserDependencyService = browserDependencyService;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -104,7 +107,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 fingerprintGenerator,
                 onSaved: LoadAsync,
                 dispatchToUi: _dispatchToUi,
-                autoProfileConfigurator: autoProfileConfigurator);
+                autoProfileConfigurator: autoProfileConfigurator,
+                browserDependencyService: browserDependencyService);
         }
 
         if (autoProfileConfigurator is not null)
@@ -153,6 +157,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public ProfileEditorViewModel? Editor { get; }
     public bool HasEditor => Editor is not null;
     public QuickAutoProfileViewModel? QuickAutoProfile { get; }
+    public DependencyDownloadViewModel DependencyDownload { get; } = new();
     public bool HasAutoProfileConfigurator => _autoProfileConfigurator is not null;
     public bool HasCloudSync => _cloudSyncService is not null;
     public bool HasNoProfiles => TotalCount == 0;
@@ -873,8 +878,53 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 }
             }
 
-            var core = await ResolveBrowserCoreAsync(profile).ConfigureAwait(false)
-                ?? throw new InvalidOperationException(BrowserCoreAvailabilityMessages.MissingExecutable(row.EngineDisplayName));
+            BrowserCore? core;
+            if (_browserDependencyService is not null)
+            {
+                var status = await _browserDependencyService.IsReadyAsync(profile).ConfigureAwait(false);
+                if (status.IsReady && status.Core is not null)
+                {
+                    core = status.Core;
+                }
+                else
+                {
+                    using var downloadCts = new CancellationTokenSource();
+                    _dispatchToUi(() => DependencyDownload.Begin(row.EngineDisplayName, downloadCts));
+
+                    var progress = new Progress<BrowserDependencyProgress>(p =>
+                        _dispatchToUi(() => DependencyDownload.ReportProgress(p)));
+
+                    BrowserDependencyResult depResult;
+                    try
+                    {
+                        depResult = await _browserDependencyService.EnsureReadyAsync(profile, progress, downloadCts.Token)
+                            .ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _dispatchToUi(() => DependencyDownload.Close(ownsCts: false));
+                    }
+
+                    if (!depResult.Success || depResult.Core is null)
+                    {
+                        _dispatchToUi(() =>
+                        {
+                            row.Status = depResult.WasCancelled ? ProfileStatus.Stopped : ProfileStatus.Error;
+                            row.RamBytes = 0L;
+                            FeedbackMessage = depResult.Message;
+                            RecalculateCounts();
+                        });
+                        return;
+                    }
+
+                    core = depResult.Core;
+                }
+            }
+            else
+            {
+                core = await ResolveBrowserCoreAsync(profile).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException(BrowserCoreAvailabilityMessages.MissingExecutable(row.EngineDisplayName));
+            }
 
             ProxyServer? proxy = null;
             if (profile.ProxyId.HasValue)

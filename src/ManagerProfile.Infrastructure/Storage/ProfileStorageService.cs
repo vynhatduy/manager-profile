@@ -28,7 +28,7 @@ public sealed class ProfileStorageService : IProfileStorageService
         "SingletonCookie",
     };
 
-    private readonly ProfileStorageOptions _options;
+    private readonly IProfileStoragePathProvider _pathProvider;
     private readonly IProfileRepository _profileRepository;
     private readonly IExtensionRepository _extensionRepository;
 
@@ -36,17 +36,26 @@ public sealed class ProfileStorageService : IProfileStorageService
         ProfileStorageOptions options,
         IProfileRepository profileRepository,
         IExtensionRepository extensionRepository)
+        : this(new ProfileStoragePathProvider(options?.ProfilesRootDirectory), profileRepository, extensionRepository)
     {
         ArgumentNullException.ThrowIfNull(options);
+    }
+
+    public ProfileStorageService(
+        IProfileStoragePathProvider pathProvider,
+        IProfileRepository profileRepository,
+        IExtensionRepository extensionRepository)
+    {
+        ArgumentNullException.ThrowIfNull(pathProvider);
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(extensionRepository);
 
-        _options = options;
+        _pathProvider = pathProvider;
         _profileRepository = profileRepository;
         _extensionRepository = extensionRepository;
     }
 
-    public string ProfilesRootDirectory => _options.ProfilesRootDirectory;
+    public string ProfilesRootDirectory => _pathProvider.ProfilesRootDirectory;
 
     public string GetUserDataDirectory(Guid profileId, BrowserEngineType engineType)
     {

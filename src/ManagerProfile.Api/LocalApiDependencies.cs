@@ -14,4 +14,5 @@ public sealed class LocalApiDependencies
     public required IProfileStorageService ProfileStorage { get; init; }
     public required IFingerprintGenerator FingerprintGenerator { get; init; }
     public required IBrowserLauncher BrowserLauncher { get; init; }
+    public IBrowserDependencyService? BrowserDependencyService { get; init; }
 }

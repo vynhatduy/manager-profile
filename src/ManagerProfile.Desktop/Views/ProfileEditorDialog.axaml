@@ -108,6 +108,11 @@
                                                   SelectedItem="{Binding SelectedEngineOption}"
                                                   HorizontalAlignment="Stretch"
                                                   FontSize="13" />
+                                        <TextBlock Text="{Binding EngineReadinessHint}"
+                                                   IsVisible="{Binding EngineReadinessHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
                                     </StackPanel>
 
                                     <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">

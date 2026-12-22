@@ -4,6 +4,7 @@ obj/
 out/
 publish/
 artifacts/
+dist/
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
