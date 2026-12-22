@@ -409,6 +409,57 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [ObservableProperty]
     private string _feedbackMessage = string.Empty;
 
+    [ObservableProperty]
+    private bool _hasLaunchError;
+
+    [ObservableProperty]
+    private string _launchErrorTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _launchErrorDetails = string.Empty;
+
+    [RelayCommand]
+    public void DismissLaunchError()
+    {
+        HasLaunchError = false;
+        LaunchErrorTitle = string.Empty;
+        LaunchErrorDetails = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task CopyLaunchErrorAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LaunchErrorDetails))
+        {
+            return;
+        }
+
+        var copied = false;
+        if (_clipboardWriter is not null)
+        {
+            try
+            {
+                copied = await _clipboardWriter(LaunchErrorDetails).ConfigureAwait(false);
+            }
+            catch
+            {
+                copied = false;
+            }
+        }
+
+        _dispatchToUi(() => FeedbackMessage = copied
+            ? "Đã sao chép chi tiết lỗi."
+            : "Không sao chép tự động được nội dung lỗi.");
+    }
+
+    private void ShowLaunchError(string title, string details)
+    {
+        LaunchErrorTitle = title;
+        LaunchErrorDetails = details;
+        HasLaunchError = true;
+        FeedbackMessage = details;
+    }
+
     public bool HasSelection => SelectedCount > 0;
     public string SelectionSummary => $"Đã chọn {SelectedCount} hồ sơ";
 
@@ -1083,7 +1134,18 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         {
                             row.Status = depResult.WasCancelled ? ProfileStatus.Stopped : ProfileStatus.Error;
                             row.RamBytes = 0L;
-                            FeedbackMessage = depResult.Message;
+                            if (depResult.WasCancelled)
+                            {
+                                FeedbackMessage = depResult.Message;
+                            }
+                            else
+                            {
+                                var title = depResult.RequiresManualInstall
+                                    ? $"Cần hoàn tất cài đặt {row.EngineDisplayName}"
+                                    : $"Không tải được tài nguyên cho {row.EngineDisplayName}";
+                                ShowLaunchError(title, depResult.Message);
+                            }
+
                             RecalculateCounts();
                         });
                         return;
@@ -1146,7 +1208,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.Status = ProfileStatus.Error;
                 row.RamBytes = 0L;
-                FeedbackMessage = BrowserCoreAvailabilityMessages.MissingExecutable(row.EngineDisplayName);
+                ShowLaunchError(
+                    $"Không tìm thấy {row.EngineDisplayName}",
+                    BrowserCoreAvailabilityMessages.MissingExecutable(row.EngineDisplayName));
                 RecalculateCounts();
             });
         }
@@ -1156,7 +1220,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.Status = ProfileStatus.Error;
                 row.RamBytes = 0L;
-                FeedbackMessage = $"Không mở được '{row.Name}': {ex.Message}";
+                ShowLaunchError(
+                    $"Không mở được '{row.Name}'",
+                    $"Không mở được '{row.Name}': {ex.Message}");
                 RecalculateCounts();
             });
         }

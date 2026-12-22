@@ -227,6 +227,7 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             }
 
             _fileSystemProbe.EnsureExecutable(installed.ExecutablePath);
+            EnsureSiblingHelpersExecutable(installed.ExecutablePath);
             await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
 
             var readyStatus = new BrowserDependencyStatus(true, entry.EngineType, installed, false, "Đã sẵn sàng trên máy.");
@@ -239,7 +240,7 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         }
         catch (Exception ex)
         {
-            var msg = $"Tải hoặc giải nén {entry.DisplayName} thất bại: {ex.Message}";
+            var msg = FormatDownloadFailureMessage($"Tải hoặc giải nén {entry.DisplayName} thất bại", ex);
             progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Failed, 0, null, null, msg));
             var failedStatus = new BrowserDependencyStatus(false, entry.EngineType, null, true, msg);
             return new BrowserDependencyResult(false, failedStatus, Message: msg);
@@ -259,6 +260,26 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Reuse previously downloaded installer when present (and valid against ExpectedSha256 if pinned)
+            // instead of re-downloading 100+ MB on every click.
+            if (await IsReusableInstallerAsync(finalPath, entry.ExpectedSha256, cancellationToken).ConfigureAwait(false))
+            {
+                var cachedSize = new FileInfo(finalPath).Length;
+                await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
+                var cachedStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+                if (cachedStatus.IsReady && cachedStatus.Core is not null)
+                {
+                    await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
+                    return new BrowserDependencyResult(true, cachedStatus, cachedStatus.Core, finalPath, Message: cachedStatus.Message);
+                }
+
+                var reuseMsg = $"Bộ cài {entry.DisplayName} đã có sẵn tại '{finalPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Mở lại; app sẽ tự nhận diện trình duyệt đã cài.";
+                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, cachedSize, cachedSize, 100, reuseMsg));
+                return new BrowserDependencyResult(false, cachedStatus, DownloadedFilePath: finalPath, RequiresManualInstall: true, Message: reuseMsg);
+            }
+
             progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Downloading, 0, null, 0, $"Đang tải bộ cài {entry.DisplayName}..."));
 
             using var response = await _httpClient.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -330,7 +351,7 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         catch (Exception ex)
         {
             TryDeleteFile(partPath);
-            var msg = $"Tải bộ cài {entry.DisplayName} thất bại: {ex.Message}";
+            var msg = FormatDownloadFailureMessage($"Tải bộ cài {entry.DisplayName} thất bại", ex);
             progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Failed, 0, null, null, msg));
             var failedStatus = new BrowserDependencyStatus(false, entry.EngineType, null, true, msg);
             return new BrowserDependencyResult(false, failedStatus, Message: msg);
@@ -410,4 +431,73 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             // Best-effort temp cleanup.
         }
     }
+
+    private void EnsureSiblingHelpersExecutable(string executablePath)
+    {
+        var dir = Path.GetDirectoryName(executablePath);
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            return;
+        }
+
+        foreach (var helperName in new[] { "chrome_crashpad_handler", "chrome_sandbox", "chrome-sandbox" })
+        {
+            var helperPath = Path.Combine(dir, helperName);
+            if (_fileSystemProbe.FileExists(helperPath))
+            {
+                _fileSystemProbe.EnsureExecutable(helperPath);
+            }
+        }
+    }
+
+    private static async Task<bool> IsReusableInstallerAsync(
+        string filePath,
+        string? expectedSha256,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(filePath))
+        {
+            return false;
+        }
+
+        var info = new FileInfo(filePath);
+        if (info.Length == 0)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            return true;
+        }
+
+        try
+        {
+            var expected = CorePathSafety.NormalizeSha256(expectedSha256);
+            await using var stream = File.OpenRead(filePath);
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
+            return string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string FormatDownloadFailureMessage(string prefix, Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } =>
+            $"{prefix}: không tìm thấy gói trên máy chủ (HTTP 404). URL gói tài nguyên có thể đã lỗi thời hoặc đã bị gỡ.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden } =>
+            $"{prefix}: máy chủ từ chối truy cập (HTTP 403). Vui lòng kiểm tra mạng, proxy hoặc cấu hình mirror.",
+        HttpRequestException { StatusCode: { } status } =>
+            $"{prefix}: lỗi HTTP {(int)status} ({status}).",
+        TaskCanceledException =>
+            $"{prefix}: quá thời gian chờ kết nối hoặc phản hồi từ máy chủ.",
+        _ => $"{prefix}: {ex.Message}",
+    };
 }

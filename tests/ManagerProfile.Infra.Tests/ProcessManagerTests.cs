@@ -594,7 +594,29 @@ public sealed class ProcessManagerTests
                     if (text is null) break;
                     using var doc = System.Text.Json.JsonDocument.Parse(text);
                     var id = doc.RootElement.GetProperty("id").GetInt32();
-                    await SendTextFrameAsync(stream, "{\"id\":" + id + ",\"result\":{}}");
+                    var method = doc.RootElement.GetProperty("method").GetString();
+                    var sessionId = doc.RootElement.TryGetProperty("sessionId", out var sidProp) ? sidProp.GetString() : null;
+                    string reply;
+                    if (method == "Target.getTargets")
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"targetInfos\":[{\"targetId\":\"mock-page-proc\",\"type\":\"page\",\"url\":\"chrome://newtab/\"}]}}";
+                    }
+                    else if (method == "Target.attachToTarget")
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"sessionId\":\"mock-proc-session\"}}";
+                    }
+                    else if (method is not null &&
+                             (method.StartsWith("Emulation.", StringComparison.Ordinal) || method.StartsWith("Network.", StringComparison.Ordinal)) &&
+                             string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        reply = "{\"id\":" + id + ",\"error\":{\"code\":-32601,\"message\":\"'" + method + "' wasn't found\"}}";
+                    }
+                    else
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{}}";
+                    }
+
+                    await SendTextFrameAsync(stream, reply);
                 }
             }
         }

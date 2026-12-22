@@ -34,6 +34,8 @@ public sealed class ChromiumArgumentContext
     public WindowBounds? WindowBounds { get; init; }
     public bool Headless { get; init; }
     public bool DisableBraveShieldsAndRewards { get; init; } = true;
+    public bool DisableSandbox { get; init; }
+    public bool DisableDevShmUsage { get; init; }
     public string? StartUrl { get; init; }
     public IReadOnlyList<string> StartupUrls { get; init; } = [];
     public IReadOnlyList<string> ExtraArguments { get; init; } = [];
@@ -63,6 +65,8 @@ public interface IBrowserProcessHandle : IAsyncDisposable
 {
     int ProcessId { get; }
     bool HasExited { get; }
+    int? ExitCode => null;
+    string? StandardErrorTail => null;
     Task StopAsync(CancellationToken cancellationToken = default);
 }
 

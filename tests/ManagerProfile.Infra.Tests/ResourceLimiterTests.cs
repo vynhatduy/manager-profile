@@ -380,9 +380,30 @@ public sealed class ResourceLimiterTests
                     using var doc = JsonDocument.Parse(text);
                     var id = doc.RootElement.GetProperty("id").GetInt32();
                     var method = doc.RootElement.GetProperty("method").GetString()!;
+                    var sessionId = doc.RootElement.TryGetProperty("sessionId", out var sidProp) ? sidProp.GetString() : null;
                     var paramsEl = doc.RootElement.TryGetProperty("params", out var p) ? p.Clone() : default;
                     ReceivedCommands.Enqueue(new RecordedCmd(method, paramsEl));
-                    await SendTextFrameAsync(stream, "{\"id\":" + id + ",\"result\":{}}");
+
+                    string reply;
+                    if (string.Equals(method, "Target.getTargets", StringComparison.Ordinal))
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"targetInfos\":[{\"targetId\":\"mock-page-rl\",\"type\":\"page\",\"url\":\"chrome://newtab/\"}]}}";
+                    }
+                    else if (string.Equals(method, "Target.attachToTarget", StringComparison.Ordinal))
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"sessionId\":\"mock-rl-session\"}}";
+                    }
+                    else if ((method.StartsWith("Emulation.", StringComparison.Ordinal) || method.StartsWith("Network.", StringComparison.Ordinal)) &&
+                             string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        reply = "{\"id\":" + id + ",\"error\":{\"code\":-32601,\"message\":\"'" + method + "' wasn't found\"}}";
+                    }
+                    else
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{}}";
+                    }
+
+                    await SendTextFrameAsync(stream, reply);
                 }
             }
         }

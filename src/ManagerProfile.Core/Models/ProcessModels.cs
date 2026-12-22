@@ -65,7 +65,6 @@ public interface IManagedProcessHandle : IBrowserProcessHandle
     int? ProcessGroupId { get; }
     DateTimeOffset StartedAt { get; }
     DateTimeOffset? ExitedAt { get; }
-    int? ExitCode { get; }
     bool WasStopRequested { get; }
     event EventHandler<ManagedProcessExitedEventArgs>? Exited;
 }

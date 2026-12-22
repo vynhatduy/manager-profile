@@ -74,6 +74,7 @@ public sealed class AppServices : IAsyncDisposable
         ProcessManager = ProcessManagerFactory.Create();
         BrowserLauncher = new ChromiumLauncher(
             proxyBridge: _proxyBridge,
+            options: ChromiumLauncherOptions.FromEnvironment(),
             processManager: ProcessManager,
             profileRepository: Profiles);
         WindowSynchronizer = WindowSynchronizerFactory.Create(BrowserLauncher);

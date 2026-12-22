@@ -107,6 +107,7 @@ public sealed class ChromiumLauncherTests
 
             var tzCmd = cdpServer.ReceivedCommands.Single(c => c.Method == "Emulation.setTimezoneOverride");
             Assert.Equal("Asia/Ho_Chi_Minh", tzCmd.ParamsJson.GetProperty("timezoneId").GetString());
+            Assert.Equal("mock-page-session-1", tzCmd.SessionId);
 
             var localeCmd = cdpServer.ReceivedCommands.Single(c => c.Method == "Emulation.setLocaleOverride");
             Assert.Equal("vi-VN", localeCmd.ParamsJson.GetProperty("locale").GetString());
@@ -267,6 +268,85 @@ public sealed class ChromiumLauncherTests
         Assert.Empty(launcher.ActiveSessions);
     }
 
+    [Fact]
+    public async Task LaunchAsync_WhenProcessExitsEarly_AbortsImmediatelyWithExitCodeStderrHintAndCleanup()
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var probe = new FakeFileProbe(["/cores/chrome"]);
+
+        var starter = new FakeProcessStarter((_, _) => new FakeProcessHandle(
+            pid: 7070,
+            exitedImmediately: true,
+            exitCode: 127,
+            stderrTail: "/cores/chrome: error while loading shared libraries: libnss3.so: cannot open shared object file"));
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe,
+            options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromSeconds(15) });
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = new Profile { Name = "Crash Profile", UserDataDir = "/tmp/c1" },
+            BrowserCore = new BrowserCore { Name = "Chrome", EngineType = BrowserEngineType.Chrome, Version = "159", ExecutablePath = "/cores/chrome" },
+            Proxy = new ProxyServer { ProxyType = ProxyType.Http, Host = "127.0.0.1", Port = 8888 },
+        }));
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Expected fast abort, took {sw.Elapsed}.");
+        Assert.Contains("127", ex.Message);
+        Assert.Contains("libnss3.so", ex.Message);
+        Assert.Contains("thiếu thư viện runtime", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, bridge.ActiveSessionCount);
+        Assert.Equal(0, portAllocator.AllocatedCount);
+        Assert.Empty(launcher.ActiveSessions);
+    }
+
+    [Fact]
+    public async Task LaunchAsync_RealPosixProcessExitingEarly_CapturesStderrTailAndFailsFast()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var scriptPath = Path.Combine(Path.GetTempPath(), $"mp-early-exit-{Guid.NewGuid():N}.sh");
+        await File.WriteAllTextAsync(scriptPath, "#!/bin/sh\necho \"No usable sandbox!\" >&2\nexit 133\n");
+        File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        try
+        {
+            await using var bridge = new LocalProxyBridge();
+            var portAllocator = new DebugPortAllocator();
+            await using var launcher = new ChromiumLauncher(
+                proxyBridge: bridge,
+                portAllocator: portAllocator,
+                options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromSeconds(15) });
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => launcher.LaunchAsync(new BrowserLaunchRequest
+            {
+                Profile = new Profile { Name = "Real Exit", UserDataDir = "/tmp/re1" },
+                BrowserCore = new BrowserCore { Name = "Chrome", EngineType = BrowserEngineType.Chrome, Version = "159", ExecutablePath = scriptPath },
+            }));
+            sw.Stop();
+
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(4), $"Expected fast abort, took {sw.Elapsed}.");
+            Assert.Contains("133", ex.Message);
+            Assert.Contains("No usable sandbox", ex.Message);
+            Assert.Contains("MP_DISABLE_CHROMIUM_SANDBOX=1", ex.Message);
+            Assert.Equal(0, portAllocator.AllocatedCount);
+        }
+        finally
+        {
+            try { File.Delete(scriptPath); } catch { }
+        }
+    }
+
     private static int ExtractPortArg(IReadOnlyList<string> args, string prefix)
     {
         var match = args.Single(a => a.StartsWith(prefix, StringComparison.Ordinal));
@@ -293,10 +373,17 @@ public sealed class ChromiumLauncherTests
             onStart(executablePath, arguments);
     }
 
-    private sealed class FakeProcessHandle(int pid, Func<Task>? onStop = null) : IBrowserProcessHandle
+    private sealed class FakeProcessHandle(
+        int pid,
+        Func<Task>? onStop = null,
+        bool exitedImmediately = false,
+        int? exitCode = null,
+        string? stderrTail = null) : IBrowserProcessHandle
     {
         public int ProcessId => pid;
-        public bool HasExited => Stopped;
+        public bool HasExited => exitedImmediately || Stopped;
+        public int? ExitCode => exitCode;
+        public string? StandardErrorTail => stderrTail;
         public bool Stopped { get; private set; }
 
         public async Task StopAsync(CancellationToken cancellationToken = default)
@@ -312,7 +399,7 @@ public sealed class ChromiumLauncherTests
         public ValueTask DisposeAsync() => new(StopAsync());
     }
 
-    private sealed record RecordedCdpCommand(string Method, JsonElement ParamsJson);
+    private sealed record RecordedCdpCommand(string Method, JsonElement ParamsJson, string? SessionId = null);
 
     private sealed class MockCdpServer : IAsyncDisposable
     {
@@ -394,12 +481,33 @@ public sealed class ChromiumLauncherTests
                     using var doc = JsonDocument.Parse(text);
                     var id = doc.RootElement.GetProperty("id").GetInt32();
                     var method = doc.RootElement.GetProperty("method").GetString()!;
+                    var sessionId = doc.RootElement.TryGetProperty("sessionId", out var sidProp) ? sidProp.GetString() : null;
                     var paramsEl = doc.RootElement.TryGetProperty("params", out var p) ? p.Clone() : default;
-                    ReceivedCommands.Enqueue(new RecordedCdpCommand(method, paramsEl));
+                    ReceivedCommands.Enqueue(new RecordedCdpCommand(method, paramsEl, sessionId));
 
-                    var responseJson = string.Equals(method, _failMethod, StringComparison.Ordinal)
-                        ? "{\"id\":" + id + ",\"error\":{\"code\":-32602,\"message\":\"Simulated CDP error\"}}"
-                        : "{\"id\":" + id + ",\"result\":{}}";
+                    string responseJson;
+                    if (string.Equals(method, _failMethod, StringComparison.Ordinal))
+                    {
+                        responseJson = "{\"id\":" + id + ",\"error\":{\"code\":-32602,\"message\":\"Simulated CDP error\"}}";
+                    }
+                    else if (string.Equals(method, "Target.getTargets", StringComparison.Ordinal))
+                    {
+                        responseJson = "{\"id\":" + id + ",\"result\":{\"targetInfos\":[{\"targetId\":\"mock-page-1\",\"type\":\"page\",\"url\":\"chrome://newtab/\"}]}}";
+                    }
+                    else if (string.Equals(method, "Target.attachToTarget", StringComparison.Ordinal))
+                    {
+                        responseJson = "{\"id\":" + id + ",\"result\":{\"sessionId\":\"mock-page-session-1\"}}";
+                    }
+                    else if ((method.StartsWith("Emulation.", StringComparison.Ordinal) || method.StartsWith("Network.", StringComparison.Ordinal)) &&
+                             string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        responseJson = "{\"id\":" + id + ",\"error\":{\"code\":-32601,\"message\":\"'" + method + "' wasn't found\"}}";
+                    }
+                    else
+                    {
+                        responseJson = "{\"id\":" + id + ",\"result\":{}}";
+                    }
+
                     await SendTextFrameAsync(stream, responseJson);
                 }
             }

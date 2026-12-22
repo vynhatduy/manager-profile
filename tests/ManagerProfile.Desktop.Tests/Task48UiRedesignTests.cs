@@ -223,6 +223,66 @@ public sealed class Task48UiRedesignTests : IDisposable
         Assert.Equal(ProxyType.Socks5, result.ValidProxies[2].ProxyType);
     }
 
+    [Fact]
+    public async Task Dashboard_LaunchOrDependencyFailure_ShowsNonTruncatedErrorAndDismissesCleanly()
+    {
+        var dbPath = Path.Combine(_tempRoot, "err.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-err");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var launcher = new RecordingLauncher();
+        var longError = "Tải hoặc giải nén Portable Chromium thất bại: không tìm thấy gói trên máy chủ (HTTP 404). URL gói tài nguyên có thể đã lỗi thời.";
+        var deps = new FakeDependencyService { FailMessage = longError };
+
+        var profile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Fail Profile",
+            BrowserEngine = BrowserEngineType.PortableChromium,
+            UserDataDir = Path.Combine(profilesDir, "fail-one"),
+        });
+
+        string? copied = null;
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, launcher,
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator(),
+            browserDependencyService: deps,
+            clipboardWriter: text =>
+            {
+                copied = text;
+                return Task.FromResult(true);
+            });
+
+        await dashboard.LoadAsync();
+        var row = dashboard.FilteredProfiles.Single(r => r.Id == profile.Id);
+
+        await dashboard.StartProfileAsync(row);
+        Assert.False(dashboard.DependencyDownload.IsOpen);
+        Assert.True(dashboard.HasLaunchError);
+        Assert.Equal(longError, dashboard.LaunchErrorDetails);
+        Assert.Equal(ProfileStatus.Error, row.Status);
+
+        await dashboard.CopyLaunchErrorCommand.ExecuteAsync(null);
+        Assert.Equal(longError, copied);
+
+        dashboard.DismissLaunchErrorCommand.Execute(null);
+        Assert.False(dashboard.HasLaunchError);
+        Assert.Equal(string.Empty, dashboard.LaunchErrorDetails);
+
+        connFactory.ClearPools();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
@@ -235,6 +295,7 @@ public sealed class Task48UiRedesignTests : IDisposable
     {
         public HashSet<BrowserEngineType> ReadyEngines { get; } = [];
         public List<BrowserEngineType> EnsureReadyEngines { get; } = [];
+        public string? FailMessage { get; init; }
 
         public Task<BrowserDependencyStatus> IsReadyAsync(Profile profile, CancellationToken ct = default) =>
             IsEngineReadyAsync(profile.BrowserEngine, profile.BrowserCoreId, ct);
@@ -257,6 +318,14 @@ public sealed class Task48UiRedesignTests : IDisposable
             EnsureReadyEngines.Add(profile.BrowserEngine);
             progress?.Report(new BrowserDependencyProgress(
                 profile.BrowserEngine, BrowserDependencyStage.Downloading, 512, 1024, 50, "Đang tải gói tài nguyên..."));
+            if (!string.IsNullOrWhiteSpace(FailMessage))
+            {
+                return Task.FromResult(new BrowserDependencyResult(
+                    false,
+                    new BrowserDependencyStatus(false, profile.BrowserEngine, null, true, FailMessage),
+                    Message: FailMessage));
+            }
+
             ReadyEngines.Add(profile.BrowserEngine);
             var core = MakeCore(profile.BrowserEngine);
             progress?.Report(new BrowserDependencyProgress(

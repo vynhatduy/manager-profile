@@ -169,6 +169,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
                 FileName = executablePath,
                 UseShellExecute = false,
                 CreateNoWindow = false,
+                RedirectStandardError = true,
             };
 
             if (!string.IsNullOrWhiteSpace(workingDirectory))
@@ -181,8 +182,14 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
                 startInfo.ArgumentList.Add(arg);
             }
 
-            process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException($"Failed to start process '{executablePath}'.");
+            var stderrBuffer = new StderrTailBuffer();
+            process = new Process { StartInfo = startInfo };
+            if (!process.Start())
+            {
+                process.Dispose();
+                process = null;
+                throw new InvalidOperationException($"Failed to start process '{executablePath}'.");
+            }
 
             if (!WindowsJobObjectNative.AssignProcessToJobObject(jobHandle, process.Handle))
             {
@@ -197,7 +204,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
 
             var startedAt = DateTimeOffset.UtcNow;
             var maxMemoryBytes = maxMemoryMb > 0 ? maxMemoryMb * 1024L * 1024L : 0L;
-            var entry = new ManagedEntry(this, profileId, process, jobHandle, startedAt, maxMemoryBytes);
+            var entry = new ManagedEntry(this, profileId, process, jobHandle, startedAt, maxMemoryBytes, stderrBuffer);
             if (!_entries.TryAdd(profileId, entry))
             {
                 TryTerminateAndDispose(process, jobHandle);
@@ -442,6 +449,9 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         private readonly WindowsJobObjectProcessManager _owner;
         private readonly TaskCompletionSource _parentExitedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _completionTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly StderrTailBuffer _stderrBuffer;
+        private readonly CancellationTokenSource _stderrCts = new();
+        private Task _stderrTask = Task.CompletedTask;
         private int _state = StateRunning;
         private int _wasStopRequested;
         private long _exitedAtTicks;
@@ -454,7 +464,8 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
             Process process,
             WindowsJobObjectNative.SafeJobHandle jobHandle,
             DateTimeOffset startedAt,
-            long maxMemoryBytes)
+            long maxMemoryBytes,
+            StderrTailBuffer stderrBuffer)
         {
             _owner = owner;
             ProfileId = profileId;
@@ -463,6 +474,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
             ProcessId = process.Id;
             StartedAt = startedAt;
             MaxMemoryBytes = maxMemoryBytes;
+            _stderrBuffer = stderrBuffer;
             Handle = new WindowsProcessHandle(this);
         }
 
@@ -474,6 +486,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         public long MaxMemoryBytes { get; }
         public DateTimeOffset StartedAt { get; }
         public WindowsProcessHandle Handle { get; }
+        public string? StandardErrorTail => _stderrBuffer.GetTail();
         public bool Disposed { get; private set; }
         public bool WasStopRequested => Volatile.Read(ref _wasStopRequested) != 0;
         public DateTimeOffset? ExitedAt =>
@@ -485,7 +498,19 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         public Task ParentExitedTask => _parentExitedTcs.Task;
         public Task CompletionTask => _completionTcs.Task;
 
-        public void StartMonitoring() => _ = Task.Run(MonitorExitAsync);
+        public void StartMonitoring()
+        {
+            try
+            {
+                _stderrTask = Task.Run(() => StderrTailBuffer.PumpAsync(Process.StandardError, _stderrBuffer, _stderrCts.Token));
+            }
+            catch
+            {
+                _stderrTask = Task.CompletedTask;
+            }
+
+            _ = Task.Run(MonitorExitAsync);
+        }
 
         public bool TryBeginStopByRequest()
         {
@@ -544,6 +569,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
 
         public void DisposeResources()
         {
+            try { _stderrCts.Cancel(); } catch { }
             lock (ResourceLock)
             {
                 if (Disposed) return;
@@ -551,6 +577,8 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
                 try { Process.Dispose(); } catch { }
                 try { JobHandle.Dispose(); } catch { }
             }
+
+            _stderrCts.Dispose();
         }
 
         public void CompleteAndRaiseExited(ManagedProcessExitedEventArgs args)
@@ -562,9 +590,26 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
 
         private async Task MonitorExitAsync()
         {
+            // Poll Process.HasExited instead of Process.WaitForExitAsync() so child processes
+            // inheriting the redirected stderr pipe handle cannot block exit detection.
+            var pollMs = Math.Clamp((int)_owner._options.PollInterval.TotalMilliseconds, 10, 50);
             try
             {
-                await Process.WaitForExitAsync().ConfigureAwait(false);
+                while (true)
+                {
+                    bool exited;
+                    lock (ResourceLock)
+                    {
+                        exited = Disposed || Process.HasExited;
+                    }
+
+                    if (exited)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(pollMs).ConfigureAwait(false);
+                }
             }
             catch
             {
@@ -575,6 +620,14 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
 
             if (Interlocked.CompareExchange(ref _state, StateHandlingUnexpectedExit, StateRunning) == StateRunning)
             {
+                try
+                {
+                    await _stderrTask.WaitAsync(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
                 _owner.FinalizeEntry(this, wasRequestedStop: false);
             }
         }
@@ -608,6 +661,7 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         public DateTimeOffset StartedAt => entry.StartedAt;
         public DateTimeOffset? ExitedAt => entry.ExitedAt;
         public int? ExitCode => entry.ExitCode;
+        public string? StandardErrorTail => entry.StandardErrorTail;
         public bool WasStopRequested => entry.WasStopRequested;
         public bool HasExited => entry.HasExited;
 

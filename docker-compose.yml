@@ -20,10 +20,13 @@ services:
     extends:
       service: dotnet
     profiles: ["gui"]
+    shm_size: "1gb"
     environment:
       DISPLAY: "${DISPLAY:-:0}"
       XAUTHORITY: /tmp/.Xauthority
       LIBGL_ALWAYS_SOFTWARE: "1"
+      MP_DISABLE_CHROMIUM_SANDBOX: "1"
+      MP_DISABLE_DEV_SHM_USAGE: "1"
     volumes:
       - .:/workspace
       - nuget-cache:/nuget/packages
