@@ -14,6 +14,7 @@ public static class BrowserIconCatalog
     public const string NavProxiesPath = "M12,2 A10,10 0 1,0 12.01,2 Z M4,9 H20 M4,15 H20 M12,2 C9.5,5.5 8.5,8.7 8.5,12 C8.5,15.3 9.5,18.5 12,22 C14.5,18.5 15.5,15.3 15.5,12 C15.5,8.7 14.5,5.5 12,2 Z";
     public const string NavExtensionsPath = "M10,3 A2,2 0 0,1 14,3 V5 H18 A1,1 0 0,1 19,6 V10 H21 A2,2 0 0,1 21,14 H19 V18 A1,1 0 0,1 18,19 H14 V17 A2,2 0 0,0 10,17 V19 H6 A1,1 0 0,1 5,18 V14 H3 A2,2 0 0,1 3,10 H5 V6 A1,1 0 0,1 6,5 H10 Z";
     public const string NavCoresPath = "M12,2 L20.5,7 V17 L12,22 L3.5,17 V7 Z M12,2 V12 M20.5,7 L12,12 L3.5,7 M12,12 V22";
+    public const string NavAutomationPath = "M12,2 A10,10 0 1,0 12.01,2 Z M12,6 V12 L16,14.5";
     public const string NavSettingsPath = "M12,8 A4,4 0 1,0 12.01,8 Z M10.5,2 H13.5 L14,5 L16.8,6.2 L19.4,4.4 L21.5,6.5 L19.7,9.1 L20.9,11.9 L22,12 L22,14.5 L19.2,15 L18,17.8 L19.8,20.4 L17.7,22 L15.1,20.2 L12.3,21.4 L12,22 L9.5,22 L9,19.2 L6.2,18 L3.6,19.8 L2,17.7 L3.8,15.1 L2.6,12.3 L2,12 L2,9.5 L4.8,9 L6,6.2 L4.2,3.6 L6.3,2 L8.9,3.8 L11.7,2.6 Z";
 
     public static BrowserBadgeInfo GetBadge(BrowserEngineType engineType) => engineType switch

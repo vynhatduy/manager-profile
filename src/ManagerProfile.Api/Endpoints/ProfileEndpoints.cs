@@ -16,7 +16,11 @@ internal static class ProfileEndpoints
     private static readonly string AppVersion =
         Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.1.0";
 
-    public static void Map(IEndpointRouteBuilder app, LocalApiDependencies deps, ILocalApiServer server)
+    public static void Map(
+        IEndpointRouteBuilder app,
+        LocalApiDependencies deps,
+        ILocalApiServer server,
+        bool defaultHeadless = false)
     {
         var api = app.MapGroup("/api/v1");
 
@@ -43,7 +47,7 @@ internal static class ProfileEndpoints
             DeleteProfileAsync(id, context, deps, ct));
 
         api.MapPost("/profiles/{id}/start", (string id, HttpContext context, CancellationToken ct) =>
-            StartProfileAsync(id, context, deps, ct));
+            StartProfileAsync(id, context, deps, defaultHeadless, ct));
 
         api.MapPost("/profiles/{id}/stop", (string id, CancellationToken ct) =>
             StopProfileAsync(id, deps, ct));
@@ -487,6 +491,7 @@ internal static class ProfileEndpoints
         string id,
         HttpContext context,
         LocalApiDependencies deps,
+        bool defaultHeadless,
         CancellationToken ct)
     {
         if (!TryParseProfileId(id, out var profileId, out var idError))
@@ -548,7 +553,7 @@ internal static class ProfileEndpoints
                 BrowserCore = core,
                 Proxy = proxy,
                 ExtensionPaths = extensionPaths,
-                Headless = req?.Headless ?? false,
+                Headless = req?.Headless ?? defaultHeadless,
                 StartUrl = req?.StartUrl,
                 DisableBraveShieldsAndRewards = req?.DisableBraveShieldsAndRewards ?? true,
                 TimezoneOverride = req?.TimezoneOverride,

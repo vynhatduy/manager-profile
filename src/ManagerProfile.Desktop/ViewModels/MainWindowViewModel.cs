@@ -20,7 +20,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ExtensionsViewModel? extensionsViewModel = null,
         BrowserCoresViewModel? browserCoresViewModel = null,
         SettingsViewModel? settingsViewModel = null,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        AutomationViewModel? automationViewModel = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         ArgumentNullException.ThrowIfNull(dashboard);
@@ -32,6 +33,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ProxiesPage = proxiesViewModel;
         ExtensionsPage = extensionsViewModel;
         BrowserCoresPage = browserCoresViewModel;
+        AutomationPage = automationViewModel;
         SettingsPage = settingsViewModel;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -73,6 +75,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public ProxiesViewModel? ProxiesPage { get; }
     public ExtensionsViewModel? ExtensionsPage { get; }
     public BrowserCoresViewModel? BrowserCoresPage { get; }
+    public AutomationViewModel? AutomationPage { get; }
     public SettingsViewModel? SettingsPage { get; }
     public PlaceholderSectionViewModel ProxiesPlaceholder { get; }
     public PlaceholderSectionViewModel ExtensionsPlaceholder { get; }
@@ -84,6 +87,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsProxiesSelected))]
     [NotifyPropertyChangedFor(nameof(IsExtensionsSelected))]
     [NotifyPropertyChangedFor(nameof(IsBrowserCoresSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAutomationSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
     [NotifyPropertyChangedFor(nameof(PageTitle))]
     private NavigationSection _selectedSection = NavigationSection.Profiles;
@@ -115,6 +119,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsProxiesSelected => SelectedSection == NavigationSection.Proxies;
     public bool IsExtensionsSelected => SelectedSection == NavigationSection.Extensions;
     public bool IsBrowserCoresSelected => SelectedSection == NavigationSection.BrowserCores;
+    public bool IsAutomationSelected => SelectedSection == NavigationSection.Automation;
     public bool IsSettingsSelected => SelectedSection == NavigationSection.Settings;
 
     public string PageTitle => SelectedSection switch
@@ -123,6 +128,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         NavigationSection.Proxies => "Proxies",
         NavigationSection.Extensions => "Extensions",
         NavigationSection.BrowserCores => "Browser Cores",
+        NavigationSection.Automation => "Automation & Nodes",
         NavigationSection.Settings => "Settings",
         _ => "Profiles",
     };
@@ -143,6 +149,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public void NavigateBrowserCores() => NavigateTo(NavigationSection.BrowserCores);
 
     [RelayCommand]
+    public void NavigateAutomation() => NavigateTo(NavigationSection.Automation);
+
+    [RelayCommand]
     public void NavigateSettings() => NavigateTo(NavigationSection.Settings);
 
     public void NavigateTo(NavigationSection section)
@@ -156,6 +165,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             NavigationSection.Proxies => ProxiesPage is not null ? ProxiesPage : ProxiesPlaceholder,
             NavigationSection.Extensions => ExtensionsPage is not null ? ExtensionsPage : ExtensionsPlaceholder,
             NavigationSection.BrowserCores => BrowserCoresPage is not null ? BrowserCoresPage : BrowserCoresPlaceholder,
+            NavigationSection.Automation => AutomationPage is not null ? AutomationPage : SettingsPlaceholder,
             NavigationSection.Settings => SettingsPage is not null ? SettingsPage : SettingsPlaceholder,
             _ => Dashboard,
         };
@@ -173,6 +183,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
                 break;
             case NavigationSection.BrowserCores when BrowserCoresPage is not null:
                 _ = BrowserCoresPage.LoadAsync();
+                break;
+            case NavigationSection.Automation when AutomationPage is not null:
+                _ = AutomationPage.LoadAsync();
                 break;
             case NavigationSection.Settings when SettingsPage is not null:
                 _ = SettingsPage.LoadAsync();
@@ -242,5 +255,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         SettingsPlaceholder.SummaryBadge = $"Theme: {CurrentThemeName}";
     }
 
-    public void Dispose() => Dashboard.Dispose();
+    public void Dispose()
+    {
+        Dashboard.Dispose();
+        AutomationPage?.Dispose();
+    }
 }

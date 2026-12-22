@@ -20,9 +20,11 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
             "BrowserCores",
             "Extensions",
             "Groups",
+            "JobExecutionLogs",
             "Profiles",
             "ProfileTags",
             "Proxies",
+            "ScheduledJobs",
             "SchemaMigrations",
             "Tags",
         }.OrderBy(name => name, StringComparer.Ordinal).ToArray();
@@ -48,13 +50,13 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
         await _db.Migrator.InitializeAsync();
 
         var version = await _db.Migrator.GetCurrentSchemaVersionAsync();
-        Assert.Equal(2, version);
+        Assert.Equal(3, version);
 
         await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM SchemaMigrations;";
         var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        Assert.Equal(2, count);
+        Assert.Equal(3, count);
     }
 
     [Fact]
@@ -77,7 +79,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
     {
         Assert.Equal("19995", await _db.Settings.GetAsync("api.port"));
         Assert.Equal("Dark", await _db.Settings.GetAsync("ui.theme"));
-        Assert.Equal("2", await _db.Settings.GetAsync("app.schema_version"));
+        Assert.Equal("3", await _db.Settings.GetAsync("app.schema_version"));
     }
 
     [Fact]
@@ -123,17 +125,17 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
                 await insertCmd.ExecuteNonQueryAsync();
             }
 
-            // Upgrade using default migrations (V001 + V002).
+            // Upgrade using default migrations (V001 + V002 + V003).
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(2, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(3, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             var profileRepo = new ManagerProfile.Infrastructure.Data.Repositories.SqliteProfileRepository(factory);
             var migrated = await profileRepo.GetByIdAsync(legacyId);
             Assert.NotNull(migrated);
             Assert.Equal("Legacy V1 Profile", migrated.Name);
             Assert.Equal("{}", migrated.ResourceLimitJson);
-            Assert.Equal("2", await new ManagerProfile.Infrastructure.Data.Repositories.SqliteAppSettingsRepository(factory).GetAsync("app.schema_version"));
+            Assert.Equal("3", await new ManagerProfile.Infrastructure.Data.Repositories.SqliteAppSettingsRepository(factory).GetAsync("app.schema_version"));
         }
         finally
         {

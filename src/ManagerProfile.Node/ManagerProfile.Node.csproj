@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ManagerProfile.Node</RootNamespace>
+    <AssemblyName>ManagerProfile.Node</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ManagerProfile.Core\ManagerProfile.Core.csproj" />
+    <ProjectReference Include="..\ManagerProfile.Platform\ManagerProfile.Platform.csproj" />
+    <ProjectReference Include="..\ManagerProfile.Infrastructure\ManagerProfile.Infrastructure.csproj" />
+    <ProjectReference Include="..\ManagerProfile.Api\ManagerProfile.Api.csproj" />
+  </ItemGroup>
+</Project>

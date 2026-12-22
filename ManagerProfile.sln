@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ManagerProfile.Infra.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ManagerProfile.Desktop.Tests", "tests\ManagerProfile.Desktop.Tests\ManagerProfile.Desktop.Tests.csproj", "{8E7D2B19-6A4C-4F92-9B31-0D5A2C8E1147}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ManagerProfile.Node", "src\ManagerProfile.Node\ManagerProfile.Node.csproj", "{4D3A7E78-A771-49E5-AD5C-0B5F955052FE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -64,6 +66,10 @@ Global
 		{8E7D2B19-6A4C-4F92-9B31-0D5A2C8E1147}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8E7D2B19-6A4C-4F92-9B31-0D5A2C8E1147}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8E7D2B19-6A4C-4F92-9B31-0D5A2C8E1147}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4D3A7E78-A771-49E5-AD5C-0B5F955052FE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4D3A7E78-A771-49E5-AD5C-0B5F955052FE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4D3A7E78-A771-49E5-AD5C-0B5F955052FE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4D3A7E78-A771-49E5-AD5C-0B5F955052FE}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{CDA83D97-45DA-4D21-A95D-2FCB0EB340AF} = {4B023C38-6D3E-4633-94DF-3AFA3505131B}
@@ -74,5 +80,6 @@ Global
 		{2DE7E211-0599-4E67-A7A9-59F650400C9E} = {CB67A4DA-D729-425C-BF94-2EFCEC09401B}
 		{4636AA63-41E9-4547-AE33-F9B00E2E6643} = {CB67A4DA-D729-425C-BF94-2EFCEC09401B}
 		{8E7D2B19-6A4C-4F92-9B31-0D5A2C8E1147} = {CB67A4DA-D729-425C-BF94-2EFCEC09401B}
+		{4D3A7E78-A771-49E5-AD5C-0B5F955052FE} = {4B023C38-6D3E-4633-94DF-3AFA3505131B}
 	EndGlobalSection
 EndGlobal

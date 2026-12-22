@@ -6,7 +6,8 @@ public enum NavigationSection
     Proxies = 1,
     Extensions = 2,
     BrowserCores = 3,
-    Settings = 4,
+    Automation = 4,
+    Settings = 5,
 }
 
 public sealed record FilterOption<T>(string Label, T Value)
