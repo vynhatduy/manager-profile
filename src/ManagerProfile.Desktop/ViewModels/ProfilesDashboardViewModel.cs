@@ -19,11 +19,14 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IAppSettingsRepository? _settingsRepository;
     private readonly IProfileStorageService _profileStorage;
     private readonly IBrowserLauncher _browserLauncher;
+    private readonly IWindowManager? _windowManager;
+    private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
     private readonly List<ProfileRowViewModel> _allRows = [];
     private readonly Dictionary<Guid, Profile> _profilesById = [];
     private readonly Dictionary<Guid, ProxyServer> _proxiesById = [];
+    private WindowLayoutOptions _tilingOptions = new();
     private bool _updatingSelection;
     private bool _disposed;
 
@@ -38,7 +41,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IBrowserLauncher browserLauncher,
         Action<Action>? dispatchToUi = null,
         IAppSettingsRepository? settingsRepository = null,
-        IFingerprintGenerator? fingerprintGenerator = null)
+        IFingerprintGenerator? fingerprintGenerator = null,
+        IWindowManager? windowManager = null,
+        Func<ScreenWorkArea>? screenWorkAreaProvider = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -58,6 +63,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _settingsRepository = settingsRepository;
         _profileStorage = profileStorage;
         _browserLauncher = browserLauncher;
+        _windowManager = windowManager;
+        _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
         if (settingsRepository is not null && fingerprintGenerator is not null)
@@ -173,10 +180,93 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private string _pendingDeleteMessage = string.Empty;
 
     [ObservableProperty]
+    private int _tileRows = 2;
+
+    [ObservableProperty]
+    private int _tileColumns = 2;
+
+    [ObservableProperty]
     private string _feedbackMessage = string.Empty;
 
     public bool HasSelection => SelectedCount > 0;
     public string SelectionSummary => SelectedCount == 1 ? "1 profile selected" : $"{SelectedCount} profiles selected";
+
+    public void ApplyTilingOptions(WindowLayoutOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _tilingOptions = options;
+        TileRows = Math.Max(1, options.Rows);
+        TileColumns = Math.Max(1, options.Columns);
+    }
+
+    [RelayCommand]
+    public Task TileAutoGridAsync() => ArrangeRunningWindowsAsync(WindowLayoutMode.AutoGrid);
+
+    [RelayCommand]
+    public Task TileCustomGridAsync() => ArrangeRunningWindowsAsync(WindowLayoutMode.CustomGrid);
+
+    [RelayCommand]
+    public Task TileCascadeAsync() => ArrangeRunningWindowsAsync(WindowLayoutMode.Cascade);
+
+    private async Task ArrangeRunningWindowsAsync(WindowLayoutMode mode)
+    {
+        if (_windowManager is null)
+        {
+            FeedbackMessage = "Window manager is not configured.";
+            return;
+        }
+
+        var selectedRunning = _allRows.Where(r => r.IsSelected && r.IsRunning).ToArray();
+        var targetsRows = selectedRunning.Length > 0
+            ? selectedRunning
+            : _allRows.Where(r => r.IsRunning).ToArray();
+
+        if (targetsRows.Length == 0)
+        {
+            FeedbackMessage = "No running profiles to arrange.";
+            return;
+        }
+
+        var snapshots = _browserLauncher.GetProcessSnapshots().ToDictionary(s => s.ProfileId);
+        var targets = new List<WindowTarget>(targetsRows.Length);
+        foreach (var row in targetsRows)
+        {
+            var session = _browserLauncher.GetSession(row.Id);
+            if (session is null)
+            {
+                continue;
+            }
+
+            var pgid = snapshots.TryGetValue(row.Id, out var snap) ? snap.ProcessGroupId : null;
+            targets.Add(new WindowTarget(row.Id, session.ProcessId, pgid));
+        }
+
+        if (targets.Count == 0)
+        {
+            FeedbackMessage = "No active browser sessions available to arrange.";
+            return;
+        }
+
+        var options = new WindowLayoutOptions
+        {
+            Mode = mode,
+            Rows = Math.Max(1, TileRows),
+            Columns = Math.Max(1, TileColumns),
+            Padding = _tilingOptions.Padding,
+            Gap = _tilingOptions.Gap,
+            CascadeOffsetX = _tilingOptions.CascadeOffsetX,
+            CascadeOffsetY = _tilingOptions.CascadeOffsetY,
+            CascadeWidthRatio = _tilingOptions.CascadeWidthRatio,
+            CascadeHeightRatio = _tilingOptions.CascadeHeightRatio,
+        };
+
+        var workArea = _screenWorkAreaProvider();
+        var result = await _windowManager.ArrangeWindowsAsync(targets, workArea, options).ConfigureAwait(false);
+        _dispatchToUi(() =>
+            FeedbackMessage = string.IsNullOrWhiteSpace(result.Message)
+                ? $"Arranged {result.ArrangedCount}/{result.RequestedCount} window(s) ({mode})."
+                : result.Message);
+    }
 
     partial void OnSearchQueryChanged(string value) => ApplyFilters();
     partial void OnSelectedGroupFilterChanged(FilterOption<Guid?>? value) => ApplyFilters();

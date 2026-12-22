@@ -10,6 +10,8 @@ using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Platform;
 using ManagerProfile.Platform.Processes;
+using ManagerProfile.Platform.Windows;
+using ManagerProfile.Core.Windows;
 
 namespace ManagerProfile.Desktop.Services;
 
@@ -37,9 +39,13 @@ public sealed class AppServices : IAsyncDisposable
 
         _httpClient = new HttpClient();
         BrowserDetector = new BrowserDetector(AppSettings, BrowserCores);
-        CoreManager = new CoreManager(new CoreManagerOptions(), BrowserCores, _httpClient);
-        ProfileStorage = new ProfileStorageService(new ProfileStorageOptions(), Profiles, Extensions);
+        CoreManagerOptions = new CoreManagerOptions();
+        CoreManager = new CoreManager(CoreManagerOptions, BrowserCores, _httpClient);
+        ProfileStorageOptions = new ProfileStorageOptions();
+        ProfileStorage = new ProfileStorageService(ProfileStorageOptions, Profiles, Extensions);
         FingerprintGenerator = new FingerprintGenerator();
+        WindowLayoutCalculator = new WindowLayoutCalculator();
+        WindowManager = WindowManagerFactory.Create(WindowLayoutCalculator);
 
         _proxyBridge = new LocalProxyBridge();
         ProxyChecker = new ProxyCheckerService(_proxyBridge, Proxies);
@@ -77,9 +83,13 @@ public sealed class AppServices : IAsyncDisposable
     public IAppSettingsRepository AppSettings { get; }
 
     public IBrowserDetector BrowserDetector { get; }
+    public CoreManagerOptions CoreManagerOptions { get; }
     public ICoreManager CoreManager { get; }
+    public ProfileStorageOptions ProfileStorageOptions { get; }
     public IProfileStorageService ProfileStorage { get; }
     public IFingerprintGenerator FingerprintGenerator { get; }
+    public IWindowLayoutCalculator WindowLayoutCalculator { get; }
+    public IWindowManager WindowManager { get; }
     public ILocalProxyBridge ProxyBridge => _proxyBridge;
     public IProxyCheckerService ProxyChecker { get; }
     public IProcessManager ProcessManager { get; }
