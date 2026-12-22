@@ -1,0 +1,14 @@
+using System.Text.Json;
+using ManagerProfile.Core.Models;
+
+namespace ManagerProfile.Core.Interfaces;
+
+public interface ICdpClient : IAsyncDisposable
+{
+    bool IsConnected { get; }
+    Task<CdpVersionInfo> WaitForEndpointAsync(int remoteDebuggingPort, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task ConnectAsync(string webSocketDebuggerUrl, CancellationToken cancellationToken = default);
+    Task<JsonElement> SendCommandAsync(string method, object? parameters = null, CancellationToken cancellationToken = default);
+    Task ApplyEmulationOverridesAsync(CdpEmulationOverrides overrides, CancellationToken cancellationToken = default);
+    Task CloseAsync(CancellationToken cancellationToken = default);
+}

@@ -1,0 +1,191 @@
+using System.Globalization;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+
+namespace ManagerProfile.Infrastructure.Launching;
+
+public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
+{
+    public IReadOnlyList<string> Build(ChromiumArgumentContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(context.UserDataDir))
+        {
+            throw new ArgumentException("UserDataDir cannot be empty.", nameof(context));
+        }
+
+        if (context.RemoteDebuggingPort is < 1 or > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(context), context.RemoteDebuggingPort, "RemoteDebuggingPort must be between 1 and 65535.");
+        }
+
+        if (context.LocalProxyPort is < 1 or > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(context), context.LocalProxyPort, "LocalProxyPort must be between 1 and 65535.");
+        }
+
+        if (!Enum.IsDefined(context.EngineType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(context), context.EngineType, "Unsupported browser engine type.");
+        }
+
+        var args = new List<string>
+        {
+            $"--user-data-dir={context.UserDataDir}",
+            $"--remote-debugging-port={context.RemoteDebuggingPort}",
+            "--remote-debugging-address=127.0.0.1",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-session-crashed-bubble",
+            "--disable-infobars",
+        };
+
+        if (context.LocalProxyPort.HasValue)
+        {
+            args.Add($"--proxy-server=http://127.0.0.1:{context.LocalProxyPort.Value}");
+        }
+
+        var validExtensions = context.ExtensionPaths
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (validExtensions.Length > 0)
+        {
+            var joined = string.Join(',', validExtensions);
+            args.Add($"--load-extension={joined}");
+            args.Add($"--disable-extensions-except={joined}");
+        }
+
+        if (context.WindowBounds is not null)
+        {
+            args.Add($"--window-position={context.WindowBounds.X},{context.WindowBounds.Y}");
+            args.Add($"--window-size={context.WindowBounds.Width},{context.WindowBounds.Height}");
+        }
+
+        if (context.Headless)
+        {
+            args.Add("--headless=new");
+        }
+
+        switch (context.EngineType)
+        {
+            case BrowserEngineType.Brave:
+                if (context.DisableBraveShieldsAndRewards)
+                {
+                    args.Add("--disable-brave-extension");
+                    args.Add("--disable-brave-rewards-extension");
+                    args.Add("--disable-features=BraveRewards,BraveShields,BraveNews,BraveWallet");
+                }
+                break;
+
+            case BrowserEngineType.Edge:
+                args.Add("--disable-features=msEdgeSidebarV2");
+                break;
+
+            case BrowserEngineType.Chrome:
+            case BrowserEngineType.CocCoc:
+                // System browsers do not support C++ --fingerprint* flags; runtime overrides go via CDP.
+                break;
+
+            case BrowserEngineType.PortableChromium:
+                AddPortableAntidetectFlags(args, context.Fingerprint);
+                break;
+        }
+
+        foreach (var extra in context.ExtraArguments)
+        {
+            if (!string.IsNullOrWhiteSpace(extra))
+            {
+                args.Add(extra.Trim());
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(context.StartUrl))
+        {
+            args.Add(context.StartUrl.Trim());
+        }
+
+        return args;
+    }
+
+    private static void AddPortableAntidetectFlags(List<string> args, FingerprintProfile? fp)
+    {
+        args.Add("--disable-blink-features=AutomationControlled");
+
+        if (fp is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(fp.Seed))
+        {
+            args.Add($"--fingerprint={fp.Seed}");
+        }
+
+        var platformToken = fp.TargetOs switch
+        {
+            FingerprintOs.Windows => "windows",
+            FingerprintOs.MacOS => "macos",
+            FingerprintOs.Linux => "linux",
+            _ => "linux",
+        };
+        args.Add($"--fingerprint-platform={platformToken}");
+
+        if (!string.IsNullOrWhiteSpace(fp.UserAgent))
+        {
+            args.Add($"--user-agent={fp.UserAgent}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(fp.Locale))
+        {
+            args.Add($"--lang={fp.Locale}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(fp.Timezone))
+        {
+            args.Add($"--timezone={fp.Timezone}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(fp.WebGl.UnmaskedVendor))
+        {
+            args.Add($"--fingerprint-gpu-vendor={fp.WebGl.UnmaskedVendor}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(fp.WebGl.UnmaskedRenderer))
+        {
+            args.Add($"--fingerprint-gpu-renderer={fp.WebGl.UnmaskedRenderer}");
+        }
+
+        args.Add($"--fingerprint-canvas-noise={fp.Noise.CanvasNoiseSeed.ToString("G17", CultureInfo.InvariantCulture)}");
+        args.Add($"--fingerprint-audio-noise={fp.Noise.AudioNoiseSeed.ToString("G17", CultureInfo.InvariantCulture)}");
+        args.Add($"--fingerprint-client-rects-noise={fp.Noise.ClientRectsNoiseSeed.ToString("G17", CultureInfo.InvariantCulture)}");
+
+        if (fp.HardwareConcurrency > 0)
+        {
+            args.Add($"--fingerprint-hardware-concurrency={fp.HardwareConcurrency}");
+        }
+
+        if (fp.DeviceMemoryGb > 0)
+        {
+            args.Add($"--fingerprint-device-memory={fp.DeviceMemoryGb}");
+        }
+
+        switch (fp.WebRtcPolicy)
+        {
+            case WebRtcPolicy.DisableNonProxiedUdp:
+                args.Add("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+                break;
+            case WebRtcPolicy.ProxyOnly:
+                args.Add("--force-webrtc-ip-handling-policy=default_public_interface_only");
+                break;
+            case WebRtcPolicy.Disabled:
+                args.Add("--disable-webrtc");
+                break;
+            case WebRtcPolicy.Default:
+                break;
+        }
+    }
+}

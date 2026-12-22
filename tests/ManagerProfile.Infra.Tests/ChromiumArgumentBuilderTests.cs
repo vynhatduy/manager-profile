@@ -1,0 +1,155 @@
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Infrastructure.Launching;
+
+namespace ManagerProfile.Infra.Tests;
+
+public sealed class ChromiumArgumentBuilderTests
+{
+    private readonly ChromiumArgumentBuilder _builder = new();
+    private readonly FingerprintGenerator _fingerprintGenerator = new();
+
+    [Theory]
+    [InlineData(BrowserEngineType.Chrome)]
+    [InlineData(BrowserEngineType.Edge)]
+    [InlineData(BrowserEngineType.Brave)]
+    [InlineData(BrowserEngineType.CocCoc)]
+    public void Build_SystemBrowsers_EmitStandardFlags_AndNeverEmitCppFingerprintFlags(BrowserEngineType engine)
+    {
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "sys-seed-1", FingerprintOs.Windows, engine, Timezone: "America/New_York", Locale: "en-US"));
+
+        var args = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = engine,
+            UserDataDir = "/profiles/test-1",
+            RemoteDebuggingPort = 9222,
+            LocalProxyPort = 18888,
+            Fingerprint = fp,
+            ExtensionPaths = ["/ext/a", "/ext/b", "/ext/a"],
+            WindowBounds = new WindowBounds(10, 20, 1280, 720),
+            Headless = true,
+            DisableBraveShieldsAndRewards = true,
+            ExtraArguments = ["--mute-audio"],
+            StartUrl = "https://example.com",
+        });
+
+        Assert.Contains("--user-data-dir=/profiles/test-1", args);
+        Assert.Contains("--remote-debugging-port=9222", args);
+        Assert.Contains("--remote-debugging-address=127.0.0.1", args);
+        Assert.Contains("--no-first-run", args);
+        Assert.Contains("--no-default-browser-check", args);
+        Assert.Contains("--proxy-server=http://127.0.0.1:18888", args);
+        Assert.Contains("--load-extension=/ext/a,/ext/b", args);
+        Assert.Contains("--disable-extensions-except=/ext/a,/ext/b", args);
+        Assert.Contains("--window-position=10,20", args);
+        Assert.Contains("--window-size=1280,720", args);
+        Assert.Contains("--headless=new", args);
+        Assert.Contains("--mute-audio", args);
+        Assert.Equal("https://example.com", args[^1]);
+
+        Assert.DoesNotContain(args, a => a.StartsWith("--fingerprint", StringComparison.Ordinal));
+        Assert.DoesNotContain("--disable-blink-features=AutomationControlled", args);
+
+        if (engine == BrowserEngineType.Brave)
+        {
+            Assert.Contains("--disable-brave-extension", args);
+            Assert.Contains("--disable-brave-rewards-extension", args);
+            Assert.Contains(args, a => a.StartsWith("--disable-features=BraveRewards,BraveShields", StringComparison.Ordinal));
+        }
+        else if (engine == BrowserEngineType.Edge)
+        {
+            Assert.Contains("--disable-features=msEdgeSidebarV2", args);
+        }
+    }
+
+    [Fact]
+    public void Build_Brave_RespectsDisableBraveShieldsAndRewardsFalse()
+    {
+        var args = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.Brave,
+            UserDataDir = "/profiles/brave",
+            RemoteDebuggingPort = 9223,
+            DisableBraveShieldsAndRewards = false,
+        });
+
+        Assert.DoesNotContain("--disable-brave-extension", args);
+        Assert.DoesNotContain("--disable-brave-rewards-extension", args);
+    }
+
+    [Theory]
+    [InlineData(WebRtcPolicy.DisableNonProxiedUdp, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp")]
+    [InlineData(WebRtcPolicy.ProxyOnly, "--force-webrtc-ip-handling-policy=default_public_interface_only")]
+    [InlineData(WebRtcPolicy.Disabled, "--disable-webrtc")]
+    [InlineData(WebRtcPolicy.Default, null)]
+    public void Build_PortableChromium_EmitsFullCppAntidetectFlagsAndWebRtcPolicy(
+        WebRtcPolicy policy,
+        string? expectedWebRtcFlag)
+    {
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "portable-seed-42",
+            FingerprintOs.MacOS,
+            BrowserEngineType.PortableChromium,
+            Timezone: "Asia/Ho_Chi_Minh",
+            Locale: "vi-VN",
+            WebRtcPolicy: policy));
+
+        var args = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.PortableChromium,
+            UserDataDir = "/profiles/portable",
+            RemoteDebuggingPort = 9333,
+            LocalProxyPort = 19999,
+            Fingerprint = fp,
+        });
+
+        Assert.Contains("--disable-blink-features=AutomationControlled", args);
+        Assert.Contains("--fingerprint=portable-seed-42", args);
+        Assert.Contains("--fingerprint-platform=macos", args);
+        Assert.Contains($"--user-agent={fp.UserAgent}", args);
+        Assert.Contains("--lang=vi-VN", args);
+        Assert.Contains("--timezone=Asia/Ho_Chi_Minh", args);
+        Assert.Contains($"--fingerprint-gpu-vendor={fp.WebGl.UnmaskedVendor}", args);
+        Assert.Contains($"--fingerprint-gpu-renderer={fp.WebGl.UnmaskedRenderer}", args);
+        Assert.Contains(args, a => a.StartsWith("--fingerprint-canvas-noise=0.", StringComparison.Ordinal));
+        Assert.Contains(args, a => a.StartsWith("--fingerprint-audio-noise=0.", StringComparison.Ordinal));
+        Assert.Contains(args, a => a.StartsWith("--fingerprint-client-rects-noise=0.", StringComparison.Ordinal));
+        Assert.Contains($"--fingerprint-hardware-concurrency={fp.HardwareConcurrency}", args);
+        Assert.Contains($"--fingerprint-device-memory={fp.DeviceMemoryGb}", args);
+        Assert.Contains("--proxy-server=http://127.0.0.1:19999", args);
+
+        if (expectedWebRtcFlag is not null)
+        {
+            Assert.Contains(expectedWebRtcFlag, args);
+        }
+        else
+        {
+            Assert.DoesNotContain(args, a => a.Contains("webrtc", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void DebugPortAllocator_AllocatesDistinctPorts_AndReleasesCleanly()
+    {
+        var allocator = new DebugPortAllocator();
+        var ports = new HashSet<int>();
+
+        for (var i = 0; i < 20; i++)
+        {
+            var port = allocator.Allocate();
+            Assert.InRange(port, 1, 65535);
+            Assert.True(ports.Add(port), $"Duplicate port allocated: {port}");
+        }
+
+        Assert.Equal(20, allocator.AllocatedCount);
+
+        foreach (var port in ports)
+        {
+            allocator.Release(port);
+        }
+
+        Assert.Equal(0, allocator.AllocatedCount);
+    }
+}
