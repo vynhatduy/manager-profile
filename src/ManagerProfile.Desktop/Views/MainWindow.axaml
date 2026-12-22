@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
         xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
         xmlns:conv="using:ManagerProfile.Desktop.Converters"
         x:Class="ManagerProfile.Desktop.Views.MainWindow"
@@ -47,8 +48,8 @@
             <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
         </Style>
         <Style Selector="Button.edge-collapse">
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Height" Value="38" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="44" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
@@ -77,8 +78,8 @@
                                 CornerRadius="9"
                                 Background="{DynamicResource AccentBrush}"
                                 HorizontalAlignment="Center">
-                            <PathIcon Width="16" Height="16"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.NavBrowserCores}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="16" Height="16"
+                                      Data="{x:Static vm:AppIconCatalog.NavBrowserCores}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
                         </Border>
                         <StackPanel IsVisible="{Binding !IsSidebarCollapsed}" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -107,8 +108,8 @@
                                 Command="{Binding NavigateProfilesCommand}"
                                 ToolTip.Tip="Hồ sơ trình duyệt cô lập">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <PathIcon Width="16" Height="16"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavProfiles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="16" Height="16"
+                                          Data="{x:Static vm:AppIconCatalog.NavProfiles}" />
                                 <TextBlock Text="Hồ sơ"
                                            IsVisible="{Binding !IsSidebarCollapsed}"
                                            VerticalAlignment="Center" />
@@ -121,8 +122,8 @@
                                 Command="{Binding NavigateProxiesCommand}"
                                 ToolTip.Tip="Kho Proxy HTTP/HTTPS/SOCKS5 &amp; kiểm tra Live/GeoIP">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <PathIcon Width="16" Height="16"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavProxies}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="16" Height="16"
+                                          Data="{x:Static vm:AppIconCatalog.NavProxies}" />
                                 <TextBlock Text="Kho Proxy"
                                            IsVisible="{Binding !IsSidebarCollapsed}"
                                            VerticalAlignment="Center" />
@@ -135,8 +136,8 @@
                                 Command="{Binding NavigateExtensionsCommand}"
                                 ToolTip.Tip="Quản lý tiện ích mở rộng Chromium (unpacked)">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <PathIcon Width="16" Height="16"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavExtensions}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="16" Height="16"
+                                          Data="{x:Static vm:AppIconCatalog.NavExtensions}" />
                                 <TextBlock Text="Extensions"
                                            IsVisible="{Binding !IsSidebarCollapsed}"
                                            VerticalAlignment="Center" />
@@ -150,8 +151,8 @@
                                 Command="{Binding NavigateAutomationCommand}"
                                 ToolTip.Tip="Lập lịch Cron tự động &amp; điều khiển VPS Linux headless">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <PathIcon Width="16" Height="16"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavAutomation}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="16" Height="16"
+                                          Data="{x:Static vm:AppIconCatalog.NavAutomation}" />
                                 <TextBlock Text="Automation &amp; Nodes"
                                            IsVisible="{Binding !IsSidebarCollapsed}"
                                            VerticalAlignment="Center" />
@@ -164,8 +165,8 @@
                                 Command="{Binding NavigateSettingsCommand}"
                                 ToolTip.Tip="Cài đặt Local API, thư mục lưu trữ, Window Tiling &amp; Cloud Sync">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <PathIcon Width="16" Height="16"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.NavSettings}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="16" Height="16"
+                                          Data="{x:Static vm:AppIconCatalog.NavSettings}" />
                                 <TextBlock Text="Cài đặt"
                                            IsVisible="{Binding !IsSidebarCollapsed}"
                                            VerticalAlignment="Center" />
@@ -181,11 +182,13 @@
                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                                 BorderThickness="1"
                                 CornerRadius="12"
-                                Padding="12,10">
+                                Padding="12,10"
+                                BoxShadow="0 1 3 0 #140F172A">
                             <StackPanel Spacing="7">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Text="Tổng hồ sơ" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Dashboard.TotalCount}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.NavProfiles}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Tổng hồ sơ" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Dashboard.TotalCount}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </Grid>
                                 <ProgressBar Minimum="0"
                                              Maximum="100"
@@ -194,13 +197,15 @@
                                              CornerRadius="3"
                                              Background="{DynamicResource ProgressTrackBrush}"
                                              Foreground="{DynamicResource SuccessBrush}" />
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Text="Đang chạy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Dashboard.RunningCount}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Play}" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Đang chạy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Dashboard.RunningCount}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
                                 </Grid>
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Text="Proxy Live" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Dashboard.LiveProxyCount}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.NavProxies}" Foreground="{DynamicResource TealBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Proxy Live" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Dashboard.LiveProxyCount}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2" />
                                 <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ApiEndpointUrl}">
@@ -236,8 +241,8 @@
                                 BorderThickness="1"
                                 ToolTip.Tip="Chuyển đổi giao diện Nền Sáng / Nền Tối tức thì">
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                                <PathIcon Width="15" Height="15"
-                                          Data="{Binding ThemeIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                <controls:AppIcon Width="15" Height="15"
+                                          Data="{Binding ThemeIconPath}"
                                           Foreground="{DynamicResource AccentBrush}" />
                                 <TextBlock Text="{Binding ThemeToggleLabel}"
                                            IsVisible="{Binding !IsSidebarCollapsed}"
@@ -255,11 +260,11 @@
                     Command="{Binding ToggleSidebarCommand}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
-                    Margin="0,0,-11,0"
+                    Margin="0,0,7,0"
                     ZIndex="20"
                     ToolTip.Tip="{Binding SidebarCollapseTooltip}">
-                <PathIcon Width="11" Height="11"
-                          Data="{Binding SidebarCollapseIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                <controls:AppIcon Width="13" Height="13" StrokeThickness="2.2"
+                          Data="{Binding SidebarCollapseIconPath}" />
             </Button>
         </Grid>
 

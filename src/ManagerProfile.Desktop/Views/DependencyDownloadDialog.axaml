@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.DependencyDownloadDialog"
@@ -32,8 +33,8 @@
                             CornerRadius="8"
                             Background="Transparent"
                             ToolTip.Tip="Hủy tải và đóng">
-                        <PathIcon Width="13" Height="13"
-                                  Data="{Binding Source={x:Static vm:AppIconCatalog.CloseX}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                        <controls:AppIcon Width="13" Height="13"
+                                  Data="{x:Static vm:AppIconCatalog.CloseX}"
                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Button>
                 </Grid>

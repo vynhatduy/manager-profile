@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:controls="using:ManagerProfile.Desktop.Controls"
              x:Class="ManagerProfile.Desktop.Views.WindowSyncDialog"
              x:DataType="vm:WindowSyncViewModel">
     <Border IsVisible="{Binding IsOpen}"
@@ -106,7 +107,9 @@
                         BorderThickness="0,1,0,0"
                         Padding="20,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                        <Button Content="Làm mới danh sách đang chạy" Command="{Binding OpenCommand}" Padding="12,6" CornerRadius="6" FontSize="12" />
+                        <Button Command="{Binding OpenCommand}" Padding="12,6" CornerRadius="6" FontSize="12">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" VerticalAlignment="Center" /><TextBlock Text="Làm mới danh sách đang chạy" VerticalAlignment="Center" /></StackPanel>
+                        </Button>
                         <Button Content="{Binding ActionButtonText}"
                                 Command="{Binding ToggleSyncCommand}"
                                 Padding="16,6"

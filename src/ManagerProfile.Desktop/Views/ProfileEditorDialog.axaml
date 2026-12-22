@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:enums="using:ManagerProfile.Core.Enums"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
@@ -18,25 +19,50 @@
         <Style Selector="Button.rail-btn:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
         </Style>
-        <Style Selector="Button.rail-basic.active">
+        <Style Selector="Button.rail-basic">
             <Setter Property="Background" Value="{DynamicResource DrawerBasicBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource DrawerBasicAccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="Button.rail-cookie.active">
+        <Style Selector="Button.rail-basic.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerBasicAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-cookie">
             <Setter Property="Background" Value="{DynamicResource DrawerCookieBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource DrawerCookieAccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="Button.rail-proxy.active">
+        <Style Selector="Button.rail-cookie.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerCookieAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-proxy">
             <Setter Property="Background" Value="{DynamicResource DrawerProxyBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource DrawerProxyAccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="Button.rail-pref.active">
+        <Style Selector="Button.rail-proxy.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerProxyAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-pref">
             <Setter Property="Background" Value="{DynamicResource DrawerPrefBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource DrawerPrefAccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="Button.rail-fp.active">
+        <Style Selector="Button.rail-pref.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerPrefAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-fp">
             <Setter Property="Background" Value="{DynamicResource DrawerFpBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource DrawerFpAccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.rail-fp.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerFpAccentBrush}" />
         </Style>
         <Style Selector="Button.seg-card">
             <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
@@ -92,6 +118,7 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
                 CornerRadius="14"
+                BoxShadow="-12 0 32 0 #2E0F172A"
                 ClipToBounds="True">
             <Grid RowDefinitions="Auto,*,Auto">
                 <!-- Drawer Header -->
@@ -116,11 +143,18 @@
                                            FontSize="11"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            VerticalAlignment="Center" />
-                                <Button Content="Sao chép"
-                                        Command="{Binding CopyEditingUuidCommand}"
-                                        Padding="8,2"
+                                <Button Command="{Binding CopyEditingUuidCommand}"
+                                        Padding="8,3"
                                         CornerRadius="6"
-                                        FontSize="11" />
+                                        FontSize="11"
+                                        Background="{DynamicResource BadgeBgBrush}"
+                                        Foreground="{DynamicResource TextPrimaryBrush}"
+                                        ToolTip.Tip="Sao chép UUID đầy đủ">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <controls:AppIcon Width="11" Height="11" Data="{x:Static vm:AppIconCatalog.Copy}" />
+                                        <TextBlock Text="Sao chép" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <TextBlock Text="{Binding CopyUuidFeedback}"
                                            FontSize="11"
                                            Foreground="{DynamicResource SuccessBrush}"
@@ -138,8 +172,8 @@
                                 Foreground="{DynamicResource AccentBrush}"
                                 ToolTip.Tip="Tự điền tên (nếu trống), chọn trình duyệt tối ưu, Proxy Live ít dùng nhất và sinh Fingerprint nhất quán.">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                <controls:AppIcon Width="13" Height="13"
+                                          Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                           Foreground="{DynamicResource AccentBrush}" />
                                 <TextBlock Text="Tự cấu hình nhanh" />
                             </StackPanel>
@@ -152,8 +186,8 @@
                                 CornerRadius="8"
                                 Background="Transparent"
                                 ToolTip.Tip="Đóng">
-                            <PathIcon Width="14" Height="14"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.CloseX}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="14" Height="14"
+                                      Data="{x:Static vm:AppIconCatalog.CloseX}"
                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Button>
                     </Grid>
@@ -173,8 +207,8 @@
                                     Command="{Binding SelectSectionCommand}"
                                     CommandParameter="{x:Static vm:DrawerSection.Basic}"
                                     ToolTip.Tip="Cơ bản">
-                                <PathIcon Width="18" Height="18"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerBasic}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="18" Height="18"
+                                          Data="{x:Static vm:AppIconCatalog.DrawerBasic}" />
                             </Button>
 
                             <Button Classes="rail-btn rail-cookie"
@@ -182,8 +216,8 @@
                                     Command="{Binding SelectSectionCommand}"
                                     CommandParameter="{x:Static vm:DrawerSection.Cookie}"
                                     ToolTip.Tip="Cookie">
-                                <PathIcon Width="18" Height="18"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerCookie}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="18" Height="18"
+                                          Data="{x:Static vm:AppIconCatalog.DrawerCookie}" />
                             </Button>
 
                             <Button Classes="rail-btn rail-proxy"
@@ -191,8 +225,8 @@
                                     Command="{Binding SelectSectionCommand}"
                                     CommandParameter="{x:Static vm:DrawerSection.Proxy}"
                                     ToolTip.Tip="Proxy">
-                                <PathIcon Width="18" Height="18"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerProxy}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="18" Height="18"
+                                          Data="{x:Static vm:AppIconCatalog.DrawerProxy}" />
                             </Button>
 
                             <Button Classes="rail-btn rail-pref"
@@ -200,8 +234,8 @@
                                     Command="{Binding SelectSectionCommand}"
                                     CommandParameter="{x:Static vm:DrawerSection.Preference}"
                                     ToolTip.Tip="Tùy chọn &amp; Tài nguyên">
-                                <PathIcon Width="18" Height="18"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerPreference}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="18" Height="18"
+                                          Data="{x:Static vm:AppIconCatalog.DrawerPreference}" />
                             </Button>
 
                             <Button Classes="rail-btn rail-fp"
@@ -209,8 +243,8 @@
                                     Command="{Binding SelectSectionCommand}"
                                     CommandParameter="{x:Static vm:DrawerSection.Fingerprint}"
                                     ToolTip.Tip="Fingerprint (Vân tay trình duyệt)">
-                                <PathIcon Width="18" Height="18"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerFingerprint}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="18" Height="18"
+                                          Data="{x:Static vm:AppIconCatalog.DrawerFingerprint}" />
                             </Button>
                         </StackPanel>
                     </Border>
@@ -353,8 +387,8 @@
                                                         VerticalAlignment="Center"
                                                         Background="{DynamicResource BadgeBgBrush}"
                                                         ToolTip.Tip="Chuẩn hóa và kiểm tra danh sách URL">
-                                                    <PathIcon Width="13" Height="13"
-                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                    <controls:AppIcon Width="13" Height="13"
+                                                              Data="{x:Static vm:AppIconCatalog.Plus}"
                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 </Button>
                                             </Grid>
@@ -388,8 +422,8 @@
                                                     Foreground="{DynamicResource AccentBrush}"
                                                     Click="OnPasteCookieClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <PathIcon Width="12" Height="12"
-                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Paste}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                    <controls:AppIcon Width="12" Height="12"
+                                                              Data="{x:Static vm:AppIconCatalog.Paste}"
                                                               Foreground="{DynamicResource AccentBrush}" />
                                                     <TextBlock Text="Dán" />
                                                 </StackPanel>
@@ -397,8 +431,12 @@
                                             <Button Grid.Column="2"
                                                     Classes="text-link"
                                                     Foreground="{DynamicResource DangerBrush}"
-                                                    Command="{Binding ClearCookieTextCommand}"
-                                                    Content="Xóa" />
+                                                    Command="{Binding ClearCookieTextCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <controls:AppIcon Width="12" Height="12" Data="{x:Static vm:AppIconCatalog.Trash}" Foreground="{DynamicResource DangerBrush}" />
+                                                    <TextBlock Text="Xóa" />
+                                                </StackPanel>
+                                            </Button>
                                         </Grid>
 
                                         <TextBox Text="{Binding CookieContentText}"
@@ -626,10 +664,10 @@
                                                 CornerRadius="8"
                                                 Padding="12,9">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <PathIcon Width="15" Height="15"
+                                                <controls:AppIcon Width="15" Height="15"
                                                           VerticalAlignment="Top"
                                                           Margin="0,1,0,0"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Info}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                          Data="{x:Static vm:AppIconCatalog.Info}"
                                                           Foreground="{DynamicResource WarningBrush}" />
                                                 <TextBlock Text="Khi bạn thực hiện Cloud Push/Pull (S3 / Cloudflare R2 / SFTP), dữ liệu cấu hình và cookie của hồ sơ sẽ được đóng gói gọn (tự loại bỏ cache). Hãy kiểm tra cấu hình Cloud trong mục Cài đặt."
                                                            FontSize="11"
@@ -684,7 +722,7 @@
                                                         CommandParameter="{x:Static enums:BrowserEngineType.PortableChromium}"
                                                         Margin="0,0,8,6">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <PathIcon Width="14" Height="14" Data="{Binding Source={x:Static vm:AppIconCatalog.NavBrowserCores}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                        <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.NavBrowserCores}" />
                                                         <TextBlock Text="Core nhẹ" />
                                                     </StackPanel>
                                                 </Button>
@@ -733,7 +771,7 @@
                                                             Command="{Binding SelectOsCommand}"
                                                             CommandParameter="{x:Static enums:FingerprintOs.Windows}">
                                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                                            <PathIcon Width="13" Height="13" Data="{Binding Source={x:Static vm:AppIconCatalog.OsWindows}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.OsWindows}" />
                                                             <TextBlock Text="Windows" />
                                                         </StackPanel>
                                                     </Button>
@@ -742,7 +780,7 @@
                                                             Command="{Binding SelectOsCommand}"
                                                             CommandParameter="{x:Static enums:FingerprintOs.MacOS}">
                                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                                            <PathIcon Width="13" Height="13" Data="{Binding Source={x:Static vm:AppIconCatalog.OsMacOs}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.OsMacOs}" />
                                                             <TextBlock Text="macOS" />
                                                         </StackPanel>
                                                     </Button>
@@ -751,7 +789,7 @@
                                                             Command="{Binding SelectOsCommand}"
                                                             CommandParameter="{x:Static enums:FingerprintOs.Linux}">
                                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                                            <PathIcon Width="13" Height="13" Data="{Binding Source={x:Static vm:AppIconCatalog.OsLinux}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.OsLinux}" />
                                                             <TextBlock Text="Linux" />
                                                         </StackPanel>
                                                     </Button>
@@ -789,8 +827,8 @@
                                                             Command="{Binding RandomFingerprintCommand}"
                                                             VerticalAlignment="Bottom">
                                                         <StackPanel Orientation="Horizontal" Spacing="5">
-                                                            <PathIcon Width="13" Height="13"
-                                                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                            <controls:AppIcon Width="13" Height="13"
+                                                                      Data="{x:Static vm:AppIconCatalog.Refresh}"
                                                                       Foreground="{DynamicResource AccentBrush}" />
                                                             <TextBlock Text="Đổi nhanh" />
                                                         </StackPanel>
@@ -975,8 +1013,8 @@
                                 FontWeight="SemiBold"
                                 ToolTip.Tip="Sinh lại bộ vân tay trình duyệt nhất quán cho lõi và hệ điều hành đang chọn">
                             <StackPanel Orientation="Horizontal" Spacing="7">
-                                <PathIcon Width="14" Height="14"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Shuffle}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                <controls:AppIcon Width="14" Height="14"
+                                          Data="{x:Static vm:AppIconCatalog.Shuffle}"
                                           Foreground="{DynamicResource AccentForegroundBrush}" />
                                 <TextBlock Text="Ngẫu nhiên Fingerprint" />
                             </StackPanel>

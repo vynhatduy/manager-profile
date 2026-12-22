@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:controls="using:ManagerProfile.Desktop.Controls"
              x:Class="ManagerProfile.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
     <ScrollViewer Padding="20,16">
@@ -220,7 +221,7 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Content="Kiểm tra kết nối"
+                        <Button
                                 Command="{Binding TestCloudConnectionCommand}"
                                 IsEnabled="{Binding !IsTestingCloudConnection}"
                                 Padding="12,6"
@@ -228,7 +229,9 @@
                                 FontSize="12"
                                 Background="{DynamicResource AccentBgBrush}"
                                 Foreground="{DynamicResource AccentBrush}"
-                                FontWeight="SemiBold" />
+                                FontWeight="SemiBold">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.SyncLink}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" /><TextBlock Text="Kiểm tra kết nối" VerticalAlignment="Center" /></StackPanel>
+                        </Button>
                         <TextBlock IsVisible="{Binding HasCloudTestMessage}"
                                    Text="{Binding CloudTestMessage}"
                                    VerticalAlignment="Center"
@@ -246,14 +249,16 @@
 
             <!-- Save Action -->
             <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="Lưu cài đặt"
+                <Button
                         Command="{Binding SaveCommand}"
                         Padding="18,8"
                         CornerRadius="6"
                         FontSize="13"
                         FontWeight="SemiBold"
                         Background="{DynamicResource AccentButtonBrush}"
-                        Foreground="{DynamicResource AccentForegroundBrush}" />
+                        Foreground="{DynamicResource AccentForegroundBrush}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.CheckCircle}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" /><TextBlock Text="Lưu cài đặt" VerticalAlignment="Center" /></StackPanel>
+                </Button>
                 <TextBlock Text="{Binding FeedbackMessage}"
                            VerticalAlignment="Center"
                            FontSize="12"

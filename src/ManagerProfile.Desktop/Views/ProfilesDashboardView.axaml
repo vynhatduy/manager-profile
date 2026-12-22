@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:views="using:ManagerProfile.Desktop.Views"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
@@ -74,6 +75,7 @@
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="1"
                 CornerRadius="14"
+                BoxShadow="0 2 10 0 #140F172A"
                 ClipToBounds="True">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
                 <!-- Row 0: Top Primary CTA & Search Bar -->
@@ -87,12 +89,12 @@
                             </MenuFlyout>
                         </Button.Flyout>
                         <StackPanel Orientation="Horizontal" Spacing="7">
-                            <PathIcon Width="13" Height="13"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="13" Height="13"
+                                      Data="{x:Static vm:AppIconCatalog.Plus}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
                             <TextBlock Text="Tạo hồ sơ" VerticalAlignment="Center" />
-                            <PathIcon Width="10" Height="10"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="10" Height="10"
+                                      Data="{x:Static vm:AppIconCatalog.ChevronDown}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
                         </StackPanel>
                     </Button>
@@ -103,10 +105,17 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1"
                             CornerRadius="20"
-                            Padding="10,2,6,2"
+                            Padding="8,2,6,2"
                             Width="310">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                            <TextBox Grid.Column="0"
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                            <controls:AppIcon Grid.Column="0"
+                                      Width="15" Height="15"
+                                      IsHitTestVisible="False"
+                                      Data="{x:Static vm:AppIconCatalog.Search}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="4,0,0,0"
+                                      VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1"
                                      Text="{Binding SearchQuery}"
                                      Watermark="Tìm tên, nhóm, thẻ, proxy..."
                                      BorderThickness="0"
@@ -114,19 +123,13 @@
                                      FontSize="12"
                                      VerticalAlignment="Center"
                                      Padding="4,5" />
-                            <PathIcon Grid.Column="1"
-                                      Width="14" Height="14"
-                                      IsHitTestVisible="False"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Search}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                      Margin="2,0" />
                             <Button Grid.Column="2"
                                     Classes="icon-tool"
                                     Command="{Binding ToggleFilterPanelCommand}"
                                     Padding="6"
                                     ToolTip.Tip="Mở / đóng bộ lọc nâng cao">
-                                <PathIcon Width="13" Height="13"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.FilterFunnel}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="13" Height="13"
+                                          Data="{x:Static vm:AppIconCatalog.FilterFunnel}" />
                             </Button>
                         </Grid>
                     </Border>
@@ -170,16 +173,16 @@
                                         <MenuItem Header="Xếp tầng (Cascade)" Command="{Binding TileCascadeCommand}" />
                                     </MenuFlyout>
                                 </Button.Flyout>
-                                <PathIcon Width="15" Height="15"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.TileGrid}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="15" Height="15"
+                                          Data="{x:Static vm:AppIconCatalog.TileGrid}" />
                             </Button>
 
                             <Button Classes="icon-tool"
                                     Command="{Binding OpenWindowSyncCommand}"
                                     ToolTip.Tip="Đồng bộ thao tác cửa sổ (Window Sync)">
                                 <StackPanel Orientation="Horizontal" Spacing="3">
-                                    <PathIcon Width="15" Height="15"
-                                              Data="{Binding Source={x:Static vm:AppIconCatalog.SyncLink}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                    <controls:AppIcon Width="15" Height="15"
+                                              Data="{x:Static vm:AppIconCatalog.SyncLink}" />
                                     <Border IsVisible="{Binding IsSyncActive}"
                                             Width="6" Height="6"
                                             CornerRadius="3"
@@ -192,15 +195,15 @@
                                     IsVisible="{Binding HasCloudSync}"
                                     Command="{Binding RefreshCloudStatusesCommand}"
                                     ToolTip.Tip="Làm mới trạng thái Cloud Sync">
-                                <PathIcon Width="15" Height="15"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.CloudRefresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="15" Height="15"
+                                          Data="{x:Static vm:AppIconCatalog.CloudRefresh}" />
                             </Button>
 
                             <Button Classes="icon-tool"
                                     Command="{Binding LoadCommand}"
                                     ToolTip.Tip="Làm mới danh sách">
-                                <PathIcon Width="15" Height="15"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="15" Height="15"
+                                          Data="{x:Static vm:AppIconCatalog.Refresh}" />
                             </Button>
 
                             <Button Classes="icon-tool" Padding="9,5" ToolTip.Tip="Thêm thao tác">
@@ -218,8 +221,8 @@
                                 </Button.Flyout>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <TextBlock Text="Thêm" FontSize="12" VerticalAlignment="Center" />
-                                    <PathIcon Width="10" Height="10"
-                                              Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                    <controls:AppIcon Width="10" Height="10"
+                                              Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -262,12 +265,12 @@
                               HeadersVisibility="Column"
                               CanUserResizeColumns="True"
                               CanUserSortColumns="True"
-                              RowHeight="52"
+                              RowHeight="58"
                               BorderThickness="0"
                               Background="Transparent"
                               IsReadOnly="True">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="44" CanUserResize="False">
+                            <DataGridTemplateColumn Width="40" CanUserResize="False">
                                 <DataGridTemplateColumn.Header>
                                     <CheckBox IsChecked="{Binding SelectAllVisible, Mode=TwoWay}"
                                               HorizontalAlignment="Center"
@@ -282,27 +285,35 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTextColumn Header="STT"
-                                                Width="56"
-                                                Binding="{Binding SequenceNumber}" />
+                            <DataGridTemplateColumn Header="#" Width="44" CanUserResize="False" CanUserSort="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                        <TextBlock Text="{Binding SequenceNumber}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Nhóm" Width="120" SortMemberPath="GroupName">
+                            <DataGridTemplateColumn Header="Nhóm" Width="112" SortMemberPath="GroupName">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <TextBlock Text="{Binding GroupName}"
                                                    FontSize="12"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    VerticalAlignment="Center"
-                                                   Margin="8,0"
+                                                   Margin="6,0"
                                                    TextTrimming="CharacterEllipsis" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Tên hồ sơ" Width="1.6*" SortMemberPath="Name">
+                            <DataGridTemplateColumn Header="Tên hồ sơ" Width="206" SortMemberPath="Name">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="1">
+                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="3">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Border Width="8" Height="8" CornerRadius="4"
                                                         Background="{DynamicResource SuccessBrush}"
@@ -315,48 +326,60 @@
                                                         VerticalAlignment="Center"
                                                         ToolTip.Tip="{Binding StatusDisplayText}" />
                                                 <TextBlock Text="{Binding Name}"
+                                                           MaxWidth="92"
                                                            FontWeight="SemiBold"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           VerticalAlignment="Center"
                                                            TextTrimming="CharacterEllipsis" />
+                                                <Border IsVisible="{Binding NeedsResourcePackage}"
+                                                        Background="{DynamicResource WarningBgBrush}"
+                                                        BorderBrush="{DynamicResource SoftNoticeBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="6,1"
+                                                        VerticalAlignment="Center"
+                                                        ToolTip.Tip="{Binding ResourcePackageHint}">
+                                                    <TextBlock FontSize="10" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource WarningBrush}">
+                                                        <Run Text="Chưa tải gói " /><Run Text="{Binding EngineShortLabel}" />
+                                                    </TextBlock>
+                                                </Border>
                                                 <Border IsVisible="{Binding IsCloudLockedByOther}"
                                                         Background="{DynamicResource WarningBgBrush}"
                                                         CornerRadius="5"
                                                         Padding="4,1"
+                                                        VerticalAlignment="Center"
                                                         ToolTip.Tip="{Binding CloudSyncTooltip}">
-                                                    <PathIcon Width="10" Height="10"
-                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Lock}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                    <controls:AppIcon Width="10" Height="10"
+                                                              Data="{x:Static vm:AppIconCatalog.Lock}"
                                                               Foreground="{DynamicResource WarningBrush}" />
                                                 </Border>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Border Background="{DynamicResource BadgeBgBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Center"
+                                                        ToolTip.Tip="{Binding EngineDisplayName}">
+                                                    <TextBlock Text="{Binding EngineShortLabel}"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
                                                 <TextBlock Text="{Binding UuidShortDisplay}"
                                                            FontFamily="Consolas, Menlo, monospace"
                                                            FontSize="10"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center"
                                                            ToolTip.Tip="{Binding UuidText}" />
-                                                <TextBlock Text="{Binding StatusDisplayText}"
-                                                           FontSize="10"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock Text="{Binding LastRunDisplay}"
-                                                           FontSize="10"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding ResourcePackageHint}"
-                                                           IsVisible="{Binding NeedsResourcePackage}"
-                                                           FontSize="10"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource WarningBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Proxy &amp; Quốc gia" Width="1.3*" SortMemberPath="ProxyDisplay">
+                            <DataGridTemplateColumn Header="Proxy &amp; Quốc gia" Width="152" SortMemberPath="ProxyDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
@@ -380,7 +403,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Thẻ" Width="115" SortMemberPath="TagsSummary">
+                            <DataGridTemplateColumn Header="Thẻ" Width="76" SortMemberPath="TagsSummary">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <TextBlock Text="{Binding TagsSummary}"
@@ -393,7 +416,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Ghi chú" Width="1.1*" SortMemberPath="NotesDisplay">
+                            <DataGridTemplateColumn Header="Ghi chú" Width="88" SortMemberPath="NotesDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <TextBlock Text="{Binding NotesDisplay}"
@@ -406,18 +429,34 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTextColumn Header="Ngày tạo"
-                                                Width="110"
-                                                Binding="{Binding CreatedAtDisplay}" />
+                            <DataGridTemplateColumn Header="Ngày tạo" Width="112" SortMemberPath="CreatedAtDisplay">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="2">
+                                            <TextBlock Text="{Binding CreatedAtDisplay}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding LastRunShortDisplay}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Hệ thống" Width="122" SortMemberPath="OsDisplayName">
+                            <DataGridTemplateColumn Header="Hệ thống" Width="116" SortMemberPath="OsDisplayName">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
-                                            <PathIcon Width="14" Height="14"
-                                                      Data="{Binding OsIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                            <controls:AppIcon Width="14" Height="14"
+                                                      Data="{Binding OsIconPath}"
                                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                                       ToolTip.Tip="{Binding OsDisplayName}" />
+                                            <TextBlock Text="{Binding OsDisplayName}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
                                             <TextBlock IsVisible="{Binding IsRunning}"
                                                        Text="{Binding RamDisplay}"
                                                        FontSize="11"
@@ -429,8 +468,8 @@
                                                     CornerRadius="4"
                                                     Padding="3,1"
                                                     ToolTip.Tip="RAM đang vượt ngưỡng giới hạn đã cấu hình.">
-                                                <PathIcon Width="11" Height="11"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Warning}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                <controls:AppIcon Width="11" Height="11"
+                                                          Data="{x:Static vm:AppIconCatalog.Warning}"
                                                           Foreground="{DynamicResource WarningBrush}" />
                                             </Border>
                                         </StackPanel>
@@ -438,7 +477,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Hành động" Width="142" CanUserResize="False">
+                            <DataGridTemplateColumn Header="Hành động" Width="116" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -448,9 +487,9 @@
                                                     Command="{Binding ToggleCommand}"
                                                     ToolTip.Tip="{Binding EngineDisplayName}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <PathIcon Width="13" Height="13"
+                                                    <controls:AppIcon Width="13" Height="13"
                                                               IsVisible="{Binding !IsActionLoading}"
-                                                              Data="{Binding EngineIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                              Data="{Binding ActionIconPath}" />
                                                     <TextBlock Text="{Binding ActionButtonDisplayText}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
@@ -468,8 +507,8 @@
                                                         <MenuItem Header="Xóa hồ sơ" Command="{Binding DeleteCommand}" />
                                                     </MenuFlyout>
                                                 </Button.Flyout>
-                                                <PathIcon Width="14" Height="14"
-                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.MoreVertical}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                <controls:AppIcon Width="14" Height="14"
+                                                          Data="{x:Static vm:AppIconCatalog.MoreVertical}" />
                                             </Button>
                                         </StackPanel>
                                     </DataTemplate>
@@ -483,8 +522,8 @@
                             Background="{DynamicResource CardBrush}"
                             Padding="32">
                         <StackPanel Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-                            <PathIcon Width="62" Height="62"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.EmptyBrowserIllustration}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="72" Height="72" ViewBoxSize="64" StrokeThickness="2"
+                                      Data="{x:Static vm:AppIconCatalog.EmptyBrowserIllustration}"
                                       Foreground="{DynamicResource BorderBrush}"
                                       HorizontalAlignment="Center" />
                             <TextBlock Text="Chưa có dữ liệu"
@@ -501,8 +540,8 @@
                                 <Button Classes="cta-primary"
                                         Command="{Binding QuickCreateOneProfileCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <PathIcon Width="13" Height="13"
-                                                  Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                        <controls:AppIcon Width="13" Height="13"
+                                                  Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                                   Foreground="{DynamicResource AccentForegroundBrush}" />
                                         <TextBlock Text="Tạo nhanh 1 chạm" />
                                     </StackPanel>
@@ -520,8 +559,8 @@
                             Background="{DynamicResource CardBrush}"
                             Padding="28">
                         <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon Width="26" Height="26"
-                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Search}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                            <controls:AppIcon Width="26" Height="26"
+                                      Data="{x:Static vm:AppIconCatalog.Search}"
                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                             <TextBlock Text="Không tìm thấy hồ sơ phù hợp với bộ lọc."
                                        FontSize="14"
@@ -549,14 +588,14 @@
                                 <Button Classes="icon-tool"
                                         Command="{Binding TileAutoGridCommand}"
                                         ToolTip.Tip="Sắp xếp cửa sổ (lưới tự động)">
-                                    <PathIcon Width="15" Height="15"
-                                              Data="{Binding Source={x:Static vm:AppIconCatalog.TileGrid}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                    <controls:AppIcon Width="15" Height="15"
+                                              Data="{x:Static vm:AppIconCatalog.TileGrid}" />
                                 </Button>
                                 <Button Classes="icon-tool"
                                         Command="{Binding OpenWindowSyncCommand}"
                                         ToolTip.Tip="Đồng bộ thao tác cửa sổ">
-                                    <PathIcon Width="15" Height="15"
-                                              Data="{Binding Source={x:Static vm:AppIconCatalog.SyncLink}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                    <controls:AppIcon Width="15" Height="15"
+                                              Data="{x:Static vm:AppIconCatalog.SyncLink}" />
                                 </Button>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasSelection}">
@@ -606,8 +645,8 @@
                                     IsEnabled="{Binding CanGoPreviousPage}"
                                     Padding="6"
                                     ToolTip.Tip="Trang trước">
-                                <PathIcon Width="12" Height="12"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronLeft}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="12" Height="12"
+                                          Data="{x:Static vm:AppIconCatalog.ChevronLeft}" />
                             </Button>
 
                             <TextBlock Text="{Binding PageIndicatorText}"
@@ -623,8 +662,8 @@
                                     IsEnabled="{Binding CanGoNextPage}"
                                     Padding="6"
                                     ToolTip.Tip="Trang tiếp">
-                                <PathIcon Width="12" Height="12"
-                                          Data="{Binding Source={x:Static vm:AppIconCatalog.ChevronRight}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                <controls:AppIcon Width="12" Height="12"
+                                          Data="{x:Static vm:AppIconCatalog.ChevronRight}" />
                             </Button>
 
                             <TextBlock Text="Tới" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />

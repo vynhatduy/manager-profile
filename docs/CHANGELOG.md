@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`feat/ui-redesign-light-default` (2026-12-22):** Sửa giao diện Avalonia khớp bản demo web sau phản hồi kèm ảnh chụp app thật (icon đen đặc, bảng cắt chữ, chưa chuyên nghiệp).
+  - Nguyên nhân gốc rễ icon: geometry trong `AppIconCatalog` là icon đường nét (stroke) nhưng view dùng `PathIcon` — control này chỉ tô fill, không vẽ stroke — nên icon sidebar/toolbar/drawer/nút Mở biến thành khối đen đặc. Cách xử lý tận gốc: thêm control dùng chung `Controls/AppIcon` vẽ `Path` với `Stroke` theo brush chủ đề (dày 1.8, đầu nối bo tròn, fill trong suốt), chỉ các glyph đặc (Play/Stop, dấu 3 chấm, logo OS) mới fill; foreground kế thừa từ nút cha nên icon đổi màu theo trạng thái active/hover. Thay toàn bộ `PathIcon` trong mọi view (MainWindow, Dashboard, Drawer, Proxy, Extensions, Automation, Settings, Window Sync, First Run, Dependency Download, Quick Auto, Placeholder) và bổ sung icon nét cho nút chính còn thiếu (Tạo Job/Node, Lưu cài đặt, Kiểm tra kết nối, Làm mới đồng bộ, Sao chép UUID, Xóa Cookie). Regression test: `Task49IconStrokeTests` (icon nét không fill, glyph đặc có fill, override `IsFilled`, và quét toàn bộ `.axaml` cấm dùng lại `PathIcon` cho geometry catalog).
+  - Bảng dashboard hết cắt chữ ở cửa sổ mặc định 1360: thu hẹp cột phụ (Nhóm/Thẻ/Ngày tạo/Hệ thống/Hành động/STT), tăng tỉ trọng cột Tên hồ sơ (2*) và Proxy & Quốc gia (1.5*) để header hiện đủ; ô tên hồ sơ bố cục 2 dòng thoáng (chấm trạng thái + tên + chip "Chưa tải gói \<loại\>" có tooltip đầy đủ; dòng 2 chip loại trình duyệt + UUID rút gọn + lần chạy cuối), hàng cao 58, cột Hệ thống hiện icon + nhãn OS, nút Mở/Dừng dùng glyph Play/Stop trắng rõ thay icon trình duyệt, icon kính lúp nằm trong ô tìm kiếm phía trái.
+  - Nút thu gọn/phóng to sidebar không còn bị cắt một nửa ở cạnh (đưa vào trong sidebar, 24×44, chevron nét rõ); cột neo drawer 5 icon luôn có màu riêng trên nền tint, mục đang chọn viền accent; thẻ thống kê sidebar có icon nét; card dashboard/drawer thêm bóng nhẹ; input/combo focus viền xanh.
+
 ### Added
 - **`feat/ui-redesign-light-default` (2026-12-22):** Triển khai bản giao diện đã duyệt (BitBrowser/GPM) vào Avalonia.
   - Design tokens mới (`ThemeResources.axaml`): Light mặc định (nền `#F4F6FA`, thẻ `#FFFFFF`, viền `#E5E7EB`, accent `#2563EB`), Dark (`#0F172A`/`#1E293B`/`#334155`/`#3B82F6`); chưa lưu lựa chọn theme thì Light, đã chọn Sáng/Tối thì giữ lựa chọn; DB mới seed `ui.theme=Light`.

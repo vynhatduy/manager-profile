@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.PlaceholderSectionView"
@@ -18,9 +19,9 @@
                     Width="52"
                     Height="52"
                     HorizontalAlignment="Center">
-                <PathIcon Width="24" Height="24"
+                <controls:AppIcon Width="24" Height="24"
                           Foreground="{DynamicResource AccentBrush}"
-                          Data="{Binding IconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                          Data="{Binding IconPath}" />
             </Border>
 
             <TextBlock Text="{Binding Title}"

@@ -135,6 +135,11 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         ? $"Lần chạy cuối: {last.ToLocalTime():dd/MM HH:mm}"
         : "Chưa mở lần nào";
 
+    /// <summary>Compact last-run label that fits the dashboard date column without clipping.</summary>
+    public string LastRunShortDisplay => LastStartedAt is { } last
+        ? $"Cuối {last.ToLocalTime():dd/MM HH:mm}"
+        : "Chưa mở lần nào";
+
     public IAsyncRelayCommand ToggleCommand { get; }
     public IAsyncRelayCommand EditCommand { get; }
     public IAsyncRelayCommand CloneCommand { get; }
@@ -196,6 +201,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(RamDisplay))]
     [NotifyPropertyChangedFor(nameof(ActionButtonText))]
     [NotifyPropertyChangedFor(nameof(ActionButtonDisplayText))]
+    [NotifyPropertyChangedFor(nameof(ActionIconPath))]
     private ProfileStatus _status;
 
     [ObservableProperty]
@@ -241,6 +247,9 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     // Preserved for legacy ViewModel test compatibility.
     public string ActionButtonText => IsRunning ? "Stop" : "Start";
+
+    /// <summary>Play triangle when stopped, stop square when running (filled glyphs).</summary>
+    public string ActionIconPath => IsRunning ? AppIconCatalog.Stop : AppIconCatalog.Play;
 
     public string ActionButtonDisplayText => Status switch
     {
