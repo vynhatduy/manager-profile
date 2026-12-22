@@ -1,6 +1,7 @@
 using System.Globalization;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
 
 namespace ManagerProfile.Infrastructure.Launching;
@@ -108,9 +109,29 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
             }
         }
 
+        var seenUrls = new HashSet<string>(StringComparer.Ordinal);
+        if (context.StartupUrls is { Count: > 0 })
+        {
+            foreach (var rawUrl in context.StartupUrls)
+            {
+                if (StartupUrlsHelper.IsValidHttpUrl(rawUrl))
+                {
+                    var trimmed = rawUrl.Trim();
+                    if (seenUrls.Add(trimmed))
+                    {
+                        args.Add(trimmed);
+                    }
+                }
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(context.StartUrl))
         {
-            args.Add(context.StartUrl.Trim());
+            var trimmedStart = context.StartUrl.Trim();
+            if (StartupUrlsHelper.IsValidHttpUrl(trimmedStart) && seenUrls.Add(trimmedStart))
+            {
+                args.Add(trimmedStart);
+            }
         }
 
         return args;

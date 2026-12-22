@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Platform.Browsers;
 using ManagerProfile.Platform.Processes;
@@ -169,6 +170,10 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 proxySession = await _proxyBridge.StartAsync(request.Proxy, cancellationToken).ConfigureAwait(false);
             }
 
+            var effectiveStartupUrls = request.StartupUrls.Count > 0
+                ? request.StartupUrls
+                : StartupUrlsHelper.Parse(request.Profile.StartupUrlsJson, request.Profile.StartupUrl);
+
             var args = _argumentBuilder.Build(new ChromiumArgumentContext
             {
                 EngineType = engineType,
@@ -182,6 +187,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 Headless = request.Headless,
                 DisableBraveShieldsAndRewards = request.DisableBraveShieldsAndRewards,
                 StartUrl = string.IsNullOrWhiteSpace(request.StartUrl) ? request.Profile.StartupUrl : request.StartUrl,
+                StartupUrls = effectiveStartupUrls,
                 ExtraArguments = request.ExtraArguments,
             });
 

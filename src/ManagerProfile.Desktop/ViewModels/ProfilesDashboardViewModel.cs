@@ -138,8 +138,17 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             new("Error", ProfileStatus.Error),
         ];
 
+        PageSizeOptions =
+        [
+            new("10 dòng/trang", 10),
+            new("20 dòng/trang", 20),
+            new("50 dòng/trang", 50),
+            new("100 dòng/trang", 100),
+        ];
+
         _selectedEngineFilter = EngineFilters[0];
         _selectedStatusFilter = StatusFilters[0];
+        _selectedPageSizeOption = PageSizeOptions[0];
 
         GroupFilters.Add(new("All Groups", null));
         TagFilters.Add(new("All Tags", null));
@@ -149,11 +158,15 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _browserLauncher.SessionStopped += OnSessionStopped;
     }
 
+    private Guid[]? _pendingSingleDeleteIds;
+
     public ObservableCollection<ProfileRowViewModel> FilteredProfiles { get; } = [];
+    public ObservableCollection<ProfileRowViewModel> PagedProfiles { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> GroupFilters { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> TagFilters { get; } = [];
     public IReadOnlyList<FilterOption<BrowserEngineType?>> EngineFilters { get; }
     public IReadOnlyList<FilterOption<ProfileStatus?>> StatusFilters { get; }
+    public IReadOnlyList<FilterOption<int>> PageSizeOptions { get; }
     public ProfileEditorViewModel? Editor { get; }
     public bool HasEditor => Editor is not null;
     public QuickAutoProfileViewModel? QuickAutoProfile { get; }
@@ -233,16 +246,134 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private int _selectedCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RunningProgressPercent))]
     private int _totalCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RunningProgressPercent))]
     private int _runningCount;
 
     [ObservableProperty]
     private int _stoppedCount;
 
     [ObservableProperty]
+    private int _liveProxyCount;
+
+    [ObservableProperty]
     private string _totalRamDisplay = "0.0 MB";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTabAll))]
+    [NotifyPropertyChangedFor(nameof(IsTabRunning))]
+    [NotifyPropertyChangedFor(nameof(IsTabGroup))]
+    [NotifyPropertyChangedFor(nameof(IsTabTag))]
+    [NotifyPropertyChangedFor(nameof(ShowQuickGroupStrip))]
+    [NotifyPropertyChangedFor(nameof(ShowQuickTagStrip))]
+    private DashboardQuickTab _selectedQuickTab = DashboardQuickTab.All;
+
+    [ObservableProperty]
+    private bool _isFilterPanelOpen;
+
+    [ObservableProperty]
+    private FilterOption<int> _selectedPageSizeOption;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextPage))]
+    [NotifyPropertyChangedFor(nameof(PageIndicatorText))]
+    private int _currentPage = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextPage))]
+    [NotifyPropertyChangedFor(nameof(PageIndicatorText))]
+    private int _totalPages = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilteredCountSummary))]
+    private int _filteredCount;
+
+    [ObservableProperty]
+    private string _goToPageText = "1";
+
+    public double RunningProgressPercent => TotalCount > 0 ? Math.Clamp(RunningCount * 100d / TotalCount, 0d, 100d) : 0d;
+    public bool IsTabAll => SelectedQuickTab == DashboardQuickTab.All;
+    public bool IsTabRunning => SelectedQuickTab == DashboardQuickTab.Running;
+    public bool IsTabGroup => SelectedQuickTab == DashboardQuickTab.Group;
+    public bool IsTabTag => SelectedQuickTab == DashboardQuickTab.Tag;
+    public bool ShowQuickGroupStrip => SelectedQuickTab == DashboardQuickTab.Group;
+    public bool ShowQuickTagStrip => SelectedQuickTab == DashboardQuickTab.Tag;
+    public bool CanGoPreviousPage => CurrentPage > 1;
+    public bool CanGoNextPage => CurrentPage < TotalPages;
+    public string PageIndicatorText => $"{CurrentPage} / {TotalPages}";
+    public string FilteredCountSummary => $"{FilteredCount} bản ghi";
+
+    [RelayCommand]
+    public void ToggleFilterPanel() => IsFilterPanelOpen = !IsFilterPanelOpen;
+
+    [RelayCommand]
+    public void SelectQuickTab(DashboardQuickTab tab)
+    {
+        SelectedQuickTab = tab;
+        switch (tab)
+        {
+            case DashboardQuickTab.All:
+                SelectedStatusFilter = StatusFilters[0];
+                break;
+            case DashboardQuickTab.Running:
+                SelectedStatusFilter = StatusFilters.FirstOrDefault(s => s.Value == ProfileStatus.Running) ?? StatusFilters[0];
+                break;
+            case DashboardQuickTab.Group:
+            case DashboardQuickTab.Tag:
+                break;
+        }
+
+        CurrentPage = 1;
+        ApplyFilters();
+    }
+
+    [RelayCommand]
+    public void PreviousPage()
+    {
+        if (CurrentPage <= 1)
+        {
+            return;
+        }
+
+        CurrentPage--;
+        RebuildCurrentPage();
+    }
+
+    [RelayCommand]
+    public void NextPage()
+    {
+        if (CurrentPage >= TotalPages)
+        {
+            return;
+        }
+
+        CurrentPage++;
+        RebuildCurrentPage();
+    }
+
+    [RelayCommand]
+    public void GoToPage()
+    {
+        if (!int.TryParse(GoToPageText?.Trim(), out var target))
+        {
+            GoToPageText = CurrentPage.ToString();
+            return;
+        }
+
+        CurrentPage = Math.Clamp(target, 1, TotalPages);
+        RebuildCurrentPage();
+    }
+
+    partial void OnSelectedPageSizeOptionChanged(FilterOption<int> value)
+    {
+        CurrentPage = 1;
+        RebuildCurrentPage();
+    }
 
     [ObservableProperty]
     private int _groupCount;
@@ -462,6 +593,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     var status = isRunning ? ProfileStatus.Running : profile.Status == ProfileStatus.Running ? ProfileStatus.Stopped : profile.Status;
                     var ram = isRunning && snapshots.TryGetValue(profile.Id, out var snap) ? snap.MemoryBytes : 0L;
                     var overLimit = isRunning && snapshots.TryGetValue(profile.Id, out var overSnap) && overSnap.IsOverMemoryLimit;
+                    var osType = TryParseOs(profile.FingerprintJson);
 
                     var row = new ProfileRowViewModel(
                         id: profile.Id,
@@ -482,7 +614,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         editAction: EditProfileAsync,
                         cloneAction: CloneProfileAsync,
                         cloudPushAction: _cloudSyncService is not null ? CloudPushProfileAsync : null,
-                        cloudPullAction: _cloudSyncService is not null ? CloudPullProfileAsync : null)
+                        cloudPullAction: _cloudSyncService is not null ? CloudPullProfileAsync : null,
+                        createdAt: profile.CreatedAt,
+                        osType: osType,
+                        deleteAction: RequestDeleteSingle)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
                         IsOverMemoryLimit = overLimit,
@@ -493,12 +628,13 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
                 GroupCount = groups.Count;
                 ProxyCount = proxies.Count;
+                LiveProxyCount = proxies.Count(p => p.Status == ProxyStatus.Online && p.ProxyType != ProxyType.Direct);
                 BrowserCoreCount = cores.Count;
                 ExtensionCount = extensions.Count;
 
                 ApplyFilters();
                 RecalculateCounts();
-                FeedbackMessage = $"Loaded {_allRows.Count} profile(s).";
+                FeedbackMessage = $"Đã tải {_allRows.Count} hồ sơ.";
             });
         }
         catch (Exception ex)
@@ -563,10 +699,12 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public void ClearFilters()
     {
         SearchQuery = string.Empty;
+        SelectedQuickTab = DashboardQuickTab.All;
         SelectedGroupFilter = GroupFilters.FirstOrDefault();
         SelectedTagFilter = TagFilters.FirstOrDefault();
         SelectedEngineFilter = EngineFilters[0];
         SelectedStatusFilter = StatusFilters[0];
+        CurrentPage = 1;
     }
 
     [RelayCommand]
@@ -1071,6 +1209,16 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _dispatchToUi(() => FeedbackMessage = $"Stopped {targets.Length} selected profile(s).");
     }
 
+    public void RequestDeleteSingle(ProfileRowViewModel row)
+    {
+        _pendingSingleDeleteIds = [row.Id];
+        PendingDeleteCount = 1;
+        PendingDeleteMessage = row.IsRunning
+            ? $"Xóa hồ sơ '{row.Name}'? Phiên đang chạy sẽ được dừng trước và toàn bộ thư mục dữ liệu cô lập sẽ bị xóa vĩnh viễn."
+            : $"Xóa hồ sơ '{row.Name}'? Thư mục dữ liệu cô lập của hồ sơ sẽ bị xóa vĩnh viễn.";
+        IsDeleteConfirmationOpen = true;
+    }
+
     [RelayCommand]
     public void RequestDeleteSelected()
     {
@@ -1080,6 +1228,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             return;
         }
 
+        _pendingSingleDeleteIds = null;
         var runningSelected = _allRows.Count(r => r.IsSelected && r.IsRunning);
         PendingDeleteCount = count;
         PendingDeleteMessage = runningSelected > 0
@@ -1091,6 +1240,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [RelayCommand]
     public void CancelDelete()
     {
+        _pendingSingleDeleteIds = null;
         IsDeleteConfirmationOpen = false;
         PendingDeleteCount = 0;
         PendingDeleteMessage = string.Empty;
@@ -1099,7 +1249,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [RelayCommand]
     public async Task ConfirmDeleteSelectedAsync()
     {
-        var targets = _allRows.Where(r => r.IsSelected).ToArray();
+        var targets = _pendingSingleDeleteIds is { Length: > 0 } singleIds
+            ? _allRows.Where(r => singleIds.Contains(r.Id)).ToArray()
+            : _allRows.Where(r => r.IsSelected).ToArray();
+        _pendingSingleDeleteIds = null;
         IsDeleteConfirmationOpen = false;
         PendingDeleteCount = 0;
         PendingDeleteMessage = string.Empty;
@@ -1187,8 +1340,55 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             FilteredProfiles.Add(row);
         }
 
+        FilteredCount = FilteredProfiles.Count;
+        RebuildCurrentPage();
         RecalculateSelection();
         OnPropertyChanged(nameof(ShowEmptyFilterState));
+    }
+
+    private void RebuildCurrentPage()
+    {
+        var pageSize = Math.Max(1, SelectedPageSizeOption?.Value ?? 10);
+        var total = FilteredProfiles.Count;
+        TotalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        if (CurrentPage > TotalPages)
+        {
+            CurrentPage = TotalPages;
+        }
+        else if (CurrentPage < 1)
+        {
+            CurrentPage = 1;
+        }
+
+        GoToPageText = CurrentPage.ToString();
+        var skip = (CurrentPage - 1) * pageSize;
+
+        PagedProfiles.Clear();
+        var seq = skip + 1;
+        foreach (var row in FilteredProfiles.Skip(skip).Take(pageSize))
+        {
+            row.SequenceNumber = seq++;
+            PagedProfiles.Add(row);
+        }
+    }
+
+    private static FingerprintOs TryParseOs(string? fingerprintJson)
+    {
+        if (string.IsNullOrWhiteSpace(fingerprintJson) || string.Equals(fingerprintJson.Trim(), "{}", StringComparison.Ordinal))
+        {
+            return OperatingSystem.IsMacOS() ? FingerprintOs.MacOS
+                : OperatingSystem.IsLinux() ? FingerprintOs.Linux
+                : FingerprintOs.Windows;
+        }
+
+        try
+        {
+            return ManagerProfile.Core.Models.FingerprintProfile.FromJson(fingerprintJson).TargetOs;
+        }
+        catch
+        {
+            return FingerprintOs.Windows;
+        }
     }
 
     private void OnRowSelectionChanged()

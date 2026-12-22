@@ -45,7 +45,7 @@ public sealed class Task41ResourceLimiterUiTests
             editor.MaxMemoryMb = -5;
 
             await editor.SaveCommand.ExecuteAsync(null);
-            Assert.Contains("negative", editor.ValidationError, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("không được âm", editor.ValidationError, StringComparison.OrdinalIgnoreCase);
 
             editor.MaxMemoryMb = 256;
             await editor.SaveCommand.ExecuteAsync(null);

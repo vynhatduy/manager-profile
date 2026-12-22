@@ -89,8 +89,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsBrowserCoresSelected))]
     [NotifyPropertyChangedFor(nameof(IsAutomationSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
+    [NotifyPropertyChangedFor(nameof(ShowPageHeader))]
     [NotifyPropertyChangedFor(nameof(PageTitle))]
     private NavigationSection _selectedSection = NavigationSection.Profiles;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidebarWidth))]
+    [NotifyPropertyChangedFor(nameof(SidebarCollapseIconPath))]
+    [NotifyPropertyChangedFor(nameof(SidebarCollapseTooltip))]
+    private bool _isSidebarCollapsed;
 
     [ObservableProperty]
     private ViewModelBase _currentPage;
@@ -122,21 +129,28 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsBrowserCoresSelected => SelectedSection == NavigationSection.BrowserCores;
     public bool IsAutomationSelected => SelectedSection == NavigationSection.Automation;
     public bool IsSettingsSelected => SelectedSection == NavigationSection.Settings;
+    public bool ShowPageHeader => SelectedSection != NavigationSection.Profiles;
+    public double SidebarWidth => IsSidebarCollapsed ? 68 : 228;
+    public string SidebarCollapseIconPath => IsSidebarCollapsed ? AppIconCatalog.ChevronRight : AppIconCatalog.ChevronLeft;
+    public string SidebarCollapseTooltip => IsSidebarCollapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng";
 
     public string PageTitle => SelectedSection switch
     {
-        NavigationSection.Profiles => "Profiles",
-        NavigationSection.Proxies => "Proxies",
+        NavigationSection.Profiles => "Hồ sơ",
+        NavigationSection.Proxies => "Kho Proxy",
         NavigationSection.Extensions => "Extensions",
         NavigationSection.BrowserCores => "Lõi trình duyệt",
         NavigationSection.Automation => "Automation & Nodes",
-        NavigationSection.Settings => "Settings",
-        _ => "Profiles",
+        NavigationSection.Settings => "Cài đặt",
+        _ => "Hồ sơ",
     };
 
     public string CurrentThemeName => IsDarkTheme ? "Dark" : "Light";
     public string ThemeToggleLabel => IsDarkTheme ? "Nền sáng" : "Nền tối";
     public string ThemeIconPath => IsDarkTheme ? AppIconCatalog.Sun : AppIconCatalog.Moon;
+
+    [RelayCommand]
+    public void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
     [RelayCommand]
     public void NavigateProfiles() => NavigateTo(NavigationSection.Profiles);

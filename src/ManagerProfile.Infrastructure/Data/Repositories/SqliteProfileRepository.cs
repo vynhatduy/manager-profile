@@ -11,7 +11,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
     private const string SelectColumns = """
         p.Id, p.Name, p.GroupId, p.ProxyId, p.BrowserCoreId, p.BrowserEngine,
         p.UserDataDir, p.FingerprintSeed, p.FingerprintJson, p.ResourceLimitJson, p.ExtensionIdsJson,
-        p.StartupUrl, p.Notes, p.Status, p.LastStartedAt, p.LastStoppedAt,
+        p.StartupUrl, p.StartupUrlsJson, p.Notes, p.Status, p.LastStartedAt, p.LastStoppedAt,
         p.CreatedAt, p.UpdatedAt
         """;
 
@@ -41,12 +41,12 @@ public sealed class SqliteProfileRepository : IProfileRepository
             INSERT INTO Profiles (
                 Id, Name, GroupId, ProxyId, BrowserCoreId, BrowserEngine,
                 UserDataDir, FingerprintSeed, FingerprintJson, ResourceLimitJson, ExtensionIdsJson,
-                StartupUrl, Notes, Status, LastStartedAt, LastStoppedAt,
+                StartupUrl, StartupUrlsJson, Notes, Status, LastStartedAt, LastStoppedAt,
                 CreatedAt, UpdatedAt
             ) VALUES (
                 $id, $name, $groupId, $proxyId, $browserCoreId, $browserEngine,
                 $userDataDir, $fingerprintSeed, $fingerprintJson, $resourceLimitJson, $extensionIdsJson,
-                $startupUrl, $notes, $status, $lastStartedAt, $lastStoppedAt,
+                $startupUrl, $startupUrlsJson, $notes, $status, $lastStartedAt, $lastStoppedAt,
                 $createdAt, $updatedAt
             );
             """;
@@ -158,6 +158,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 ResourceLimitJson = $resourceLimitJson,
                 ExtensionIdsJson = $extensionIdsJson,
                 StartupUrl = $startupUrl,
+                StartupUrlsJson = $startupUrlsJson,
                 Notes = $notes,
                 Status = $status,
                 LastStartedAt = $lastStartedAt,
@@ -288,6 +289,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         cmd.Parameters.AddWithValue("$resourceLimitJson", string.IsNullOrEmpty(profile.ResourceLimitJson) ? "{}" : profile.ResourceLimitJson);
         cmd.Parameters.AddWithValue("$extensionIdsJson", string.IsNullOrEmpty(profile.ExtensionIdsJson) ? "[]" : profile.ExtensionIdsJson);
         cmd.Parameters.AddWithValue("$startupUrl", SqliteValueHelper.ToNullableParam(profile.StartupUrl));
+        cmd.Parameters.AddWithValue("$startupUrlsJson", string.IsNullOrWhiteSpace(profile.StartupUrlsJson) ? "[]" : profile.StartupUrlsJson);
         cmd.Parameters.AddWithValue("$notes", SqliteValueHelper.ToNullableParam(profile.Notes));
         cmd.Parameters.AddWithValue("$status", profile.Status.ToString());
         cmd.Parameters.AddWithValue("$lastStartedAt", SqliteValueHelper.ToNullableIsoUtcParam(profile.LastStartedAt));
@@ -321,11 +323,12 @@ public sealed class SqliteProfileRepository : IProfileRepository
         ResourceLimitJson = reader.GetString(9),
         ExtensionIdsJson = reader.GetString(10),
         StartupUrl = SqliteValueHelper.GetNullableString(reader, 11),
-        Notes = SqliteValueHelper.GetNullableString(reader, 12),
-        Status = SqliteValueHelper.ParseEnum<ProfileStatus>(reader.GetString(13), "Status"),
-        LastStartedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 14),
-        LastStoppedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 15),
-        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(16)),
-        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(17)),
+        StartupUrlsJson = reader.GetString(12),
+        Notes = SqliteValueHelper.GetNullableString(reader, 13),
+        Status = SqliteValueHelper.ParseEnum<ProfileStatus>(reader.GetString(14), "Status"),
+        LastStartedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 15),
+        LastStoppedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 16),
+        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(17)),
+        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(18)),
     };
 }

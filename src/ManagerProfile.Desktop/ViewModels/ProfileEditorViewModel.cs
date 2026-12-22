@@ -7,6 +7,7 @@ using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -14,6 +15,8 @@ namespace ManagerProfile.Desktop.ViewModels;
 public sealed partial class ProfileEditorViewModel : ViewModelBase
 {
     public const string BraveShieldsSettingPrefix = "brave.disable_shields.";
+    public const string CloudOptInSettingPrefix = "cloud.profile_optin.";
+    public const int MaxNameLength = 100;
 
     private readonly IProfileRepository _profileRepository;
     private readonly IGroupRepository _groupRepository;
@@ -75,26 +78,33 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
         EngineOptions =
         [
-            new("Google Chrome", BrowserEngineType.Chrome),
-            new("Microsoft Edge", BrowserEngineType.Edge),
-            new("Brave Browser", BrowserEngineType.Brave),
+            new("Core nhẹ", BrowserEngineType.PortableChromium),
+            new("Chrome", BrowserEngineType.Chrome),
+            new("Edge", BrowserEngineType.Edge),
+            new("Brave", BrowserEngineType.Brave),
             new("Cốc Cốc", BrowserEngineType.CocCoc),
-            new("Portable Chromium (Antidetect C++)", BrowserEngineType.PortableChromium),
         ];
 
         OsOptions =
         [
-            new("Windows 10/11", FingerprintOs.Windows),
-            new("macOS (Apple Silicon)", FingerprintOs.MacOS),
-            new("Linux x86_64", FingerprintOs.Linux),
+            new("Windows", FingerprintOs.Windows),
+            new("macOS", FingerprintOs.MacOS),
+            new("Linux", FingerprintOs.Linux),
+        ];
+
+        QuickProxyTypeOptions =
+        [
+            new("HTTP", ProxyType.Http),
+            new("HTTPS", ProxyType.Https),
+            new("SOCKS5", ProxyType.Socks5),
         ];
 
         WebRtcPolicyOptions =
         [
-            new("Disable Non-Proxied UDP", WebRtcPolicy.DisableNonProxiedUdp),
-            new("Proxy Only", WebRtcPolicy.ProxyOnly),
-            new("Disabled", WebRtcPolicy.Disabled),
-            new("Default", WebRtcPolicy.Default),
+            new("Chặn UDP không qua Proxy", WebRtcPolicy.DisableNonProxiedUdp),
+            new("Chỉ đi qua Proxy", WebRtcPolicy.ProxyOnly),
+            new("Tắt hoàn toàn", WebRtcPolicy.Disabled),
+            new("Mặc định", WebRtcPolicy.Default),
         ];
 
         DeviceMemoryOptions = [2, 4, 8, 16];
@@ -107,22 +117,27 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
         CpuPriorityOptions =
         [
-            new("Normal", ProcessCpuPriority.Normal),
-            new("Below Normal", ProcessCpuPriority.BelowNormal),
-            new("Idle", ProcessCpuPriority.Idle),
+            new("Bình thường (Normal)", ProcessCpuPriority.Normal),
+            new("Thấp hơn (Below Normal)", ProcessCpuPriority.BelowNormal),
+            new("Nhàn rỗi (Idle)", ProcessCpuPriority.Idle),
         ];
 
-        _selectedEngineOption = EngineOptions[0];
+        _selectedEngineOption = EngineOptions.First(o => o.Value == BrowserEngineType.Chrome);
         _selectedOsOption = OsOptions[0];
+        _selectedQuickProxyTypeOption = QuickProxyTypeOptions[0];
         _selectedWebRtcOption = WebRtcPolicyOptions[0];
         _selectedCookieFormatOption = CookieFormatOptions[0];
         _selectedCpuPriorityOption = CpuPriorityOptions[0];
     }
 
+    public event EventHandler<DrawerSection>? SectionRequested;
+
     public static string GetBraveShieldsSettingKey(Guid profileId) => $"{BraveShieldsSettingPrefix}{profileId:D}";
+    public static string GetCloudOptInSettingKey(Guid profileId) => $"{CloudOptInSettingPrefix}{profileId:D}";
 
     public IReadOnlyList<FilterOption<BrowserEngineType>> EngineOptions { get; }
     public IReadOnlyList<FilterOption<FingerprintOs>> OsOptions { get; }
+    public IReadOnlyList<FilterOption<ProxyType>> QuickProxyTypeOptions { get; }
     public IReadOnlyList<FilterOption<WebRtcPolicy>> WebRtcPolicyOptions { get; }
     public IReadOnlyList<int> DeviceMemoryOptions { get; }
     public IReadOnlyList<FilterOption<CookieFormat>> CookieFormatOptions { get; }
@@ -138,10 +153,18 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private bool _isOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBasicActive))]
+    [NotifyPropertyChangedFor(nameof(IsCookieActive))]
+    [NotifyPropertyChangedFor(nameof(IsProxyActive))]
+    [NotifyPropertyChangedFor(nameof(IsPreferenceActive))]
+    [NotifyPropertyChangedFor(nameof(IsFingerprintActive))]
+    private DrawerSection _activeSection = DrawerSection.Basic;
+
+    [ObservableProperty]
     private ProfileEditorMode _mode = ProfileEditorMode.Create;
 
     [ObservableProperty]
-    private string _title = "Create Profile";
+    private string _title = "Tạo hồ sơ";
 
     [ObservableProperty]
     private Guid? _editingProfileId;
@@ -150,12 +173,19 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private Guid? _sourceProfileId;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameLength))]
+    [NotifyPropertyChangedFor(nameof(NameCounterText))]
     private string _name = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedEngine))]
     [NotifyPropertyChangedFor(nameof(IsPortableCoreSelected))]
     [NotifyPropertyChangedFor(nameof(IsBraveSelected))]
+    [NotifyPropertyChangedFor(nameof(IsEnginePortable))]
+    [NotifyPropertyChangedFor(nameof(IsEngineChrome))]
+    [NotifyPropertyChangedFor(nameof(IsEngineEdge))]
+    [NotifyPropertyChangedFor(nameof(IsEngineBrave))]
+    [NotifyPropertyChangedFor(nameof(IsEngineCocCoc))]
     private FilterOption<BrowserEngineType> _selectedEngineOption;
 
     [ObservableProperty]
@@ -168,6 +198,30 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private FilterOption<Guid?>? _selectedProxyOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProxyDirect))]
+    [NotifyPropertyChangedFor(nameof(IsProxyFromPool))]
+    [NotifyPropertyChangedFor(nameof(IsProxyQuickManual))]
+    private ProxyInputMode _proxyMode = ProxyInputMode.Direct;
+
+    [ObservableProperty]
+    private FilterOption<ProxyType> _selectedQuickProxyTypeOption;
+
+    [ObservableProperty]
+    private string _quickProxyHost = string.Empty;
+
+    [ObservableProperty]
+    private string _quickProxyPortText = string.Empty;
+
+    [ObservableProperty]
+    private string _quickProxyUsername = string.Empty;
+
+    [ObservableProperty]
+    private string _quickProxyPassword = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOsWindows))]
+    [NotifyPropertyChangedFor(nameof(IsOsMacOs))]
+    [NotifyPropertyChangedFor(nameof(IsOsLinux))]
     private FilterOption<FingerprintOs> _selectedOsOption;
 
     [ObservableProperty]
@@ -213,7 +267,16 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private string _startupUrl = string.Empty;
 
     [ObservableProperty]
+    private string _startupUrlsText = string.Empty;
+
+    [ObservableProperty]
+    private string _startupUrlsHint = string.Empty;
+
+    [ObservableProperty]
     private string _notes = string.Empty;
+
+    [ObservableProperty]
+    private string _cookieContentText = string.Empty;
 
     [ObservableProperty]
     private FilterOption<CookieFormat> _selectedCookieFormatOption;
@@ -230,8 +293,15 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isSaving;
 
+    // Preserved for legacy Task45UxPolishUiTests compatibility.
     [ObservableProperty]
     private bool _isAdvancedExpanded;
+
+    [ObservableProperty]
+    private bool _isMoreLoadingSettingsExpanded;
+
+    [ObservableProperty]
+    private bool _cloudSyncOptIn;
 
     [ObservableProperty]
     private string _autoConfigMessage = string.Empty;
@@ -263,10 +333,112 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [ObservableProperty]
     private int _maxMemoryMb;
 
+    public int NameLength => (Name ?? string.Empty).Length;
+    public string NameCounterText => $"{NameLength}/{MaxNameLength}";
+
+    public bool IsBasicActive => ActiveSection == DrawerSection.Basic;
+    public bool IsCookieActive => ActiveSection == DrawerSection.Cookie;
+    public bool IsProxyActive => ActiveSection == DrawerSection.Proxy;
+    public bool IsPreferenceActive => ActiveSection == DrawerSection.Preference;
+    public bool IsFingerprintActive => ActiveSection == DrawerSection.Fingerprint;
+
+    public bool IsProxyDirect
+    {
+        get => ProxyMode == ProxyInputMode.Direct;
+        set { if (value) ProxyMode = ProxyInputMode.Direct; }
+    }
+
+    public bool IsProxyFromPool
+    {
+        get => ProxyMode == ProxyInputMode.FromPool;
+        set { if (value) ProxyMode = ProxyInputMode.FromPool; }
+    }
+
+    public bool IsProxyQuickManual
+    {
+        get => ProxyMode == ProxyInputMode.QuickManual;
+        set { if (value) ProxyMode = ProxyInputMode.QuickManual; }
+    }
+
     public BrowserEngineType SelectedEngine => SelectedEngineOption.Value;
     public bool IsPortableCoreSelected => SelectedEngine == BrowserEngineType.PortableChromium;
     public bool IsBraveSelected => SelectedEngine == BrowserEngineType.Brave;
+    public bool IsEnginePortable => SelectedEngine == BrowserEngineType.PortableChromium;
+    public bool IsEngineChrome => SelectedEngine == BrowserEngineType.Chrome;
+    public bool IsEngineEdge => SelectedEngine == BrowserEngineType.Edge;
+    public bool IsEngineBrave => SelectedEngine == BrowserEngineType.Brave;
+    public bool IsEngineCocCoc => SelectedEngine == BrowserEngineType.CocCoc;
+
+    public bool IsOsWindows => SelectedOsOption.Value == FingerprintOs.Windows;
+    public bool IsOsMacOs => SelectedOsOption.Value == FingerprintOs.MacOS;
+    public bool IsOsLinux => SelectedOsOption.Value == FingerprintOs.Linux;
+
     public bool CanManageCookiesNow => Mode == ProfileEditorMode.Edit && EditingProfileId.HasValue;
+    public bool HasNoTags => TagOptions.Count == 0;
+    public bool HasNoExtensions => ExtensionOptions.Count == 0;
+
+    [RelayCommand]
+    public void SelectSection(DrawerSection section)
+    {
+        ActiveSection = section;
+        SectionRequested?.Invoke(this, section);
+    }
+
+    [RelayCommand]
+    public void SelectEngine(BrowserEngineType engineType)
+    {
+        var match = EngineOptions.FirstOrDefault(o => o.Value == engineType);
+        if (match is not null)
+        {
+            SelectedEngineOption = match;
+        }
+    }
+
+    [RelayCommand]
+    public void SelectOs(FingerprintOs os)
+    {
+        var match = OsOptions.FirstOrDefault(o => o.Value == os);
+        if (match is not null)
+        {
+            SelectedOsOption = match;
+            GenerateRandomFingerprint(keepSeed: true);
+        }
+    }
+
+    [RelayCommand]
+    public void ClearCookieText()
+    {
+        CookieContentText = string.Empty;
+        CookieStatusMessage = "Đã xóa nội dung Cookie trong khung nhập.";
+    }
+
+    public void ApplyPastedCookies(string? clipboardText)
+    {
+        if (string.IsNullOrWhiteSpace(clipboardText))
+        {
+            CookieStatusMessage = "Clipboard hiện đang trống.";
+            return;
+        }
+
+        CookieContentText = clipboardText.Trim();
+        var format = DetectCookieFormat(CookieContentText);
+        CookieStatusMessage = $"Đã dán Cookie ({(format == CookieFormat.Json ? "JSON" : "Netscape")}). Sẽ nhập khi bấm Xác nhận.";
+    }
+
+    [RelayCommand]
+    public void NormalizeStartupUrls()
+    {
+        var lines = StartupUrlsHelper.ParseLines(StartupUrlsText);
+        var errors = StartupUrlsHelper.Validate(lines);
+        StartupUrlsText = StartupUrlsHelper.ToMultilineText(lines);
+        StartupUrl = StartupUrlsHelper.GetPrimaryUrl(lines) ?? string.Empty;
+
+        StartupUrlsHint = errors.Count > 0
+            ? string.Join(" ", errors)
+            : lines.Count == 0
+                ? "Chưa có URL mở sẵn."
+                : $"Đã chuẩn hóa {lines.Count} URL mở sẵn hợp lệ.";
+    }
 
     partial void OnSelectedEngineOptionChanged(FilterOption<BrowserEngineType> value)
     {
@@ -278,6 +450,25 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         RebuildPortableCoreOptions(preferredCoreId: null);
         GenerateRandomFingerprint(keepSeed: true);
         _ = RefreshEngineReadinessHintAsync();
+    }
+
+    partial void OnSelectedProxyOptionChanged(FilterOption<Guid?>? value)
+    {
+        if (_suppressEngineSideEffects)
+        {
+            return;
+        }
+
+        if (value?.Value is not null && ProxyMode == ProxyInputMode.Direct)
+        {
+            ProxyMode = ProxyInputMode.FromPool;
+        }
+    }
+
+    partial void OnStartupUrlsTextChanged(string value)
+    {
+        var lines = StartupUrlsHelper.ParseLines(value);
+        StartupUrl = StartupUrlsHelper.GetPrimaryUrl(lines) ?? string.Empty;
     }
 
     private async Task RefreshEngineReadinessHintAsync()
@@ -313,23 +504,35 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             try
             {
                 Mode = ProfileEditorMode.Create;
-                Title = "Create Profile";
+                Title = "Tạo hồ sơ";
+                ActiveSection = DrawerSection.Basic;
                 EditingProfileId = null;
                 SourceProfileId = null;
                 Name = string.Empty;
-                SelectedEngineOption = EngineOptions[0];
+                SelectedEngineOption = EngineOptions.First(o => o.Value == BrowserEngineType.Chrome);
                 SelectedOsOption = OsOptions[0];
                 SelectedGroupOption = GroupOptions.FirstOrDefault();
                 SelectedProxyOption = ProxyOptions.FirstOrDefault();
+                ProxyMode = ProxyInputMode.Direct;
+                SelectedQuickProxyTypeOption = QuickProxyTypeOptions[0];
+                QuickProxyHost = string.Empty;
+                QuickProxyPortText = string.Empty;
+                QuickProxyUsername = string.Empty;
+                QuickProxyPassword = string.Empty;
                 SelectedWebRtcOption = WebRtcPolicyOptions[0];
                 DisableBraveShieldsAndRewards = true;
                 StartupUrl = string.Empty;
+                StartupUrlsText = string.Empty;
+                StartupUrlsHint = string.Empty;
                 Notes = string.Empty;
+                CookieContentText = string.Empty;
                 CookieFilePath = string.Empty;
                 CookieStatusMessage = string.Empty;
                 ValidationError = string.Empty;
                 AutoConfigMessage = string.Empty;
                 IsAdvancedExpanded = false;
+                IsMoreLoadingSettingsExpanded = false;
+                CloudSyncOptIn = false;
                 ApplyResourceLimitsToFields(new ResourceLimitConfig());
                 RebuildPortableCoreOptions(null);
             }
@@ -339,6 +542,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             }
 
             OnPropertyChanged(nameof(CanManageCookiesNow));
+            OnPropertyChanged(nameof(HasNoTags));
+            OnPropertyChanged(nameof(HasNoExtensions));
             GenerateRandomFingerprint(keepSeed: false);
             _ = RefreshEngineReadinessHintAsync();
             IsOpen = true;
@@ -351,12 +556,16 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             ?? throw new InvalidOperationException($"Profile '{profileId}' not found.");
         var tagIds = await _profileRepository.GetTagIdsAsync(profileId, cancellationToken).ConfigureAwait(false);
         var bravePref = await _settingsRepository.GetAsync(GetBraveShieldsSettingKey(profileId), cancellationToken).ConfigureAwait(false);
+        var cloudPref = await _settingsRepository.GetAsync(GetCloudOptInSettingKey(profileId), cancellationToken).ConfigureAwait(false);
         await LoadCatalogsAsync(cancellationToken).ConfigureAwait(false);
 
         _dispatchToUi(() =>
         {
-            PopulateFromProfile(profile, tagIds, bravePref, ProfileEditorMode.Edit);
+            PopulateFromProfile(profile, tagIds, bravePref, cloudPref, ProfileEditorMode.Edit);
             OnPropertyChanged(nameof(CanManageCookiesNow));
+            OnPropertyChanged(nameof(HasNoTags));
+            OnPropertyChanged(nameof(HasNoExtensions));
+            _ = RefreshEngineReadinessHintAsync();
             IsOpen = true;
         });
     }
@@ -367,13 +576,18 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             ?? throw new InvalidOperationException($"Profile '{sourceProfileId}' not found.");
         var tagIds = await _profileRepository.GetTagIdsAsync(sourceProfileId, cancellationToken).ConfigureAwait(false);
         var bravePref = await _settingsRepository.GetAsync(GetBraveShieldsSettingKey(sourceProfileId), cancellationToken).ConfigureAwait(false);
+        var cloudPref = await _settingsRepository.GetAsync(GetCloudOptInSettingKey(sourceProfileId), cancellationToken).ConfigureAwait(false);
         await LoadCatalogsAsync(cancellationToken).ConfigureAwait(false);
 
         _dispatchToUi(() =>
         {
-            PopulateFromProfile(profile, tagIds, bravePref, ProfileEditorMode.Clone);
-            Name = $"{profile.Name} (Copy)";
+            PopulateFromProfile(profile, tagIds, bravePref, cloudPref, ProfileEditorMode.Clone);
+            var copyName = $"{profile.Name} (Bản sao)";
+            Name = copyName.Length > MaxNameLength ? copyName[..MaxNameLength] : copyName;
             OnPropertyChanged(nameof(CanManageCookiesNow));
+            OnPropertyChanged(nameof(HasNoTags));
+            OnPropertyChanged(nameof(HasNoExtensions));
+            _ = RefreshEngineReadinessHintAsync();
             IsOpen = true;
         });
     }
@@ -422,14 +636,19 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                     SelectedOsOption = OsOptions.FirstOrDefault(o => o.Value == draftFp.TargetOs) ?? OsOptions[0];
                     if (draft.ProxyId.HasValue)
                     {
+                        ProxyMode = ProxyInputMode.FromPool;
                         SelectedProxyOption = ProxyOptions.FirstOrDefault(p => p.Value == draft.ProxyId.Value) ?? ProxyOptions.FirstOrDefault();
+                    }
+                    else
+                    {
+                        ProxyMode = ProxyInputMode.Direct;
                     }
 
                     ApplyFingerprintToFields(draftFp);
                     ApplyResourceLimitsToFields(new ResourceLimitConfig());
                     DisableBraveShieldsAndRewards = true;
                     AutoConfigMessage = $"Đã tự cấu hình: {draft.BrowserEngine}, {draftFp.TargetOs}" +
-                                        (draft.ProxyId.HasValue ? ", đã chọn Proxy Live ít dùng nhất." : ", Direct.");
+                                        (draft.ProxyId.HasValue ? ", đã chọn Proxy Live ít dùng nhất." : ", Trực tiếp.");
                 }
                 finally
                 {
@@ -439,7 +658,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => ValidationError = $"Auto-configure failed: {ex.Message}");
+            _dispatchToUi(() => ValidationError = $"Không thể tự cấu hình: {ex.Message}");
         }
     }
 
@@ -449,6 +668,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         IsOpen = false;
         ValidationError = string.Empty;
         CookieStatusMessage = string.Empty;
+        StartupUrlsHint = string.Empty;
     }
 
     [RelayCommand]
@@ -456,13 +676,13 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     {
         if (!CanManageCookiesNow)
         {
-            CookieStatusMessage = "Save the profile first before importing cookies.";
+            CookieStatusMessage = "Hãy lưu hồ sơ trước khi nhập Cookie từ tệp.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(CookieFilePath))
         {
-            CookieStatusMessage = "Enter a cookie file path to import.";
+            CookieStatusMessage = "Nhập đường dẫn tệp Cookie cần nhập.";
             return;
         }
 
@@ -473,11 +693,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 SelectedEngine,
                 CookieFilePath.Trim(),
                 SelectedCookieFormatOption.Value).ConfigureAwait(false);
-            _dispatchToUi(() => CookieStatusMessage = $"Imported {count} cookie(s) ({SelectedCookieFormatOption.Value}).");
+            _dispatchToUi(() => CookieStatusMessage = $"Đã nhập {count} cookie ({SelectedCookieFormatOption.Value}).");
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => CookieStatusMessage = $"Cookie import failed: {ex.Message}");
+            _dispatchToUi(() => CookieStatusMessage = $"Nhập Cookie thất bại: {ex.Message}");
         }
     }
 
@@ -486,13 +706,13 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     {
         if (!CanManageCookiesNow)
         {
-            CookieStatusMessage = "Save the profile first before exporting cookies.";
+            CookieStatusMessage = "Hãy lưu hồ sơ trước khi xuất Cookie.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(CookieFilePath))
         {
-            CookieStatusMessage = "Enter a destination file path to export cookies.";
+            CookieStatusMessage = "Nhập đường dẫn tệp đích để xuất Cookie.";
             return;
         }
 
@@ -503,11 +723,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 SelectedEngine,
                 CookieFilePath.Trim(),
                 SelectedCookieFormatOption.Value).ConfigureAwait(false);
-            _dispatchToUi(() => CookieStatusMessage = $"Exported {count} cookie(s) ({SelectedCookieFormatOption.Value}).");
+            _dispatchToUi(() => CookieStatusMessage = $"Đã xuất {count} cookie ({SelectedCookieFormatOption.Value}).");
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => CookieStatusMessage = $"Cookie export failed: {ex.Message}");
+            _dispatchToUi(() => CookieStatusMessage = $"Xuất Cookie thất bại: {ex.Message}");
         }
     }
 
@@ -517,19 +737,58 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         ValidationError = string.Empty;
         if (string.IsNullOrWhiteSpace(Name))
         {
-            ValidationError = "Profile name is required.";
+            ValidationError = "Tên hồ sơ không được để trống.";
+            ActiveSection = DrawerSection.Basic;
             return;
+        }
+
+        var trimmedName = Name.Trim();
+        if (trimmedName.Length > MaxNameLength)
+        {
+            ValidationError = $"Tên hồ sơ tối đa {MaxNameLength} ký tự.";
+            ActiveSection = DrawerSection.Basic;
+            return;
+        }
+
+        var startupUrls = StartupUrlsHelper.ParseLines(StartupUrlsText);
+        var urlErrors = StartupUrlsHelper.Validate(startupUrls);
+        if (urlErrors.Count > 0)
+        {
+            ValidationError = string.Join(" ", urlErrors);
+            StartupUrlsHint = ValidationError;
+            ActiveSection = DrawerSection.Basic;
+            return;
+        }
+
+        if (ProxyMode == ProxyInputMode.QuickManual)
+        {
+            if (string.IsNullOrWhiteSpace(QuickProxyHost))
+            {
+                ValidationError = "Vui lòng nhập Host/IP cho Proxy nhanh.";
+                ActiveSection = DrawerSection.Proxy;
+                return;
+            }
+
+            if (!int.TryParse(QuickProxyPortText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPort) ||
+                parsedPort < 1 || parsedPort > 65535)
+            {
+                ValidationError = "Cổng Proxy phải nằm trong khoảng 1–65535.";
+                ActiveSection = DrawerSection.Proxy;
+                return;
+            }
         }
 
         if (!TryBuildValidatedFingerprint(out var fpJson, out var seed, out var fpError))
         {
             ValidationError = fpError!;
+            ActiveSection = DrawerSection.Fingerprint;
             return;
         }
 
         if (MaxMemoryMb < 0)
         {
-            ValidationError = "Max Memory (MB) cannot be negative (use 0 for unlimited).";
+            ValidationError = "Giới hạn RAM (MB) không được âm (nhập 0 để không giới hạn).";
+            ActiveSection = DrawerSection.Preference;
             return;
         }
 
@@ -538,13 +797,34 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         if (limitErrors.Count > 0)
         {
             ValidationError = string.Join("; ", limitErrors);
+            ActiveSection = DrawerSection.Preference;
             return;
         }
+
         var resourceLimitJson = resourceLimits.ToJson();
+        var startupUrlsJson = StartupUrlsHelper.Serialize(startupUrls);
+        var primaryStartupUrl = StartupUrlsHelper.GetPrimaryUrl(startupUrls);
 
         IsSaving = true;
         try
         {
+            Guid? resolvedProxyId = ProxyMode switch
+            {
+                ProxyInputMode.Direct => null,
+                ProxyInputMode.FromPool => SelectedProxyOption?.Value,
+                ProxyInputMode.QuickManual => (await _proxyRepository.CreateAsync(new ProxyServer
+                {
+                    Name = $"{QuickProxyHost.Trim()}:{QuickProxyPortText.Trim()}",
+                    ProxyType = SelectedQuickProxyTypeOption.Value,
+                    Host = QuickProxyHost.Trim(),
+                    Port = int.Parse(QuickProxyPortText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture),
+                    Username = NullIfWhiteSpace(QuickProxyUsername),
+                    Password = NullIfWhiteSpace(QuickProxyPassword),
+                    Status = ProxyStatus.Unknown,
+                }).ConfigureAwait(false)).Id,
+                _ => null,
+            };
+
             var selectedTagIds = TagOptions.Where(t => t.IsSelected).Select(t => t.Value).ToArray();
             var selectedExtIds = ExtensionOptions.Where(e => e.IsSelected).Select(e => e.Value).ToArray();
             var extJson = JsonSerializer.Serialize(selectedExtIds);
@@ -554,19 +834,20 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             if (Mode == ProfileEditorMode.Edit && EditingProfileId.HasValue)
             {
                 var profile = await _profileRepository.GetByIdAsync(EditingProfileId.Value).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("Profile no longer exists.");
+                    ?? throw new InvalidOperationException("Hồ sơ không còn tồn tại.");
 
                 var engineChanged = profile.BrowserEngine != SelectedEngine;
-                profile.Name = Name.Trim();
+                profile.Name = trimmedName;
                 profile.BrowserEngine = SelectedEngine;
                 profile.BrowserCoreId = selectedCoreId;
                 profile.GroupId = SelectedGroupOption?.Value;
-                profile.ProxyId = SelectedProxyOption?.Value;
+                profile.ProxyId = resolvedProxyId;
                 profile.FingerprintSeed = seed;
                 profile.FingerprintJson = fpJson;
                 profile.ResourceLimitJson = resourceLimitJson;
                 profile.ExtensionIdsJson = extJson;
-                profile.StartupUrl = NullIfWhiteSpace(StartupUrl);
+                profile.StartupUrl = primaryStartupUrl;
+                profile.StartupUrlsJson = startupUrlsJson;
                 profile.Notes = NullIfWhiteSpace(Notes);
 
                 if (engineChanged)
@@ -612,17 +893,18 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 var created = new Profile
                 {
                     Id = savedProfileId,
-                    Name = Name.Trim(),
+                    Name = trimmedName,
                     BrowserEngine = SelectedEngine,
                     BrowserCoreId = selectedCoreId,
                     GroupId = SelectedGroupOption?.Value,
-                    ProxyId = SelectedProxyOption?.Value,
+                    ProxyId = resolvedProxyId,
                     UserDataDir = userDataDir,
                     FingerprintSeed = seed,
                     FingerprintJson = fpJson,
                     ResourceLimitJson = resourceLimitJson,
                     ExtensionIdsJson = extJson,
-                    StartupUrl = NullIfWhiteSpace(StartupUrl),
+                    StartupUrl = primaryStartupUrl,
+                    StartupUrlsJson = startupUrlsJson,
                     Notes = NullIfWhiteSpace(Notes),
                     Status = ProfileStatus.Stopped,
                 };
@@ -641,6 +923,27 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                     DisableBraveShieldsAndRewards ? "true" : "false").ConfigureAwait(false);
             }
 
+            await _settingsRepository.SetAsync(
+                GetCloudOptInSettingKey(savedProfileId),
+                CloudSyncOptIn ? "true" : "false").ConfigureAwait(false);
+
+            // Import pasted cookies if provided.
+            if (!string.IsNullOrWhiteSpace(CookieContentText))
+            {
+                var cookieError = await ImportPastedCookiesAsync(savedProfileId, SelectedEngine, CookieContentText)
+                    .ConfigureAwait(false);
+                if (cookieError is not null)
+                {
+                    _dispatchToUi(() =>
+                    {
+                        CookieStatusMessage = cookieError;
+                        ValidationError = cookieError;
+                        ActiveSection = DrawerSection.Cookie;
+                    });
+                    return;
+                }
+            }
+
             _dispatchToUi(() => IsOpen = false);
             if (_onSaved is not null)
             {
@@ -649,7 +952,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => ValidationError = $"Failed to save profile: {ex.Message}");
+            _dispatchToUi(() => ValidationError = $"Lưu hồ sơ thất bại: {ex.Message}");
         }
         finally
         {
@@ -657,13 +960,57 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         }
     }
 
-    private void PopulateFromProfile(Profile profile, IReadOnlyList<Guid> tagIds, string? bravePref, ProfileEditorMode mode)
+    private async Task<string?> ImportPastedCookiesAsync(Guid profileId, BrowserEngineType engineType, string rawCookies)
+    {
+        var format = DetectCookieFormat(rawCookies);
+        var ext = format == CookieFormat.Json ? ".json" : ".txt";
+        var tempFile = Path.Combine(Path.GetTempPath(), $"mp-cookies-{Guid.NewGuid():N}{ext}");
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, rawCookies.Trim()).ConfigureAwait(false);
+            await _profileStorage.ImportCookiesAsync(profileId, engineType, tempFile, format).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"Hồ sơ đã được lưu nhưng Cookie dán không hợp lệ: {ex.Message}";
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static CookieFormat DetectCookieFormat(string content)
+    {
+        var trimmed = content.TrimStart();
+        return trimmed.StartsWith('[') || trimmed.StartsWith('{')
+            ? CookieFormat.Json
+            : CookieFormat.Netscape;
+    }
+
+    private void PopulateFromProfile(
+        Profile profile,
+        IReadOnlyList<Guid> tagIds,
+        string? bravePref,
+        string? cloudPref,
+        ProfileEditorMode mode)
     {
         _suppressEngineSideEffects = true;
         try
         {
             Mode = mode;
-            Title = mode == ProfileEditorMode.Clone ? "Clone Profile" : "Edit Profile";
+            Title = mode == ProfileEditorMode.Clone ? "Nhân bản hồ sơ" : "Sửa hồ sơ";
+            ActiveSection = DrawerSection.Basic;
             EditingProfileId = mode == ProfileEditorMode.Edit ? profile.Id : null;
             SourceProfileId = mode == ProfileEditorMode.Clone ? profile.Id : null;
             _sourceEngine = profile.BrowserEngine;
@@ -672,10 +1019,30 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             SelectedEngineOption = EngineOptions.FirstOrDefault(o => o.Value == profile.BrowserEngine) ?? EngineOptions[0];
             RebuildPortableCoreOptions(profile.BrowserCoreId);
             SelectedGroupOption = GroupOptions.FirstOrDefault(g => g.Value == profile.GroupId) ?? GroupOptions[0];
-            SelectedProxyOption = ProxyOptions.FirstOrDefault(p => p.Value == profile.ProxyId) ?? ProxyOptions[0];
-            StartupUrl = profile.StartupUrl ?? string.Empty;
+
+            if (profile.ProxyId.HasValue)
+            {
+                ProxyMode = ProxyInputMode.FromPool;
+                SelectedProxyOption = ProxyOptions.FirstOrDefault(p => p.Value == profile.ProxyId) ?? ProxyOptions[0];
+            }
+            else
+            {
+                ProxyMode = ProxyInputMode.Direct;
+                SelectedProxyOption = ProxyOptions.FirstOrDefault();
+            }
+
+            QuickProxyHost = string.Empty;
+            QuickProxyPortText = string.Empty;
+            QuickProxyUsername = string.Empty;
+            QuickProxyPassword = string.Empty;
+
+            var urls = StartupUrlsHelper.Parse(profile.StartupUrlsJson, profile.StartupUrl);
+            StartupUrlsText = StartupUrlsHelper.ToMultilineText(urls);
+            StartupUrl = StartupUrlsHelper.GetPrimaryUrl(urls) ?? string.Empty;
+            StartupUrlsHint = string.Empty;
             Notes = profile.Notes ?? string.Empty;
             DisableBraveShieldsAndRewards = !string.Equals(bravePref, "false", StringComparison.OrdinalIgnoreCase);
+            CloudSyncOptIn = string.Equals(cloudPref, "true", StringComparison.OrdinalIgnoreCase);
 
             var tagSet = tagIds.ToHashSet();
             foreach (var item in TagOptions)
@@ -689,9 +1056,12 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 item.IsSelected = extSet.Contains(item.Value);
             }
 
+            CookieContentText = string.Empty;
             CookieFilePath = string.Empty;
             CookieStatusMessage = string.Empty;
             ValidationError = string.Empty;
+            AutoConfigMessage = string.Empty;
+            IsMoreLoadingSettingsExpanded = false;
             ApplyResourceLimitsToFields(ResourceLimitConfig.FromJson(profile.ResourceLimitJson));
 
             if (!string.IsNullOrWhiteSpace(profile.FingerprintJson) &&
@@ -783,13 +1153,13 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         {
             if (!HardwarePresets.AllowedDeviceMemoryValues.Contains(DeviceMemoryGb))
             {
-                error = "DeviceMemory must be one of 2, 4, 8, or 16 GB.";
+                error = "DeviceMemory phải là 2, 4, 8 hoặc 16 GB.";
                 return false;
             }
 
             if (HardwareConcurrency < 1)
             {
-                error = "HardwareConcurrency must be at least 1.";
+                error = "HardwareConcurrency phải lớn hơn hoặc bằng 1.";
                 return false;
             }
 
@@ -819,7 +1189,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         var violations = FingerprintConsistencyValidator.Validate(fp);
         if (violations.Count > 0)
         {
-            error = $"Inconsistent fingerprint: {string.Join("; ", violations)}";
+            error = $"Fingerprint không nhất quán: {string.Join("; ", violations)}";
             return false;
         }
 
@@ -840,14 +1210,14 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             _allCores = cores.ToList();
 
             GroupOptions.Clear();
-            GroupOptions.Add(new("No Group", null));
+            GroupOptions.Add(new("Chưa phân nhóm", null));
             foreach (var g in groups)
             {
                 GroupOptions.Add(new(g.Name, g.Id));
             }
 
             ProxyOptions.Clear();
-            ProxyOptions.Add(new("Direct (No Proxy)", null));
+            ProxyOptions.Add(new("Chọn Proxy từ kho...", null));
             foreach (var p in proxies)
             {
                 var cc = string.IsNullOrWhiteSpace(p.CountryCode) ? string.Empty : $" [{p.CountryCode}]";
@@ -872,10 +1242,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private void RebuildPortableCoreOptions(Guid? preferredCoreId)
     {
         PortableCoreOptions.Clear();
-        PortableCoreOptions.Add(new("Default Portable Core", null));
+        PortableCoreOptions.Add(new("Lõi Portable mặc định", null));
         foreach (var core in _allCores.Where(c => c.EngineType == BrowserEngineType.PortableChromium && !c.IsSystemBrowser))
         {
-            var tag = core.IsDefault ? " (Default)" : string.Empty;
+            var tag = core.IsDefault ? " (Mặc định)" : string.Empty;
             PortableCoreOptions.Add(new($"{core.Name} {core.Version}{tag}", core.Id));
         }
 
@@ -889,7 +1259,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
             double.IsNaN(value) || double.IsInfinity(value) || value <= 0.0 || value >= 1.0)
         {
-            error = $"{label} noise seed must be a number strictly between 0 and 1.";
+            error = $"Giá trị noise {label} phải nằm trong khoảng (0, 1).";
             return false;
         }
 

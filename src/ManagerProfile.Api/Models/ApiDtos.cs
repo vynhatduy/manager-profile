@@ -29,6 +29,7 @@ public sealed record ProfileResponse(
     IReadOnlyList<Guid> ExtensionIds,
     IReadOnlyList<Guid> TagIds,
     string? StartupUrl,
+    IReadOnlyList<string> StartupUrls,
     string? Notes,
     ProfileStatus Status,
     DateTimeOffset? LastStartedAt,
@@ -52,6 +53,7 @@ public sealed class CreateProfileRequest
     public IReadOnlyList<Guid>? ExtensionIds { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? StartupUrl { get; set; }
+    public IReadOnlyList<string>? StartupUrls { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -68,6 +70,7 @@ public sealed class UpdateProfileRequest
     public IReadOnlyList<Guid>? ExtensionIds { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? StartupUrl { get; set; }
+    public IReadOnlyList<string>? StartupUrls { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -75,6 +78,7 @@ public sealed class StartProfileRequest
 {
     public bool? Headless { get; set; }
     public string? StartUrl { get; set; }
+    public IReadOnlyList<string>? StartupUrls { get; set; }
     public bool? DisableBraveShieldsAndRewards { get; set; }
     public string? TimezoneOverride { get; set; }
     public string? LocaleOverride { get; set; }

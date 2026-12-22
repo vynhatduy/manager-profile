@@ -1,6 +1,7 @@
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Core.Proxies;
 
@@ -88,6 +89,7 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
             ResourceLimitJson = new ResourceLimitConfig().ToJson(),
             ExtensionIdsJson = "[]",
             StartupUrl = string.IsNullOrWhiteSpace(req.StartupUrl) ? null : req.StartupUrl.Trim(),
+            StartupUrlsJson = string.IsNullOrWhiteSpace(req.StartupUrl) ? "[]" : StartupUrlsHelper.Serialize([req.StartupUrl.Trim()]),
             Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
             Status = ProfileStatus.Stopped,
         };
@@ -164,6 +166,7 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
                 ResourceLimitJson = new ResourceLimitConfig().ToJson(),
                 ExtensionIdsJson = "[]",
                 StartupUrl = string.IsNullOrWhiteSpace(request.StartupUrl) ? null : request.StartupUrl.Trim(),
+                StartupUrlsJson = string.IsNullOrWhiteSpace(request.StartupUrl) ? "[]" : StartupUrlsHelper.Serialize([request.StartupUrl.Trim()]),
                 Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
                 Status = ProfileStatus.Stopped,
             };

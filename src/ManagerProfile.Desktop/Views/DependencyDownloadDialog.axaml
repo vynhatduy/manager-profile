@@ -10,73 +10,72 @@
         <Border Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
-                CornerRadius="12"
-                Width="480"
-                Padding="22"
+                CornerRadius="14"
+                Width="440"
+                Padding="22,18"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
             <StackPanel Spacing="14">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Border Background="{DynamicResource AccentBgBrush}" CornerRadius="8" Width="38" Height="38">
-                        <PathIcon Width="18" Height="18"
-                                  Data="{Binding Source={x:Static vm:AppIconCatalog.CloudDown}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                  Foreground="{DynamicResource AccentBrush}" />
-                    </Border>
-                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                        <TextBlock Text="Đang chuẩn bị trình duyệt" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding EngineDisplayName}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    </StackPanel>
-                </StackPanel>
+                <!-- Header: Title + compact X cancel -->
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="Đang mở trình duyệt..."
+                               FontSize="16"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Button Grid.Column="1"
+                            Command="{Binding CancelCommand}"
+                            IsEnabled="{Binding CanCancel}"
+                            Width="28" Height="28"
+                            Padding="0"
+                            CornerRadius="8"
+                            Background="Transparent"
+                            ToolTip.Tip="Hủy tải và đóng">
+                        <PathIcon Width="13" Height="13"
+                                  Data="{Binding Source={x:Static vm:AppIconCatalog.CloseX}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                  Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Button>
+                </Grid>
 
-                <!-- Step chips -->
-                <WrapPanel Orientation="Horizontal">
-                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
-                        <TextBlock Text="1. Kiểm tra" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </Border>
-                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
-                        <TextBlock Text="2. Tải về" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </Border>
-                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
-                        <TextBlock Text="3. Xác minh" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </Border>
-                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
-                        <TextBlock Text="4. Giải nén" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </Border>
-                    <Border Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,3" Margin="0,0,0,4">
-                        <TextBlock Text="5. Hoàn tất" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </Border>
-                </WrapPanel>
-
-                <StackPanel Spacing="6">
+                <!-- Rounded Pill Progress Bar with centered % -->
+                <Grid Height="22">
                     <ProgressBar Minimum="0"
                                  Maximum="100"
                                  Value="{Binding ProgressPercent}"
                                  IsIndeterminate="{Binding IsIndeterminate}"
-                                 Height="10" />
-                    <Grid ColumnDefinitions="*,Auto">
+                                 Height="22"
+                                 CornerRadius="11"
+                                 Background="{DynamicResource ProgressTrackBrush}"
+                                 Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="{Binding PercentDisplay}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Grid>
+
+                <!-- Concise Description & Live Detail -->
+                <StackPanel Spacing="5">
+                    <TextBlock Text="{Binding DescriptionText}"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               LineHeight="18" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBlock Grid.Column="0"
                                    Text="{Binding StepText}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   TextWrapping="Wrap" />
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Opacity="0.85"
+                                   TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="1"
                                    Text="{Binding BytesSummary}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="8,0,0,0" />
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource AccentBrush}" />
                     </Grid>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Hủy tải"
-                            Command="{Binding CancelCommand}"
-                            IsEnabled="{Binding CanCancel}"
-                            Padding="14,6"
-                            CornerRadius="6"
-                            FontSize="12"
-                            Background="{DynamicResource DangerBgBrush}"
-                            Foreground="{DynamicResource DangerBrush}"
-                            FontWeight="SemiBold" />
                 </StackPanel>
             </StackPanel>
         </Border>

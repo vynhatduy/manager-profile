@@ -105,7 +105,7 @@ public sealed class Task32ViewModelsTests
         await File.WriteAllTextAsync(Path.Combine(edited.UserDataDir, "Default", "Preferences"), "{}");
 
         await ctx.Editor.OpenForCloneAsync(created.Id);
-        Assert.Equal("Stealth Brave (Copy)", ctx.Editor.Name);
+        Assert.Equal("Stealth Brave (Bản sao)", ctx.Editor.Name);
         await ctx.Editor.SaveCommand.ExecuteAsync(null);
 
         var allProfiles = await ctx.Profiles.GetAllAsync();
@@ -125,20 +125,20 @@ public sealed class Task32ViewModelsTests
         // Empty name.
         ctx.Editor.Name = "   ";
         await ctx.Editor.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("required", ctx.Editor.ValidationError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("không được để trống", ctx.Editor.ValidationError, StringComparison.OrdinalIgnoreCase);
 
         // Portable Core invalid DeviceMemory.
         ctx.Editor.Name = "Valid Name";
         ctx.Editor.SelectedEngineOption = ctx.Editor.EngineOptions.Single(o => o.Value == BrowserEngineType.PortableChromium);
         ctx.Editor.DeviceMemoryGb = 3;
         await ctx.Editor.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("2, 4, 8, or 16", ctx.Editor.ValidationError);
+        Assert.Contains("2, 4, 8 hoặc 16", ctx.Editor.ValidationError);
 
         // Invalid Canvas noise.
         ctx.Editor.DeviceMemoryGb = 8;
         ctx.Editor.CanvasNoiseText = "1.5";
         await ctx.Editor.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("Canvas noise", ctx.Editor.ValidationError);
+        Assert.Contains("Canvas", ctx.Editor.ValidationError);
 
         // Contradictory Windows UA + Apple Silicon GPU.
         ctx.Editor.CanvasNoiseText = "0.42";
@@ -147,7 +147,7 @@ public sealed class Task32ViewModelsTests
         ctx.Editor.WebGlVendor = "Apple Inc.";
         ctx.Editor.WebGlRenderer = "Apple M3 Pro";
         await ctx.Editor.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("Inconsistent fingerprint", ctx.Editor.ValidationError);
+        Assert.Contains("không nhất quán", ctx.Editor.ValidationError, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

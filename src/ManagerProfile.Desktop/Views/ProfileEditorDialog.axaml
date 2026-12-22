@@ -1,40 +1,117 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:enums="using:ManagerProfile.Core.Enums"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.ProfileEditorDialog"
              x:DataType="vm:ProfileEditorViewModel">
-    <Border IsVisible="{Binding IsOpen}"
-            Background="{DynamicResource OverlayBackdropBrush}"
-            Padding="24">
-        <Border Background="{DynamicResource CardBrush}"
+    <UserControl.Styles>
+        <Style Selector="Button.rail-btn">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.rail-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+        </Style>
+        <Style Selector="Button.rail-basic.active">
+            <Setter Property="Background" Value="{DynamicResource DrawerBasicBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerBasicAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-cookie.active">
+            <Setter Property="Background" Value="{DynamicResource DrawerCookieBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerCookieAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-proxy.active">
+            <Setter Property="Background" Value="{DynamicResource DrawerProxyBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerProxyAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-pref.active">
+            <Setter Property="Background" Value="{DynamicResource DrawerPrefBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerPrefAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-fp.active">
+            <Setter Property="Background" Value="{DynamicResource DrawerFpBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerFpAccentBrush}" />
+        </Style>
+        <Style Selector="Button.seg-card">
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.seg-card.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="{DynamicResource ChipBgBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="Margin" Value="0,4,6,0" />
+        </Style>
+        <Style Selector="TextBlock.chip-text">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="{DynamicResource ChipTextBrush}" />
+        </Style>
+        <Style Selector="Border.section-card">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="Button.text-link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Full-screen dimmed backdrop; Slide-over Drawer docked to right edge -->
+    <Grid IsVisible="{Binding IsOpen}"
+          Background="{DynamicResource OverlayBackdropBrush}"
+          x:Name="DrawerOverlayRoot">
+        <Border HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Margin="0,10,10,10"
+                Width="{Binding #DrawerOverlayRoot.Bounds.Width, Converter={x:Static conv:DrawerWidthConverter.Instance}}"
+                Background="{DynamicResource SurfaceBgBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
-                CornerRadius="12"
-                MaxWidth="780"
-                MaxHeight="740"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Center">
+                CornerRadius="14"
+                ClipToBounds="True">
             <Grid RowDefinitions="Auto,*,Auto">
-                <!-- Header -->
+                <!-- Drawer Header -->
                 <Border Grid.Row="0"
-                        BorderBrush="{DynamicResource BorderBrush}"
+                        Background="{DynamicResource CardBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,0,1"
-                        Padding="20,14">
+                        Padding="22,14">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                        <StackPanel Grid.Column="0" Spacing="1">
-                            <TextBlock Text="{Binding Title}"
-                                       FontSize="17"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Chế độ Cơ bản chỉ hiện thông số cần thiết; mở mục Nâng cao nếu cần tinh chỉnh chuyên sâu."
-                                       FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                        </StackPanel>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding Title}"
+                                   FontSize="17"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+
                         <Button Grid.Column="1"
                                 Command="{Binding AutoConfigureAllCommand}"
                                 Padding="12,6"
-                                CornerRadius="6"
+                                CornerRadius="8"
                                 FontSize="12"
                                 FontWeight="SemiBold"
                                 Background="{DynamicResource AccentBgBrush}"
@@ -44,388 +121,297 @@
                                 <PathIcon Width="13" Height="13"
                                           Data="{Binding Source={x:Static vm:AppIconCatalog.Sparkles}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
                                           Foreground="{DynamicResource AccentBrush}" />
-                                <TextBlock Text="Tự cấu hình ngẫu nhiên toàn bộ" />
+                                <TextBlock Text="Tự cấu hình nhanh" />
                             </StackPanel>
                         </Button>
+
                         <Button Grid.Column="2"
-                                Content="Đóng"
                                 Command="{Binding CancelCommand}"
-                                Padding="10,6"
-                                CornerRadius="6"
-                                FontSize="12" />
+                                Width="32" Height="32"
+                                Padding="0"
+                                CornerRadius="8"
+                                Background="Transparent"
+                                ToolTip.Tip="Đóng">
+                            <PathIcon Width="14" Height="14"
+                                      Data="{Binding Source={x:Static vm:AppIconCatalog.CloseX}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
                     </Grid>
                 </Border>
 
-                <!-- Scrollable Form Body -->
-                <ScrollViewer Grid.Row="1" Padding="20,16">
-                    <StackPanel Spacing="14">
-                        <!-- Validation Error -->
-                        <Border IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                Background="{DynamicResource DangerBgBrush}"
-                                BorderBrush="{DynamicResource DangerBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="12,8">
-                            <TextBlock Text="{Binding ValidationError}"
-                                       Foreground="{DynamicResource DangerBrush}"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </Border>
+                <!-- Main Body: Left 5-Icon Anchor Rail + Scrollable Content -->
+                <Grid Grid.Row="1" ColumnDefinitions="60,*">
+                    <!-- 5-Icon Vertical Anchor Rail -->
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource CardBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,0,1,0"
+                            Padding="0,14">
+                        <StackPanel Spacing="10" HorizontalAlignment="Center">
+                            <Button Classes="rail-btn rail-basic"
+                                    Classes.active="{Binding IsBasicActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:DrawerSection.Basic}"
+                                    ToolTip.Tip="Cơ bản">
+                                <PathIcon Width="18" Height="18"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerBasic}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
 
-                        <!-- Auto-config notice -->
-                        <Border IsVisible="{Binding AutoConfigMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                Background="{DynamicResource SuccessBgBrush}"
-                                BorderBrush="{DynamicResource SuccessBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="10,7">
-                            <TextBlock Text="{Binding AutoConfigMessage}"
-                                       Foreground="{DynamicResource SuccessBrush}"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </Border>
+                            <Button Classes="rail-btn rail-cookie"
+                                    Classes.active="{Binding IsCookieActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:DrawerSection.Cookie}"
+                                    ToolTip.Tip="Cookie">
+                                <PathIcon Width="18" Height="18"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerCookie}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
 
-                        <!-- BASIC MODE: Essential fields -->
-                        <Border Background="{DynamicResource SurfaceBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="14">
-                            <StackPanel Spacing="12">
-                                <TextBlock Text="Thông tin cơ bản" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
-                                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Tên Profile *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBox Text="{Binding Name}" Watermark="VD: Shop US #01" FontSize="13" />
+                            <Button Classes="rail-btn rail-proxy"
+                                    Classes.active="{Binding IsProxyActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:DrawerSection.Proxy}"
+                                    ToolTip.Tip="Proxy">
+                                <PathIcon Width="18" Height="18"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerProxy}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+
+                            <Button Classes="rail-btn rail-pref"
+                                    Classes.active="{Binding IsPreferenceActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:DrawerSection.Preference}"
+                                    ToolTip.Tip="Tùy chọn &amp; Tài nguyên">
+                                <PathIcon Width="18" Height="18"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerPreference}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+
+                            <Button Classes="rail-btn rail-fp"
+                                    Classes.active="{Binding IsFingerprintActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:DrawerSection.Fingerprint}"
+                                    ToolTip.Tip="Fingerprint (Vân tay trình duyệt)">
+                                <PathIcon Width="18" Height="18"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.DrawerFingerprint}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Scrollable Sections -->
+                    <ScrollViewer Grid.Column="1" x:Name="DrawerScrollViewer" Padding="20,16">
+                        <StackPanel Spacing="18">
+                            <!-- Validation & Auto-config Notices -->
+                            <Border IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    Background="{DynamicResource DangerBgBrush}"
+                                    BorderBrush="{DynamicResource DangerBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12,9">
+                                <TextBlock Text="{Binding ValidationError}"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <Border IsVisible="{Binding AutoConfigMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    Background="{DynamicResource SuccessBgBrush}"
+                                    BorderBrush="{DynamicResource SuccessBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12,8">
+                                <TextBlock Text="{Binding AutoConfigMessage}"
+                                           Foreground="{DynamicResource SuccessBrush}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <!-- 1. BASIC SECTION -->
+                            <StackPanel x:Name="SectionBasic" Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="2" Background="{DynamicResource DrawerBasicAccentBrush}" />
+                                    <TextBlock Text="Cơ bản" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+
+                                <Border Classes="section-card">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" RowDefinitions="Auto,Auto" RowSpacing="12">
+                                            <!-- Name with 0/100 live counter -->
+                                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="5">
+                                                <TextBlock Text="Tên hồ sơ *" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <Border Background="{DynamicResource InputBgBrush}"
+                                                        BorderBrush="{DynamicResource BorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="6,2">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <TextBox Grid.Column="0"
+                                                                 Text="{Binding Name}"
+                                                                 MaxLength="100"
+                                                                 Watermark="Nhập tên hồ sơ..."
+                                                                 BorderThickness="0"
+                                                                 Background="Transparent"
+                                                                 FontSize="13" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding NameCounterText}"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="4,0,6,0" />
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <!-- Tags -->
+                                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="5">
+                                                <TextBlock Text="Thẻ (Tags)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <Border Background="{DynamicResource InputBgBrush}"
+                                                        BorderBrush="{DynamicResource BorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="8,5"
+                                                        MinHeight="38">
+                                                    <Grid>
+                                                        <TextBlock IsVisible="{Binding HasNoTags}"
+                                                                   Text="Chưa có thẻ nào trong kho."
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   VerticalAlignment="Center" />
+                                                        <ItemsControl ItemsSource="{Binding TagOptions}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:SelectableGuidItem">
+                                                                    <CheckBox Content="{Binding Label}"
+                                                                              IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                              Margin="0,0,10,2"
+                                                                              FontSize="12" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <!-- Group -->
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="5">
+                                                <TextBlock Text="Nhóm (Group)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <ComboBox ItemsSource="{Binding GroupOptions}"
+                                                          SelectedItem="{Binding SelectedGroupOption}"
+                                                          HorizontalAlignment="Stretch"
+                                                          FontSize="13" />
+                                            </StackPanel>
+
+                                            <!-- Remark / Notes -->
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="5">
+                                                <TextBlock Text="Ghi chú (Remark)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding Notes}"
+                                                         Watermark="Ghi chú ngắn cho hồ sơ..."
+                                                         FontSize="13" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Open URL (StartupUrls multiline) -->
+                                        <StackPanel Spacing="5">
+                                            <TextBlock Text="URL mở sẵn (Open URL)"
+                                                       FontSize="12"
+                                                       FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       ToolTip.Tip="Nhập mỗi dòng 1 URL bắt đầu bằng http:// hoặc https:// để tự mở tab khi khởi chạy hồ sơ." />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBox Grid.Column="0"
+                                                         Text="{Binding StartupUrlsText}"
+                                                         AcceptsReturn="True"
+                                                         Height="78"
+                                                         Watermark="1. Chỉ hỗ trợ tiền tố http:// hoặc https://&#10;2. Nhấn Enter để xuống dòng cho mỗi URL"
+                                                         FontSize="12" />
+                                                <Button Grid.Column="1"
+                                                        Command="{Binding NormalizeStartupUrlsCommand}"
+                                                        Width="32" Height="32"
+                                                        Padding="0"
+                                                        CornerRadius="16"
+                                                        VerticalAlignment="Center"
+                                                        Background="{DynamicResource BadgeBgBrush}"
+                                                        ToolTip.Tip="Chuẩn hóa và kiểm tra danh sách URL">
+                                                    <PathIcon Width="13" Height="13"
+                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Plus}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                              Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Button>
+                                            </Grid>
+                                            <TextBlock Text="{Binding StartupUrlsHint}"
+                                                       IsVisible="{Binding StartupUrlsHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
                                     </StackPanel>
-
-                                    <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
-                                        <TextBlock Text="Loại trình duyệt"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   ToolTip.Tip="Portable Chromium hỗ trợ giả lập sâu tầng C++ (Canvas/WebGL/Audio/WebRTC). Các trình duyệt hệ thống dùng CDP override." />
-                                        <ComboBox ItemsSource="{Binding EngineOptions}"
-                                                  SelectedItem="{Binding SelectedEngineOption}"
-                                                  HorizontalAlignment="Stretch"
-                                                  FontSize="13" />
-                                        <TextBlock Text="{Binding EngineReadinessHint}"
-                                                   IsVisible="{Binding EngineReadinessHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                                   FontSize="11"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Nhóm (Group)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <ComboBox ItemsSource="{Binding GroupOptions}"
-                                                  SelectedItem="{Binding SelectedGroupOption}"
-                                                  HorizontalAlignment="Stretch"
-                                                  FontSize="13" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                                        <TextBlock Text="Proxy (Local Proxy Bridge)"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   ToolTip.Tip="Tự động tạo cầu nối xác thực ngầm trên 127.0.0.1 để trình duyệt không bao giờ hiện popup nhập mật khẩu Proxy." />
-                                        <ComboBox ItemsSource="{Binding ProxyOptions}"
-                                                  SelectedItem="{Binding SelectedProxyOption}"
-                                                  HorizontalAlignment="Stretch"
-                                                  FontSize="13" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Trang khởi động (Startup URL)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBox Text="{Binding StartupUrl}" Watermark="https://..." FontSize="12" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
-                                        <TextBlock Text="Ghi chú" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBox Text="{Binding Notes}" Watermark="Ghi chú tài khoản..." FontSize="12" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <!-- Brave Specific Options -->
-                                <Border IsVisible="{Binding IsBraveSelected}"
-                                        Background="{DynamicResource BadgeBgBrush}"
-                                        CornerRadius="8"
-                                        Padding="10,8">
-                                    <CheckBox Content="Tắt Brave Shields &amp; Rewards khi mở"
-                                              IsChecked="{Binding DisableBraveShieldsAndRewards}"
-                                              FontSize="12"
-                                              Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </Border>
                             </StackPanel>
-                        </Border>
 
-                        <!-- ADVANCED MODE: Collapsible Expander -->
-                        <Expander IsExpanded="{Binding IsAdvancedExpanded, Mode=TwoWay}"
-                                  HorizontalAlignment="Stretch"
-                                  Padding="12">
-                            <Expander.Header>
+                            <!-- 2. COOKIE SECTION -->
+                            <StackPanel x:Name="SectionCookie" Spacing="10">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <PathIcon Width="15" Height="15"
-                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Sliders}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
-                                              Foreground="{DynamicResource AccentBrush}" />
-                                    <TextBlock Text="Tùy chỉnh nâng cao (Chuyên gia)"
-                                               FontSize="13"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="• Fingerprint, WebGL, WebRTC, Giới hạn RAM, Cookie, Extension"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
+                                    <Border Width="3" Height="16" CornerRadius="2" Background="{DynamicResource DrawerCookieAccentBrush}" />
+                                    <TextBlock Text="Cookie" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
-                            </Expander.Header>
 
-                            <StackPanel Spacing="14" Margin="0,12,0,0">
-                                <!-- Fingerprint Profile -->
-                                <Border Background="{DynamicResource CardBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="14">
+                                <Border Classes="section-card">
                                     <StackPanel Spacing="10">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel Grid.Column="0" Spacing="1">
-                                                <TextBlock Text="Fingerprint (Vân tay trình duyệt)"
-                                                           FontSize="13"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock Text="Tự động giữ nhất quán giữa hệ điều hành, User-Agent, GPU WebGL và font chữ."
-                                                           FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </StackPanel>
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="Cookie (JSON / Netscape)"
+                                                       FontSize="12"
+                                                       FontWeight="Medium"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                                             <Button Grid.Column="1"
-                                                    Command="{Binding RandomFingerprintCommand}"
-                                                    Padding="12,5"
-                                                    CornerRadius="6"
-                                                    FontSize="12"
-                                                    Background="{DynamicResource AccentBgBrush}"
+                                                    Classes="text-link"
                                                     Foreground="{DynamicResource AccentBrush}"
-                                                    FontWeight="SemiBold">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <PathIcon Width="13" Height="13"
-                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                    Click="OnPasteCookieClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <PathIcon Width="12" Height="12"
+                                                              Data="{Binding Source={x:Static vm:AppIconCatalog.Paste}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
                                                               Foreground="{DynamicResource AccentBrush}" />
-                                                    <TextBlock Text="Random Fingerprint" />
+                                                    <TextBlock Text="Dán" />
                                                 </StackPanel>
                                             </Button>
+                                            <Button Grid.Column="2"
+                                                    Classes="text-link"
+                                                    Foreground="{DynamicResource DangerBrush}"
+                                                    Command="{Binding ClearCookieTextCommand}"
+                                                    Content="Xóa" />
                                         </Grid>
 
-                                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                                            <StackPanel Grid.Column="0" Spacing="4">
-                                                <TextBlock Text="Hệ điều hành giả lập" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <ComboBox ItemsSource="{Binding OsOptions}"
-                                                          SelectedItem="{Binding SelectedOsOption}"
-                                                          HorizontalAlignment="Stretch"
-                                                          FontSize="12" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Spacing="4">
-                                                <TextBlock Text="Múi giờ (Timezone)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding Timezone}" FontSize="12" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Spacing="4">
-                                                <TextBlock Text="Ngôn ngữ (Locale)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding Locale}" FontSize="12" />
-                                            </StackPanel>
-                                        </Grid>
+                                        <TextBox Text="{Binding CookieContentText}"
+                                                 AcceptsReturn="True"
+                                                 Height="92"
+                                                 Watermark="Tùy chọn: dán mảng JSON [{&quot;name&quot;:&quot;...&quot;,&quot;value&quot;:&quot;...&quot;,&quot;domain&quot;:&quot;...&quot;}] hoặc định dạng Netscape cookies.txt"
+                                                 FontSize="12" />
 
-                                        <StackPanel Spacing="4">
-                                            <TextBlock Text="User-Agent" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding UserAgent}" FontSize="11" IsReadOnly="{Binding !IsPortableCoreSelected}" />
-                                        </StackPanel>
-
-                                        <!-- Portable Core C++ Antidetect Settings -->
-                                        <StackPanel IsVisible="{Binding IsPortableCoreSelected}" Spacing="10" Margin="0,6,0,0">
-                                            <Separator />
-                                            <TextBlock Text="Thông số Antidetect tầng C++ (chỉ Portable Chromium)"
-                                                       FontSize="12"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource AccentBrush}" />
-
-                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
-                                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3">
-                                                    <TextBlock Text="Phiên bản lõi Portable" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <ComboBox ItemsSource="{Binding PortableCoreOptions}"
-                                                              SelectedItem="{Binding SelectedPortableCoreOption}"
-                                                              HorizontalAlignment="Stretch"
-                                                              FontSize="12" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
-                                                    <TextBlock Text="Fingerprint Seed" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding FingerprintSeed}" FontSize="12" />
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
-                                                    <TextBlock Text="WebGL Vendor" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding WebGlVendor}" FontSize="11" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3">
-                                                    <TextBlock Text="WebGL Renderer" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding WebGlRenderer}" FontSize="11" />
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Row="2" Grid.Column="0" Spacing="3">
-                                                    <TextBlock Text="Số nhân CPU (Cores)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <NumericUpDown Value="{Binding HardwareConcurrency}" Minimum="1" Maximum="64" Increment="1" FormatString="0" FontSize="12" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3">
-                                                    <TextBlock Text="RAM thiết bị (GB)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <ComboBox ItemsSource="{Binding DeviceMemoryOptions}"
-                                                              SelectedItem="{Binding DeviceMemoryGb}"
-                                                              HorizontalAlignment="Stretch"
-                                                              FontSize="12" />
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Spacing="3">
-                                                    <TextBlock Text="Chính sách WebRTC (chống rò rỉ IP thật)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <ComboBox ItemsSource="{Binding WebRtcPolicyOptions}"
-                                                              SelectedItem="{Binding SelectedWebRtcOption}"
-                                                              HorizontalAlignment="Stretch"
-                                                              FontSize="12" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                                                <StackPanel Grid.Column="0" Spacing="3">
-                                                    <TextBlock Text="Canvas Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding CanvasNoiseText}" FontSize="11" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Spacing="3">
-                                                    <TextBlock Text="Audio Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding AudioNoiseText}" FontSize="11" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2" Spacing="3">
-                                                    <TextBlock Text="ClientRects Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding ClientRectsNoiseText}" FontSize="11" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Tags & Extensions -->
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                                    <Border Grid.Column="0"
-                                            Background="{DynamicResource CardBrush}"
-                                            BorderBrush="{DynamicResource BorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="8"
-                                            Padding="12">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Text="Thẻ (Tags)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <ItemsControl ItemsSource="{Binding TagOptions}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:SelectableGuidItem">
-                                                        <CheckBox Content="{Binding Label}"
-                                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                                  Margin="0,0,12,4"
-                                                                  FontSize="12" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <Border Grid.Column="1"
-                                            Background="{DynamicResource CardBrush}"
-                                            BorderBrush="{DynamicResource BorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="8"
-                                            Padding="12">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Text="Extension đính kèm" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <ItemsControl ItemsSource="{Binding ExtensionOptions}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:SelectableGuidItem">
-                                                        <CheckBox Content="{Binding Label}"
-                                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                                  Margin="0,0,0,4"
-                                                                  FontSize="12" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-
-                                <!-- Resource Limits -->
-                                <Border Background="{DynamicResource CardBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="12">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Giới hạn tài nguyên &amp; Chặn nội dung nặng" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <WrapPanel Orientation="Horizontal">
-                                            <CheckBox Content="Chặn ảnh" IsChecked="{Binding BlockImages}" Margin="0,0,14,4" FontSize="12" />
-                                            <CheckBox Content="Chặn Video/Audio" IsChecked="{Binding BlockMedia}" Margin="0,0,14,4" FontSize="12" />
-                                            <CheckBox Content="Chặn Font nặng" IsChecked="{Binding BlockFonts}" Margin="0,0,14,4" FontSize="12" />
-                                            <CheckBox Content="Tắt GPU" IsChecked="{Binding DisableGpu}" Margin="0,0,0,4" FontSize="12" />
-                                        </WrapPanel>
-                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                            <StackPanel Grid.Column="0" Spacing="3">
-                                                <TextBlock Text="Mức ưu tiên CPU" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <ComboBox ItemsSource="{Binding CpuPriorityOptions}"
-                                                          SelectedItem="{Binding SelectedCpuPriorityOption}"
-                                                          HorizontalAlignment="Stretch"
-                                                          FontSize="12" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Spacing="3">
-                                                <TextBlock Text="Trần RAM MB (0 = không giới hạn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <NumericUpDown Value="{Binding MaxMemoryMb}" Minimum="0" Maximum="65536" Increment="64" FormatString="0" FontSize="12" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="URL pattern chặn thêm (mỗi dòng 1 mẫu)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding BlockedUrlPatternsText}"
-                                                     AcceptsReturn="True"
-                                                     Height="54"
-                                                     Watermark="*doubleclick.net*&#10;*googletagmanager.com*"
-                                                     FontSize="11" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Cookies Import / Export -->
-                                <Border Background="{DynamicResource CardBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="12">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Import / Export Cookies" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <Grid ColumnDefinitions="190,*,Auto,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="185,*,Auto,Auto" ColumnSpacing="8">
                                             <ComboBox Grid.Column="0"
                                                       ItemsSource="{Binding CookieFormatOptions}"
                                                       SelectedItem="{Binding SelectedCookieFormatOption}"
                                                       FontSize="12" />
                                             <TextBox Grid.Column="1"
                                                      Text="{Binding CookieFilePath}"
-                                                     Watermark="/path/to/cookies.json hoặc cookies.txt"
+                                                     Watermark="Hoặc chọn đường dẫn file cookies.json / cookies.txt..."
                                                      FontSize="12" />
                                             <Button Grid.Column="2"
-                                                    Content="Import"
+                                                    Content="Nhập file"
                                                     Command="{Binding ImportCookiesCommand}"
                                                     IsEnabled="{Binding CanManageCookiesNow}"
                                                     Padding="10,5"
-                                                    CornerRadius="6"
+                                                    CornerRadius="8"
                                                     FontSize="12" />
                                             <Button Grid.Column="3"
-                                                    Content="Export"
+                                                    Content="Xuất file"
                                                     Command="{Binding ExportCookiesCommand}"
                                                     IsEnabled="{Binding CanManageCookiesNow}"
                                                     Padding="10,5"
-                                                    CornerRadius="6"
+                                                    CornerRadius="8"
                                                     FontSize="12" />
                                         </Grid>
+
                                         <TextBlock Text="{Binding CookieStatusMessage}"
                                                    IsVisible="{Binding CookieStatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                                    FontSize="11"
@@ -433,31 +419,529 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                        </Expander>
-                    </StackPanel>
-                </ScrollViewer>
 
-                <!-- Footer -->
+                            <!-- 3. PROXY SECTION -->
+                            <StackPanel x:Name="SectionProxy" Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="2" Background="{DynamicResource DrawerProxyAccentBrush}" />
+                                    <TextBlock Text="Proxy" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+
+                                <Border Classes="section-card">
+                                    <StackPanel Spacing="12">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Phương thức kết nối" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <RadioButton Content="Trực tiếp (Không Proxy)"
+                                                             GroupName="ProxyModeGroup"
+                                                             IsChecked="{Binding IsProxyDirect, Mode=TwoWay}"
+                                                             Margin="0,0,18,4"
+                                                             FontSize="12" />
+                                                <RadioButton Content="Chọn từ Kho Proxy"
+                                                             GroupName="ProxyModeGroup"
+                                                             IsChecked="{Binding IsProxyFromPool, Mode=TwoWay}"
+                                                             Margin="0,0,18,4"
+                                                             FontSize="12" />
+                                                <RadioButton Content="Nhập nhanh Proxy"
+                                                             GroupName="ProxyModeGroup"
+                                                             IsChecked="{Binding IsProxyQuickManual, Mode=TwoWay}"
+                                                             Margin="0,0,0,4"
+                                                             FontSize="12" />
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <!-- From Pool -->
+                                        <StackPanel IsVisible="{Binding IsProxyFromPool}" Spacing="5">
+                                            <TextBlock Text="Chọn Proxy trong kho" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <ComboBox ItemsSource="{Binding ProxyOptions}"
+                                                      SelectedItem="{Binding SelectedProxyOption}"
+                                                      HorizontalAlignment="Stretch"
+                                                      FontSize="13" />
+                                        </StackPanel>
+
+                                        <!-- Quick Manual Proxy -->
+                                        <Grid IsVisible="{Binding IsProxyQuickManual}"
+                                              ColumnDefinitions="*,*"
+                                              ColumnSpacing="14"
+                                              RowDefinitions="Auto,Auto,Auto"
+                                              RowSpacing="10">
+                                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                                                <TextBlock Text="Loại Proxy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <ComboBox ItemsSource="{Binding QuickProxyTypeOptions}"
+                                                          SelectedItem="{Binding SelectedQuickProxyTypeOption}"
+                                                          HorizontalAlignment="Stretch"
+                                                          FontSize="12" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Cổng (Port) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding QuickProxyPortText}" Watermark="VD: 8080" FontSize="12" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
+                                                <TextBlock Text="Máy chủ (Host / IP) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding QuickProxyHost}" Watermark="VD: 123.45.67.89 hoặc proxy.domain.com" FontSize="12" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                                                <TextBlock Text="Tài khoản (tùy chọn)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding QuickProxyUsername}" FontSize="12" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Mật khẩu (tùy chọn)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding QuickProxyPassword}" PasswordChar="•" FontSize="12" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock IsVisible="{Binding IsProxyDirect}"
+                                                   Text="Trình duyệt sẽ kết nối trực tiếp bằng mạng của máy hiện tại."
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 4. PREFERENCE & DATA SYNC SECTION -->
+                            <StackPanel x:Name="SectionPreference" Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="2" Background="{DynamicResource DrawerPrefAccentBrush}" />
+                                    <TextBlock Text="Tùy chọn &amp; Tài nguyên" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+
+                                <!-- Card: Browsing & Loading -->
+                                <Border Classes="section-card">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock Text="Duyệt web &amp; Tải trang" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="Chặn ảnh" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="Tắt tải hình ảnh để tiết kiệm băng thông và tăng tốc mở trang." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding BlockImages}" OnContent="" OffContent="" />
+                                        </Grid>
+
+                                        <!-- Brave Specific Toggle -->
+                                        <Grid IsVisible="{Binding IsBraveSelected}" ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="Tắt Brave Shields &amp; Rewards" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="Hạn chế Brave can thiệp script khi mở tự động." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding DisableBraveShieldsAndRewards}" OnContent="" OffContent="" />
+                                        </Grid>
+
+                                        <Expander IsExpanded="{Binding IsMoreLoadingSettingsExpanded, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch"
+                                                  Padding="10,8">
+                                            <Expander.Header>
+                                                <TextBlock Text="Cài đặt thêm"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentBrush}" />
+                                            </Expander.Header>
+                                            <StackPanel Spacing="12" Margin="0,10,0,0">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Chặn Video / Audio (Media)" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding BlockMedia}" OnContent="" OffContent="" />
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Chặn Font chữ nặng" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding BlockFonts}" OnContent="" OffContent="" />
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Tắt tăng tốc GPU" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding DisableGpu}" OnContent="" OffContent="" />
+                                                </Grid>
+
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                                    <StackPanel Grid.Column="0" Spacing="4">
+                                                        <TextBlock Text="Mức ưu tiên CPU" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <ComboBox ItemsSource="{Binding CpuPriorityOptions}"
+                                                                  SelectedItem="{Binding SelectedCpuPriorityOption}"
+                                                                  HorizontalAlignment="Stretch"
+                                                                  FontSize="12" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock Text="Giới hạn RAM MB (0 = không giới hạn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <NumericUpDown Value="{Binding MaxMemoryMb}" Minimum="0" Maximum="65536" Increment="64" FormatString="0" FontSize="12" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="URL pattern chặn thêm (mỗi dòng 1 mẫu)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBox Text="{Binding BlockedUrlPatternsText}"
+                                                             AcceptsReturn="True"
+                                                             Height="54"
+                                                             Watermark="*doubleclick.net*&#10;*googletagmanager.com*"
+                                                             FontSize="11" />
+                                                </StackPanel>
+
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="Tiện ích mở rộng (Extensions)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBlock IsVisible="{Binding HasNoExtensions}"
+                                                               Text="Chưa có Extension nào được thêm vào kho."
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <ItemsControl ItemsSource="{Binding ExtensionOptions}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:SelectableGuidItem">
+                                                                <CheckBox Content="{Binding Label}"
+                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                          Margin="0,0,0,4"
+                                                                          FontSize="12" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Expander>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Card: Data Sync -->
+                                <Border Classes="section-card">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock Text="Đồng bộ dữ liệu" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                                        <Border Background="{DynamicResource WarningBgBrush}"
+                                                BorderBrush="{DynamicResource SoftNoticeBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="12,9">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon Width="15" Height="15"
+                                                          VerticalAlignment="Top"
+                                                          Margin="0,1,0,0"
+                                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Info}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                          Foreground="{DynamicResource WarningBrush}" />
+                                                <TextBlock Text="Khi bạn thực hiện Cloud Push/Pull (S3 / Cloudflare R2 / SFTP), dữ liệu cấu hình và cookie của hồ sơ sẽ được đóng gói gọn (tự loại bỏ cache). Hãy kiểm tra cấu hình Cloud trong mục Cài đặt."
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource WarningBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Width="520" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="Ghi nhớ ưu tiên đồng bộ Cloud" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="Đánh dấu hồ sơ này sẵn sàng cho thao tác đồng bộ Cloud." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloudSyncOptIn}" OnContent="" OffContent="" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 5. FINGERPRINT SECTION -->
+                            <StackPanel x:Name="SectionFingerprint" Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="2" Background="{DynamicResource DrawerFpAccentBrush}" />
+                                    <TextBlock Text="Fingerprint" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+
+                                <!-- Card: Browser & OS (Segmented Cards) -->
+                                <Border Classes="section-card">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock Text="Trình duyệt &amp; Hệ điều hành" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Trình duyệt" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Button Classes="seg-card"
+                                                        Classes.selected="{Binding IsEnginePortable}"
+                                                        Command="{Binding SelectEngineCommand}"
+                                                        CommandParameter="{x:Static enums:BrowserEngineType.PortableChromium}"
+                                                        Margin="0,0,8,6">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <PathIcon Width="14" Height="14" Data="{Binding Source={x:Static vm:AppIconCatalog.NavBrowserCores}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                        <TextBlock Text="Core nhẹ" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="seg-card"
+                                                        Classes.selected="{Binding IsEngineChrome}"
+                                                        Command="{Binding SelectEngineCommand}"
+                                                        CommandParameter="{x:Static enums:BrowserEngineType.Chrome}"
+                                                        Margin="0,0,8,6">
+                                                    <TextBlock Text="Chrome" />
+                                                </Button>
+                                                <Button Classes="seg-card"
+                                                        Classes.selected="{Binding IsEngineEdge}"
+                                                        Command="{Binding SelectEngineCommand}"
+                                                        CommandParameter="{x:Static enums:BrowserEngineType.Edge}"
+                                                        Margin="0,0,8,6">
+                                                    <TextBlock Text="Edge" />
+                                                </Button>
+                                                <Button Classes="seg-card"
+                                                        Classes.selected="{Binding IsEngineBrave}"
+                                                        Command="{Binding SelectEngineCommand}"
+                                                        CommandParameter="{x:Static enums:BrowserEngineType.Brave}"
+                                                        Margin="0,0,8,6">
+                                                    <TextBlock Text="Brave" />
+                                                </Button>
+                                                <Button Classes="seg-card"
+                                                        Classes.selected="{Binding IsEngineCocCoc}"
+                                                        Command="{Binding SelectEngineCommand}"
+                                                        CommandParameter="{x:Static enums:BrowserEngineType.CocCoc}"
+                                                        Margin="0,0,0,6">
+                                                    <TextBlock Text="Cốc Cốc" />
+                                                </Button>
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding EngineReadinessHint}"
+                                                       IsVisible="{Binding EngineReadinessHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                                            <StackPanel Grid.Column="0" Spacing="6">
+                                                <TextBlock Text="Hệ điều hành" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Classes="seg-card"
+                                                            Classes.selected="{Binding IsOsWindows}"
+                                                            Command="{Binding SelectOsCommand}"
+                                                            CommandParameter="{x:Static enums:FingerprintOs.Windows}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <PathIcon Width="13" Height="13" Data="{Binding Source={x:Static vm:AppIconCatalog.OsWindows}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                            <TextBlock Text="Windows" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="seg-card"
+                                                            Classes.selected="{Binding IsOsMacOs}"
+                                                            Command="{Binding SelectOsCommand}"
+                                                            CommandParameter="{x:Static enums:FingerprintOs.MacOS}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <PathIcon Width="13" Height="13" Data="{Binding Source={x:Static vm:AppIconCatalog.OsMacOs}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                            <TextBlock Text="macOS" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="seg-card"
+                                                            Classes.selected="{Binding IsOsLinux}"
+                                                            Command="{Binding SelectOsCommand}"
+                                                            CommandParameter="{x:Static enums:FingerprintOs.Linux}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <PathIcon Width="13" Height="13" Data="{Binding Source={x:Static vm:AppIconCatalog.OsLinux}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                                                            <TextBlock Text="Linux" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" IsVisible="{Binding IsPortableCoreSelected}" Spacing="6">
+                                                <TextBlock Text="Phiên bản lõi" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <ComboBox ItemsSource="{Binding PortableCoreOptions}"
+                                                          SelectedItem="{Binding SelectedPortableCoreOption}"
+                                                          HorizontalAlignment="Stretch"
+                                                          FontSize="12" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- User Agent Box with inline Đổi nhanh button -->
+                                        <StackPanel Spacing="5">
+                                            <TextBlock Text="User Agent" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <Border Background="{DynamicResource InputBgBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="10"
+                                                    Padding="12,8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                    <TextBox Grid.Column="0"
+                                                             Text="{Binding UserAgent}"
+                                                             IsReadOnly="{Binding !IsPortableCoreSelected}"
+                                                             TextWrapping="Wrap"
+                                                             BorderThickness="0"
+                                                             Background="Transparent"
+                                                             FontSize="11" />
+                                                    <Button Grid.Column="1"
+                                                            Classes="text-link"
+                                                            Foreground="{DynamicResource AccentBrush}"
+                                                            Command="{Binding RandomFingerprintCommand}"
+                                                            VerticalAlignment="Bottom">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <PathIcon Width="13" Height="13"
+                                                                      Data="{Binding Source={x:Static vm:AppIconCatalog.Refresh}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                                      Foreground="{DynamicResource AccentBrush}" />
+                                                            <TextBlock Text="Đổi nhanh" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Accordion 1: Region & Network (Collapsed by default with summary chips) -->
+                                <Expander IsExpanded="False" HorizontalAlignment="Stretch" Padding="14,10">
+                                    <Expander.Header>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Khu vực &amp; Mạng" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Timezone" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Language" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="WebRTC" /></Border>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" Margin="0,12,0,0">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="Múi giờ (Timezone)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding Timezone}" FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock Text="Ngôn ngữ (Locale)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding Locale}" FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="Chính sách WebRTC" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <ComboBox ItemsSource="{Binding WebRtcPolicyOptions}"
+                                                      SelectedItem="{Binding SelectedWebRtcOption}"
+                                                      HorizontalAlignment="Stretch"
+                                                      FontSize="12" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander>
+
+                                <!-- Accordion 2: Display & Graphics -->
+                                <Expander IsExpanded="False" HorizontalAlignment="Stretch" Padding="14,10">
+                                    <Expander.Header>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Hiển thị &amp; Đồ họa" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Window Size" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Resolution" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Fonts" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Canvas" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="WebGL" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="ClientRects" /></Border>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel Spacing="10" Margin="0,12,0,0">
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                            <StackPanel Grid.Column="0" Spacing="3">
+                                                <TextBlock Text="WebGL Vendor" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding WebGlVendor}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="3">
+                                                <TextBlock Text="WebGL Renderer" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding WebGlRenderer}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                            <StackPanel Grid.Column="0" Spacing="3">
+                                                <TextBlock Text="Canvas Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding CanvasNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="3">
+                                                <TextBlock Text="ClientRects Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBox Text="{Binding ClientRectsNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Expander>
+
+                                <!-- Accordion 3: Audio & Devices -->
+                                <Expander IsExpanded="False" HorizontalAlignment="Stretch" Padding="14,10">
+                                    <Expander.Header>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Âm thanh &amp; Thiết bị" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="AudioContext" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Seed" /></Border>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="AudioContext Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding AudioNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Fingerprint Seed" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding FingerprintSeed}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander>
+
+                                <!-- Accordion 4: Hardware & Advanced -->
+                                <Expander IsExpanded="False" HorizontalAlignment="Stretch" Padding="14,10">
+                                    <Expander.Header>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Phần cứng &amp; Nâng cao" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Hardware Concurrency" /></Border>
+                                                <Border Classes="chip"><TextBlock Classes="chip-text" Text="Device Memory" /></Border>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Số nhân CPU (Cores)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <NumericUpDown Value="{Binding HardwareConcurrency}"
+                                                           IsEnabled="{Binding IsPortableCoreSelected}"
+                                                           Minimum="1"
+                                                           Maximum="64"
+                                                           Increment="1"
+                                                           FormatString="0"
+                                                           FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="RAM thiết bị (GB)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <ComboBox ItemsSource="{Binding DeviceMemoryOptions}"
+                                                      SelectedItem="{Binding DeviceMemoryGb}"
+                                                      IsEnabled="{Binding IsPortableCoreSelected}"
+                                                      HorizontalAlignment="Stretch"
+                                                      FontSize="12" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Sticky Footer -->
                 <Border Grid.Row="2"
-                        BorderBrush="{DynamicResource BorderBrush}"
+                        Background="{DynamicResource CardBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="20,12">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                        <Button Content="Hủy"
-                                Command="{Binding CancelCommand}"
-                                Padding="16,7"
-                                CornerRadius="6" />
-                        <Button Content="Lưu Profile"
-                                Command="{Binding SaveCommand}"
-                                IsEnabled="{Binding !IsSaving}"
-                                Padding="18,7"
-                                CornerRadius="6"
+                        Padding="22,12">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                        <Button Grid.Column="0"
+                                Command="{Binding RandomFingerprintCommand}"
+                                Padding="16,8"
+                                CornerRadius="10"
                                 Background="{DynamicResource AccentBrush}"
                                 Foreground="{DynamicResource AccentForegroundBrush}"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                ToolTip.Tip="Sinh lại bộ vân tay trình duyệt nhất quán cho lõi và hệ điều hành đang chọn">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <PathIcon Width="14" Height="14"
+                                          Data="{Binding Source={x:Static vm:AppIconCatalog.Shuffle}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                          Foreground="{DynamicResource AccentForegroundBrush}" />
+                                <TextBlock Text="Ngẫu nhiên Fingerprint" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Column="2"
+                                Content="Hủy"
+                                Command="{Binding CancelCommand}"
+                                Padding="18,8"
+                                CornerRadius="10"
+                                FontSize="13" />
+
+                        <Button Grid.Column="3"
+                                Content="Xác nhận"
+                                Command="{Binding SaveCommand}"
+                                IsEnabled="{Binding !IsSaving}"
+                                Padding="20,8"
+                                CornerRadius="10"
+                                Background="{DynamicResource AccentBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}"
+                                FontSize="13"
                                 FontWeight="SemiBold" />
-                    </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Border>
-    </Border>
+    </Grid>
 </UserControl>
