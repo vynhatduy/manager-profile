@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ManagerProfile.Core\ManagerProfile.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ManagerProfile.Infra.Tests" />
+  </ItemGroup>
 </Project>

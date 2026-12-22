@@ -3,6 +3,7 @@ using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Platform.Browsers;
+using ManagerProfile.Platform.Processes;
 
 namespace ManagerProfile.Infrastructure.Launching;
 
@@ -12,10 +13,14 @@ public sealed class ChromiumLauncher : IBrowserLauncher
     private readonly IChromiumArgumentBuilder _argumentBuilder;
     private readonly DebugPortAllocator _portAllocator;
     private readonly Func<ICdpClient> _cdpClientFactory;
-    private readonly IBrowserProcessStarter _processStarter;
+    private readonly IBrowserProcessStarter? _processStarter;
+    private readonly IProcessManager? _processManager;
+    private readonly bool _ownsProcessManager;
+    private readonly IProfileRepository? _profileRepository;
     private readonly IFileSystemProbe _fileSystemProbe;
     private readonly ChromiumLauncherOptions _options;
     private readonly ConcurrentDictionary<Guid, BrowserLaunchSession> _sessions = new();
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _statusGates = new();
 
     public ChromiumLauncher(
         ILocalProxyBridge proxyBridge,
@@ -24,7 +29,9 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         Func<ICdpClient>? cdpClientFactory = null,
         IBrowserProcessStarter? processStarter = null,
         IFileSystemProbe? fileSystemProbe = null,
-        ChromiumLauncherOptions? options = null)
+        ChromiumLauncherOptions? options = null,
+        IProcessManager? processManager = null,
+        IProfileRepository? profileRepository = null)
     {
         ArgumentNullException.ThrowIfNull(proxyBridge);
 
@@ -32,15 +39,82 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         _argumentBuilder = argumentBuilder ?? new ChromiumArgumentBuilder();
         _portAllocator = portAllocator ?? new DebugPortAllocator();
         _cdpClientFactory = cdpClientFactory ?? (() => new CdpClient());
-        _processStarter = processStarter ?? new SystemBrowserProcessStarter();
         _fileSystemProbe = fileSystemProbe ?? new SystemFileSystemProbe();
         _options = options ?? new ChromiumLauncherOptions();
+        _profileRepository = profileRepository;
+
+        if (processManager is not null)
+        {
+            _processManager = processManager;
+            _ownsProcessManager = false;
+            _processStarter = processStarter;
+        }
+        else if (processStarter is not null)
+        {
+            _processManager = null;
+            _ownsProcessManager = false;
+            _processStarter = processStarter;
+        }
+        else
+        {
+            _processManager = ProcessManagerFactory.Create();
+            _ownsProcessManager = true;
+            _processStarter = null;
+        }
     }
+
+    public event EventHandler<BrowserSessionStoppedEventArgs>? SessionStopped;
 
     public IReadOnlyList<IBrowserLaunchSession> ActiveSessions => _sessions.Values.Cast<IBrowserLaunchSession>().ToArray();
 
     public IBrowserLaunchSession? GetSession(Guid profileId) =>
         _sessions.TryGetValue(profileId, out var session) ? session : null;
+
+    public ManagedProcessSnapshot? GetProcessSnapshot(Guid profileId)
+    {
+        if (_processManager is not null)
+        {
+            return _processManager.GetSnapshot(profileId);
+        }
+
+        if (_sessions.TryGetValue(profileId, out var session))
+        {
+            var alive = session.IsRunning;
+            return new ManagedProcessSnapshot(
+                ProfileId: profileId,
+                ProcessId: session.ProcessId,
+                ProcessGroupId: null,
+                IsAlive: alive,
+                MemoryBytes: 0L,
+                ProcessCount: alive ? 1 : 0,
+                StartedAt: session.StartedAt);
+        }
+
+        return null;
+    }
+
+    public IReadOnlyList<ManagedProcessSnapshot> GetProcessSnapshots()
+    {
+        if (_processManager is not null)
+        {
+            return _processManager.GetAllSnapshots();
+        }
+
+        return _sessions.Values
+            .Select(session =>
+            {
+                var alive = session.IsRunning;
+                return new ManagedProcessSnapshot(
+                    ProfileId: session.ProfileId,
+                    ProcessId: session.ProcessId,
+                    ProcessGroupId: null,
+                    IsAlive: alive,
+                    MemoryBytes: 0L,
+                    ProcessCount: alive ? 1 : 0,
+                    StartedAt: session.StartedAt);
+            })
+            .ToArray();
+    }
 
     public async Task<IBrowserLaunchSession> LaunchAsync(
         BrowserLaunchRequest request,
@@ -109,7 +183,10 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 ExtraArguments = request.ExtraArguments,
             });
 
-            processHandle = _processStarter.Start(executablePath, args);
+            processHandle = _processManager is not null
+                ? _processManager.Start(profileId, executablePath, args)
+                : _processStarter!.Start(executablePath, args);
+
             cdpClient = _cdpClientFactory();
 
             var versionInfo = await cdpClient
@@ -137,11 +214,8 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 proxySession: proxySession,
                 cdpClient: cdpClient,
                 userDataDir: userDataDir,
-                onStopped: id =>
-                {
-                    _sessions.TryRemove(id, out _);
-                    _portAllocator.Release(debugPort);
-                });
+                onCleanupAsync: (s, exitCode, stoppedAt, wasRequestedStop) =>
+                    FinalizeSessionAsync(s.ProfileId, debugPort, s.ProcessId, exitCode, stoppedAt, wasRequestedStop));
 
             if (!_sessions.TryAdd(profileId, session))
             {
@@ -149,6 +223,8 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 throw new InvalidOperationException($"Profile '{profileId}' is already running.");
             }
 
+            await TryMarkProfileRunningAsync(session).ConfigureAwait(false);
+            session.AttachExitMonitor();
             return session;
         }
         catch
@@ -184,10 +260,95 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         return true;
     }
 
-    public async ValueTask DisposeAsync()
+    public async Task StopAllAsync(CancellationToken cancellationToken = default)
     {
         var snapshot = _sessions.Values.ToArray();
-        await Task.WhenAll(snapshot.Select(s => s.StopAsync(CancellationToken.None))).ConfigureAwait(false);
+        await Task.WhenAll(snapshot.Select(s => s.StopAsync(cancellationToken))).ConfigureAwait(false);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAllAsync(CancellationToken.None).ConfigureAwait(false);
+        if (_ownsProcessManager && _processManager is not null)
+        {
+            await _processManager.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task TryMarkProfileRunningAsync(BrowserLaunchSession session)
+    {
+        if (_profileRepository is null)
+        {
+            return;
+        }
+
+        var gate = _statusGates.GetOrAdd(session.ProfileId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (session.IsStopped)
+            {
+                return;
+            }
+
+            var profile = await _profileRepository.GetByIdAsync(session.ProfileId).ConfigureAwait(false);
+            if (profile is null)
+            {
+                return;
+            }
+
+            profile.Status = ProfileStatus.Running;
+            profile.LastStartedAt = session.StartedAt;
+            await _profileRepository.UpdateAsync(profile).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Status persistence should not prevent launching when DB is unavailable transiently.
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task FinalizeSessionAsync(
+        Guid profileId,
+        int debugPort,
+        int processId,
+        int? exitCode,
+        DateTimeOffset stoppedAt,
+        bool wasRequestedStop)
+    {
+        _sessions.TryRemove(profileId, out _);
+        _portAllocator.Release(debugPort);
+
+        if (_profileRepository is not null)
+        {
+            var gate = _statusGates.GetOrAdd(profileId, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                var profile = await _profileRepository.GetByIdAsync(profileId).ConfigureAwait(false);
+                if (profile is not null)
+                {
+                    profile.Status = ProfileStatus.Stopped;
+                    profile.LastStoppedAt = stoppedAt;
+                    await _profileRepository.UpdateAsync(profile).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+                // Ensure exit cleanup event still fires even if the profile row was removed or DB closed.
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        SessionStopped?.Invoke(
+            this,
+            new BrowserSessionStoppedEventArgs(profileId, processId, exitCode, stoppedAt, wasRequestedStop));
     }
 
     private static FingerprintProfile? ResolveFingerprint(BrowserLaunchRequest request)
@@ -252,8 +413,9 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         private readonly IBrowserProcessHandle _processHandle;
         private readonly IProxyBridgeSession? _proxySession;
         private readonly ICdpClient _cdpClient;
-        private readonly Action<Guid> _onStopped;
+        private readonly Func<BrowserLaunchSession, int?, DateTimeOffset, bool, Task> _onCleanupAsync;
         private int _stopped;
+        private int _exitAttached;
 
         public BrowserLaunchSession(
             Guid profileId,
@@ -264,7 +426,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             IProxyBridgeSession? proxySession,
             ICdpClient cdpClient,
             string userDataDir,
-            Action<Guid> onStopped)
+            Func<BrowserLaunchSession, int?, DateTimeOffset, bool, Task> onCleanupAsync)
         {
             ProfileId = profileId;
             EngineType = engineType;
@@ -274,7 +436,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             _proxySession = proxySession;
             _cdpClient = cdpClient;
             UserDataDir = userDataDir;
-            _onStopped = onStopped;
+            _onCleanupAsync = onCleanupAsync;
             ProcessId = processHandle.ProcessId;
             LocalProxyPort = proxySession?.LocalPort;
             StartedAt = DateTimeOffset.UtcNow;
@@ -288,13 +450,62 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         public int? LocalProxyPort { get; }
         public string UserDataDir { get; }
         public DateTimeOffset StartedAt { get; }
-        public bool IsRunning => Volatile.Read(ref _stopped) == 0 && !_processHandle.HasExited;
+        public bool IsStopped => Volatile.Read(ref _stopped) != 0;
+        public bool IsRunning => !IsStopped && !_processHandle.HasExited;
 
-        public async Task StopAsync(CancellationToken cancellationToken = default)
+        public void AttachExitMonitor()
+        {
+            if (_processHandle is not IManagedProcessHandle managed)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref _exitAttached, 1) != 0)
+            {
+                return;
+            }
+
+            managed.Exited += OnManagedProcessExited;
+            if (managed.HasExited)
+            {
+                var exitCode = managed.ExitCode;
+                var exitedAt = managed.ExitedAt ?? DateTimeOffset.UtcNow;
+                var wasRequested = managed.WasStopRequested;
+                _ = Task.Run(() => StopInternalAsync(exitCode, exitedAt, wasRequested, CancellationToken.None));
+            }
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken = default)
+        {
+            var exitCode = _processHandle is IManagedProcessHandle managed ? managed.ExitCode : null;
+            return StopInternalAsync(exitCode, DateTimeOffset.UtcNow, wasRequestedStop: true, cancellationToken);
+        }
+
+        public ValueTask DisposeAsync() => new(StopAsync(CancellationToken.None));
+
+        private void OnManagedProcessExited(object? sender, ManagedProcessExitedEventArgs e)
+        {
+            _ = Task.Run(() => StopInternalAsync(
+                e.ExitCode,
+                e.ExitedAt,
+                e.WasRequestedStop,
+                CancellationToken.None));
+        }
+
+        private async Task StopInternalAsync(
+            int? exitCode,
+            DateTimeOffset stoppedAt,
+            bool wasRequestedStop,
+            CancellationToken cancellationToken)
         {
             if (Interlocked.Exchange(ref _stopped, 1) != 0)
             {
                 return;
+            }
+
+            if (_processHandle is IManagedProcessHandle managed)
+            {
+                managed.Exited -= OnManagedProcessExited;
             }
 
             try
@@ -305,13 +516,16 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 {
                     try { await _proxySession.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
                 }
+
+                if (_processHandle is IManagedProcessHandle afterStop && exitCode is null)
+                {
+                    exitCode = afterStop.ExitCode;
+                }
             }
             finally
             {
-                _onStopped(ProfileId);
+                await _onCleanupAsync(this, exitCode, stoppedAt, wasRequestedStop).ConfigureAwait(false);
             }
         }
-
-        public ValueTask DisposeAsync() => new(StopAsync(CancellationToken.None));
     }
 }
