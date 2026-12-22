@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Models;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -10,6 +11,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private readonly Func<ProfileRowViewModel, Task>? _toggleAction;
     private readonly Func<ProfileRowViewModel, Task>? _editAction;
     private readonly Func<ProfileRowViewModel, Task>? _cloneAction;
+    private readonly Func<ProfileRowViewModel, Task>? _cloudPushAction;
+    private readonly Func<ProfileRowViewModel, Task>? _cloudPullAction;
 
     public ProfileRowViewModel(
         Guid id,
@@ -28,7 +31,9 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         Action<ProfileRowViewModel>? selectionChanged = null,
         Func<ProfileRowViewModel, Task>? toggleAction = null,
         Func<ProfileRowViewModel, Task>? editAction = null,
-        Func<ProfileRowViewModel, Task>? cloneAction = null)
+        Func<ProfileRowViewModel, Task>? cloneAction = null,
+        Func<ProfileRowViewModel, Task>? cloudPushAction = null,
+        Func<ProfileRowViewModel, Task>? cloudPullAction = null)
     {
         Id = id;
         Name = name;
@@ -55,10 +60,14 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _toggleAction = toggleAction;
         _editAction = editAction;
         _cloneAction = cloneAction;
+        _cloudPushAction = cloudPushAction;
+        _cloudPullAction = cloudPullAction;
 
         ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
         EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
         CloneCommand = new AsyncRelayCommand(ExecuteCloneAsync, () => !IsBusy);
+        CloudPushCommand = new AsyncRelayCommand(ExecuteCloudPushAsync, () => !IsBusy && !IsCloudBusy);
+        CloudPullCommand = new AsyncRelayCommand(ExecuteCloudPullAsync, () => !IsBusy && !IsCloudBusy);
     }
 
     public Guid Id { get; }
@@ -83,9 +92,40 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public IAsyncRelayCommand ToggleCommand { get; }
     public IAsyncRelayCommand EditCommand { get; }
     public IAsyncRelayCommand CloneCommand { get; }
+    public IAsyncRelayCommand CloudPushCommand { get; }
+    public IAsyncRelayCommand CloudPullCommand { get; }
 
     [ObservableProperty]
     private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CloudSyncLabel))]
+    [NotifyPropertyChangedFor(nameof(IsCloudSynced))]
+    [NotifyPropertyChangedFor(nameof(IsCloudLockedByOther))]
+    [NotifyPropertyChangedFor(nameof(IsCloudError))]
+    private ProfileCloudSyncState _cloudSyncState = ProfileCloudSyncState.NotConfigured;
+
+    [ObservableProperty]
+    private string _cloudSyncTooltip = "Cloud Sync not checked";
+
+    [ObservableProperty]
+    private bool _isCloudBusy;
+
+    public bool IsCloudSynced => CloudSyncState == ProfileCloudSyncState.Synced;
+    public bool IsCloudLockedByOther => CloudSyncState == ProfileCloudSyncState.LockedByOther;
+    public bool IsCloudError => CloudSyncState is ProfileCloudSyncState.Error or ProfileCloudSyncState.LockExpired;
+
+    public string CloudSyncLabel => CloudSyncState switch
+    {
+        ProfileCloudSyncState.Synced => "Synced",
+        ProfileCloudSyncState.LockedByMe => "Lock (Me)",
+        ProfileCloudSyncState.LockedByOther => "Locked",
+        ProfileCloudSyncState.LockExpired => "Expired",
+        ProfileCloudSyncState.Syncing => "Syncing...",
+        ProfileCloudSyncState.Error => "Error",
+        ProfileCloudSyncState.NotSynced => "Local",
+        _ => "—",
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRunning))]
@@ -135,6 +175,14 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         ToggleCommand.NotifyCanExecuteChanged();
         EditCommand.NotifyCanExecuteChanged();
         CloneCommand.NotifyCanExecuteChanged();
+        CloudPushCommand.NotifyCanExecuteChanged();
+        CloudPullCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsCloudBusyChanged(bool value)
+    {
+        CloudPushCommand.NotifyCanExecuteChanged();
+        CloudPullCommand.NotifyCanExecuteChanged();
     }
 
     private Task ExecuteToggleAsync() =>
@@ -145,4 +193,10 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     private Task ExecuteCloneAsync() =>
         _cloneAction is not null ? _cloneAction(this) : Task.CompletedTask;
+
+    private Task ExecuteCloudPushAsync() =>
+        _cloudPushAction is not null ? _cloudPushAction(this) : Task.CompletedTask;
+
+    private Task ExecuteCloudPullAsync() =>
+        _cloudPullAction is not null ? _cloudPullAction(this) : Task.CompletedTask;
 }

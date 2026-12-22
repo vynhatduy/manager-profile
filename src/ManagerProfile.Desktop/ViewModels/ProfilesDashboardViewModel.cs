@@ -20,6 +20,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IProfileStorageService _profileStorage;
     private readonly IBrowserLauncher _browserLauncher;
     private readonly IWindowManager? _windowManager;
+    private readonly ICloudSyncService? _cloudSyncService;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
@@ -44,7 +45,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IFingerprintGenerator? fingerprintGenerator = null,
         IWindowManager? windowManager = null,
         Func<ScreenWorkArea>? screenWorkAreaProvider = null,
-        IWindowSynchronizer? windowSynchronizer = null)
+        IWindowSynchronizer? windowSynchronizer = null,
+        ICloudSyncService? cloudSyncService = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -65,6 +67,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _profileStorage = profileStorage;
         _browserLauncher = browserLauncher;
         _windowManager = windowManager;
+        _cloudSyncService = cloudSyncService;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -136,6 +139,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public IReadOnlyList<FilterOption<ProfileStatus?>> StatusFilters { get; }
     public ProfileEditorViewModel? Editor { get; }
     public bool HasEditor => Editor is not null;
+    public bool HasCloudSync => _cloudSyncService is not null;
     public WindowSyncViewModel? WindowSync { get; }
     public bool IsSyncActive => WindowSync?.IsActive ?? false;
 
@@ -413,7 +417,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         selectionChanged: _ => OnRowSelectionChanged(),
                         toggleAction: ToggleProfileAsync,
                         editAction: EditProfileAsync,
-                        cloneAction: CloneProfileAsync)
+                        cloneAction: CloneProfileAsync,
+                        cloudPushAction: _cloudSyncService is not null ? CloudPushProfileAsync : null,
+                        cloudPullAction: _cloudSyncService is not null ? CloudPullProfileAsync : null)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
                         IsOverMemoryLimit = overLimit,
@@ -530,6 +536,257 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
     public Task CloneProfileAsync(ProfileRowViewModel row) =>
         Editor is not null ? Editor.OpenForCloneAsync(row.Id) : Task.CompletedTask;
+
+    [RelayCommand]
+    public async Task RefreshCloudStatusesAsync()
+    {
+        if (_cloudSyncService is null || _allRows.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var ids = _allRows.Select(r => r.Id).ToArray();
+            var statuses = await _cloudSyncService.GetSyncStatusesAsync(ids).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                foreach (var row in _allRows)
+                {
+                    if (statuses.TryGetValue(row.Id, out var status))
+                    {
+                        ApplyCloudStatus(row, status);
+                    }
+                }
+
+                FeedbackMessage = $"Refreshed cloud sync status for {ids.Length} profile(s).";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Failed to refresh cloud statuses: {ex.Message}");
+        }
+    }
+
+    public async Task CloudPushProfileAsync(ProfileRowViewModel row)
+    {
+        if (_cloudSyncService is null || row.IsCloudBusy)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            row.IsCloudBusy = true;
+            row.CloudSyncState = ProfileCloudSyncState.Syncing;
+            row.CloudSyncTooltip = "Uploading archive to cloud...";
+        });
+
+        try
+        {
+            var result = await _cloudSyncService.PushProfileAsync(row.Id).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                if (result.Success)
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.Synced;
+                    row.CloudSyncTooltip = result.Message;
+                }
+                else if (result.IsLockConflict)
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.LockedByOther;
+                    row.CloudSyncTooltip = result.Message;
+                }
+                else
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.Error;
+                    row.CloudSyncTooltip = result.Message;
+                }
+
+                FeedbackMessage = result.Message;
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                row.CloudSyncState = ProfileCloudSyncState.Error;
+                row.CloudSyncTooltip = ex.Message;
+                FeedbackMessage = $"Cloud push failed for '{row.Name}': {ex.Message}";
+            });
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsCloudBusy = false);
+        }
+    }
+
+    public async Task CloudPullProfileAsync(ProfileRowViewModel row)
+    {
+        if (_cloudSyncService is null || row.IsCloudBusy)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            row.IsCloudBusy = true;
+            row.CloudSyncState = ProfileCloudSyncState.Syncing;
+            row.CloudSyncTooltip = "Downloading archive from cloud...";
+        });
+
+        try
+        {
+            var result = await _cloudSyncService.PullProfileAsync(row.Id).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                if (result.Success)
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.Synced;
+                    row.CloudSyncTooltip = result.Message;
+                }
+                else if (result.IsLockConflict)
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.LockedByOther;
+                    row.CloudSyncTooltip = result.Message;
+                }
+                else
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.Error;
+                    row.CloudSyncTooltip = result.Message;
+                }
+
+                FeedbackMessage = result.Message;
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                row.CloudSyncState = ProfileCloudSyncState.Error;
+                row.CloudSyncTooltip = ex.Message;
+                FeedbackMessage = $"Cloud pull failed for '{row.Name}': {ex.Message}";
+            });
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsCloudBusy = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CloudPushSelectedAsync()
+    {
+        if (_cloudSyncService is null)
+        {
+            return;
+        }
+
+        var targets = _allRows.Where(r => r.IsSelected && !r.IsCloudBusy).ToArray();
+        if (targets.Length == 0)
+        {
+            return;
+        }
+
+        var succeeded = 0;
+        string? lastError = null;
+        foreach (var row in targets)
+        {
+            await CloudPushProfileAsync(row).ConfigureAwait(false);
+            if (row.CloudSyncState == ProfileCloudSyncState.Synced)
+            {
+                succeeded++;
+            }
+            else
+            {
+                lastError = row.CloudSyncTooltip;
+            }
+        }
+
+        _dispatchToUi(() =>
+            FeedbackMessage = succeeded == targets.Length
+                ? $"Pushed {succeeded} selected profile(s) to cloud."
+                : $"Pushed {succeeded}/{targets.Length} profile(s). Last issue: {lastError}");
+    }
+
+    [RelayCommand]
+    public async Task CloudPullSelectedAsync()
+    {
+        if (_cloudSyncService is null)
+        {
+            return;
+        }
+
+        var targets = _allRows.Where(r => r.IsSelected && !r.IsCloudBusy).ToArray();
+        if (targets.Length == 0)
+        {
+            return;
+        }
+
+        var succeeded = 0;
+        string? lastError = null;
+        foreach (var row in targets)
+        {
+            await CloudPullProfileAsync(row).ConfigureAwait(false);
+            if (row.CloudSyncState == ProfileCloudSyncState.Synced)
+            {
+                succeeded++;
+            }
+            else
+            {
+                lastError = row.CloudSyncTooltip;
+            }
+        }
+
+        _dispatchToUi(() =>
+            FeedbackMessage = succeeded == targets.Length
+                ? $"Pulled {succeeded} selected profile(s) from cloud."
+                : $"Pulled {succeeded}/{targets.Length} profile(s). Last issue: {lastError}");
+    }
+
+    [RelayCommand]
+    public async Task ForceUnlockSelectedAsync()
+    {
+        if (_cloudSyncService is null)
+        {
+            return;
+        }
+
+        var targets = _allRows.Where(r => r.IsSelected).ToArray();
+        if (targets.Length == 0)
+        {
+            return;
+        }
+
+        var succeeded = 0;
+        foreach (var row in targets)
+        {
+            var result = await _cloudSyncService.ForceUnlockAsync(row.Id).ConfigureAwait(false);
+            if (result.Success)
+            {
+                succeeded++;
+                _dispatchToUi(() =>
+                {
+                    row.CloudSyncState = ProfileCloudSyncState.NotSynced;
+                    row.CloudSyncTooltip = result.Message;
+                });
+            }
+            else
+            {
+                _dispatchToUi(() => FeedbackMessage = result.Message);
+            }
+        }
+
+        _dispatchToUi(() => FeedbackMessage = $"Force unlocked {succeeded}/{targets.Length} selected profile(s).");
+    }
+
+    private static void ApplyCloudStatus(ProfileRowViewModel row, ProfileSyncStatus status)
+    {
+        row.CloudSyncState = status.State;
+        row.CloudSyncTooltip = string.IsNullOrWhiteSpace(status.Message)
+            ? row.CloudSyncLabel
+            : status.Message;
+    }
 
     public Task ToggleProfileAsync(ProfileRowViewModel row) =>
         row.IsRunning ? StopProfileAsync(row) : StartProfileAsync(row);

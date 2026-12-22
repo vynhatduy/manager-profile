@@ -2,6 +2,7 @@ using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Infrastructure.Browsers;
+using ManagerProfile.Infrastructure.CloudSync;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
@@ -56,6 +57,15 @@ public sealed class AppServices : IAsyncDisposable
             processManager: ProcessManager,
             profileRepository: Profiles);
         WindowSynchronizer = WindowSynchronizerFactory.Create(BrowserLauncher);
+        ProfileArchive = new ProfileArchiveService();
+        CloudStorageFactory = new CloudStorageProviderFactory(_httpClient);
+        CloudSync = new CloudSyncService(
+            AppSettings,
+            Profiles,
+            ProfileStorage,
+            ProfileArchive,
+            CloudStorageFactory,
+            BrowserLauncher);
 
         LocalApiServer = new LocalApiServer(new LocalApiDependencies
         {
@@ -97,6 +107,9 @@ public sealed class AppServices : IAsyncDisposable
     public IProcessManager ProcessManager { get; }
     public IBrowserLauncher BrowserLauncher { get; }
     public IWindowSynchronizer WindowSynchronizer { get; }
+    public IProfileArchiveService ProfileArchive { get; }
+    public ICloudStorageProviderFactory CloudStorageFactory { get; }
+    public ICloudSyncService CloudSync { get; }
     public ILocalApiServer LocalApiServer { get; }
 
     public string PlatformName => PlatformInfo.CurrentOsName;
@@ -130,11 +143,13 @@ public sealed class AppServices : IAsyncDisposable
 
         try { await LocalApiServer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await WindowSynchronizer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
+        try { await CloudSync.ReleaseOwnedLocksAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await ProcessManager.StopAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false); } catch { }
 
         try { await LocalApiServer.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await WindowSynchronizer.DisposeAsync().ConfigureAwait(false); } catch { }
+        try { await CloudSync.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await ProcessManager.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await _proxyBridge.DisposeAsync().ConfigureAwait(false); } catch { }

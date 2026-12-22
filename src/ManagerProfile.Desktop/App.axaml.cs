@@ -50,7 +50,8 @@ public partial class App : Application
                         ? new ScreenWorkArea(rect.X, rect.Y, rect.Width, rect.Height)
                         : new ScreenWorkArea(0, 0, 1920, 1080);
                 },
-                windowSynchronizer: services.WindowSynchronizer);
+                windowSynchronizer: services.WindowSynchronizer,
+                cloudSyncService: services.CloudSync);
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -76,7 +77,8 @@ public partial class App : Application
                 services.CoreManagerOptions.CoresDirectory,
                 onThemeChanged: isDark => viewModel?.ApplyTheme(isDark),
                 onTilingOptionsChanged: dashboard.ApplyTilingOptions,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                cloudSyncService: services.CloudSync);
 
             viewModel = new MainWindowViewModel(
                 services.SqliteOptions.DatabasePath,
