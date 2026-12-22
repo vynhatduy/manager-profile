@@ -1,0 +1,510 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Infrastructure.Launching;
+using ManagerProfile.Infrastructure.Proxies;
+using ManagerProfile.Platform.Browsers;
+
+namespace ManagerProfile.Infra.Tests;
+
+public sealed class ChromiumLauncherTests
+{
+    private readonly FingerprintGenerator _fingerprintGenerator = new();
+
+    [Fact]
+    public async Task LaunchAsync_SystemBrowserWithProxy_PollsCdp_AppliesOverrides_AndCleansUpOnStop()
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var probe = new FakeFileProbe(["/usr/bin/google-chrome"]);
+        MockCdpServer? cdpServer = null;
+        IReadOnlyList<string> capturedArgs = [];
+        FakeProcessHandle? processHandle = null;
+
+        var starter = new FakeProcessStarter((_, args) =>
+        {
+            capturedArgs = args;
+            var debugPort = ExtractPortArg(args, "--remote-debugging-port=");
+            cdpServer = MockCdpServer.Start(debugPort);
+            processHandle = new FakeProcessHandle(4242, () => cdpServer.DisposeAsync().AsTask());
+            return processHandle;
+        });
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe,
+            options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromSeconds(5), CdpCommandTimeout = TimeSpan.FromSeconds(5) });
+
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "cdp-sys-seed", FingerprintOs.Windows, BrowserEngineType.Chrome, Timezone: "UTC", Locale: "en-US"));
+
+        var profile = new Profile
+        {
+            Name = "Chrome CDP Test",
+            BrowserEngine = BrowserEngineType.Chrome,
+            UserDataDir = "/tmp/p-cdp-1",
+            FingerprintSeed = fp.Seed,
+            FingerprintJson = fp.ToJson(),
+        };
+
+        var core = new BrowserCore
+        {
+            Name = "Chrome",
+            EngineType = BrowserEngineType.Chrome,
+            Version = "131.0.0",
+            ExecutablePath = "/usr/bin/google-chrome",
+            IsSystemBrowser = true,
+        };
+
+        var proxy = new ProxyServer
+        {
+            ProxyType = ProxyType.Http,
+            Host = "127.0.0.1",
+            Port = 8888,
+            Username = "u",
+            Password = "p",
+            Timezone = "Asia/Ho_Chi_Minh",
+            Locale = "vi-VN",
+        };
+
+        var session = await launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = profile,
+            BrowserCore = core,
+            Proxy = proxy,
+            ExtensionPaths = ["/ext/uBlock"],
+            GeolocationOverride = new GeolocationOverride(10.7769, 106.7009, 50),
+        });
+
+        try
+        {
+            Assert.Equal(profile.Id, session.ProfileId);
+            Assert.Equal(4242, session.ProcessId);
+            Assert.NotNull(session.LocalProxyPort);
+            Assert.Contains($"--proxy-server=http://127.0.0.1:{session.LocalProxyPort}", capturedArgs);
+            Assert.DoesNotContain(capturedArgs, a => a.StartsWith("--fingerprint", StringComparison.Ordinal));
+            Assert.StartsWith($"ws://127.0.0.1:{session.RemoteDebuggingPort}/devtools/browser/", session.WebSocketDebuggerUrl);
+            Assert.Equal(1, bridge.ActiveSessionCount);
+            Assert.Equal(1, portAllocator.AllocatedCount);
+            Assert.NotNull(cdpServer);
+
+            var methods = cdpServer.ReceivedCommands.Select(c => c.Method).ToArray();
+            Assert.Contains("Emulation.setTimezoneOverride", methods);
+            Assert.Contains("Emulation.setLocaleOverride", methods);
+            Assert.Contains("Emulation.setGeolocationOverride", methods);
+            Assert.Contains("Emulation.setUserAgentOverride", methods);
+
+            var tzCmd = cdpServer.ReceivedCommands.Single(c => c.Method == "Emulation.setTimezoneOverride");
+            Assert.Equal("Asia/Ho_Chi_Minh", tzCmd.ParamsJson.GetProperty("timezoneId").GetString());
+
+            var localeCmd = cdpServer.ReceivedCommands.Single(c => c.Method == "Emulation.setLocaleOverride");
+            Assert.Equal("vi-VN", localeCmd.ParamsJson.GetProperty("locale").GetString());
+
+            var uaCmd = cdpServer.ReceivedCommands.Single(c => c.Method == "Emulation.setUserAgentOverride");
+            Assert.Equal(fp.UserAgent, uaCmd.ParamsJson.GetProperty("userAgent").GetString());
+            Assert.True(uaCmd.ParamsJson.TryGetProperty("userAgentMetadata", out _));
+
+            // Duplicate launch rejected while active.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => launcher.LaunchAsync(new BrowserLaunchRequest
+            {
+                Profile = profile,
+                BrowserCore = core,
+            }));
+        }
+        finally
+        {
+            Assert.True(await launcher.StopAsync(profile.Id));
+        }
+
+        Assert.False(session.IsRunning);
+        Assert.True(processHandle!.Stopped);
+        Assert.Equal(0, bridge.ActiveSessionCount);
+        Assert.Equal(0, portAllocator.AllocatedCount);
+        Assert.Empty(launcher.ActiveSessions);
+    }
+
+    [Fact]
+    public async Task LaunchAsync_PortableChromium_EnsuresExecutable_PassesCppFlags_AndSkipsRedundantUaOverride()
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var probe = new FakeFileProbe(["/cores/fp/chrome"]);
+        MockCdpServer? cdpServer = null;
+        IReadOnlyList<string> capturedArgs = [];
+
+        var starter = new FakeProcessStarter((_, args) =>
+        {
+            capturedArgs = args;
+            var debugPort = ExtractPortArg(args, "--remote-debugging-port=");
+            cdpServer = MockCdpServer.Start(debugPort);
+            return new FakeProcessHandle(7777, () => cdpServer.DisposeAsync().AsTask());
+        });
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe);
+
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "portable-launch-1", FingerprintOs.Linux, BrowserEngineType.PortableChromium, Timezone: "Europe/Berlin", Locale: "de-DE"));
+
+        var session = await launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = new Profile
+            {
+                Name = "Portable Launch",
+                BrowserEngine = BrowserEngineType.PortableChromium,
+                UserDataDir = "/tmp/p-portable-1",
+                FingerprintSeed = fp.Seed,
+                FingerprintJson = fp.ToJson(),
+            },
+            BrowserCore = new BrowserCore
+            {
+                Name = "Fingerprint Chromium",
+                EngineType = BrowserEngineType.PortableChromium,
+                Version = "131.0.0",
+                ExecutablePath = "/cores/fp/chrome",
+            },
+        });
+
+        try
+        {
+            Assert.Contains("/cores/fp/chrome", probe.EnsureExecutableCalledPaths);
+            Assert.Contains("--disable-blink-features=AutomationControlled", capturedArgs);
+            Assert.Contains("--fingerprint=portable-launch-1", capturedArgs);
+            Assert.Null(session.LocalProxyPort);
+
+            var methods = cdpServer!.ReceivedCommands.Select(c => c.Method).ToArray();
+            Assert.Contains("Emulation.setTimezoneOverride", methods);
+            Assert.Contains("Emulation.setLocaleOverride", methods);
+            Assert.DoesNotContain("Emulation.setUserAgentOverride", methods);
+        }
+        finally
+        {
+            await session.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task LaunchAsync_WhenCdpTimesOut_CleansUpProcessProxyAndDebugPort()
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var probe = new FakeFileProbe(["/usr/bin/google-chrome"]);
+        FakeProcessHandle? handle = null;
+
+        var starter = new FakeProcessStarter((_, _) =>
+        {
+            handle = new FakeProcessHandle(9999);
+            return handle;
+        });
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe,
+            options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromMilliseconds(350) });
+
+        await Assert.ThrowsAsync<TimeoutException>(() => launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = new Profile { Name = "Timeout Profile", UserDataDir = "/tmp/t1" },
+            BrowserCore = new BrowserCore { Name = "Chrome", EngineType = BrowserEngineType.Chrome, Version = "131", ExecutablePath = "/usr/bin/google-chrome" },
+            Proxy = new ProxyServer { ProxyType = ProxyType.Http, Host = "127.0.0.1", Port = 8888 },
+        }));
+
+        Assert.True(handle!.Stopped);
+        Assert.Equal(0, bridge.ActiveSessionCount);
+        Assert.Equal(0, portAllocator.AllocatedCount);
+        Assert.Empty(launcher.ActiveSessions);
+    }
+
+    [Fact]
+    public async Task LaunchAsync_WhenCdpReturnsError_ThrowsAndCleansUpEverything()
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var probe = new FakeFileProbe(["/usr/bin/google-chrome"]);
+        MockCdpServer? cdpServer = null;
+        FakeProcessHandle? handle = null;
+
+        var starter = new FakeProcessStarter((_, args) =>
+        {
+            var debugPort = ExtractPortArg(args, "--remote-debugging-port=");
+            cdpServer = MockCdpServer.Start(debugPort, failMethod: "Emulation.setTimezoneOverride");
+            handle = new FakeProcessHandle(5555, () => cdpServer.DisposeAsync().AsTask());
+            return handle;
+        });
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = new Profile { Name = "Error Profile", UserDataDir = "/tmp/e1" },
+            BrowserCore = new BrowserCore { Name = "Chrome", EngineType = BrowserEngineType.Chrome, Version = "131", ExecutablePath = "/usr/bin/google-chrome" },
+            Proxy = new ProxyServer { ProxyType = ProxyType.Http, Host = "127.0.0.1", Port = 8888, Timezone = "Invalid/Zone" },
+        }));
+
+        Assert.True(handle!.Stopped);
+        Assert.Equal(0, bridge.ActiveSessionCount);
+        Assert.Equal(0, portAllocator.AllocatedCount);
+        Assert.Empty(launcher.ActiveSessions);
+    }
+
+    private static int ExtractPortArg(IReadOnlyList<string> args, string prefix)
+    {
+        var match = args.Single(a => a.StartsWith(prefix, StringComparison.Ordinal));
+        return int.Parse(match[prefix.Length..]);
+    }
+
+    private sealed class FakeFileProbe(IEnumerable<string> existingFiles) : IFileSystemProbe
+    {
+        private readonly HashSet<string> _files = new(existingFiles, StringComparer.Ordinal);
+        public List<string> EnsureExecutableCalledPaths { get; } = [];
+        public bool FileExists(string path) => _files.Contains(path);
+        public bool DirectoryExists(string path) => false;
+        public bool IsExecutable(string path) => _files.Contains(path);
+        public void EnsureExecutable(string path) => EnsureExecutableCalledPaths.Add(path);
+        public void ApplyUnixPermissions(string path, int mode) { }
+        public string? GetEnvironmentVariable(string name) => null;
+        public string? GetHomeDirectory() => null;
+        public IReadOnlyList<string> GetPathDirectories() => [];
+    }
+
+    private sealed class FakeProcessStarter(Func<string, IReadOnlyList<string>, IBrowserProcessHandle> onStart) : IBrowserProcessStarter
+    {
+        public IBrowserProcessHandle Start(string executablePath, IReadOnlyList<string> arguments) =>
+            onStart(executablePath, arguments);
+    }
+
+    private sealed class FakeProcessHandle(int pid, Func<Task>? onStop = null) : IBrowserProcessHandle
+    {
+        public int ProcessId => pid;
+        public bool HasExited => Stopped;
+        public bool Stopped { get; private set; }
+
+        public async Task StopAsync(CancellationToken cancellationToken = default)
+        {
+            if (Stopped) return;
+            Stopped = true;
+            if (onStop is not null)
+            {
+                await onStop();
+            }
+        }
+
+        public ValueTask DisposeAsync() => new(StopAsync());
+    }
+
+    private sealed record RecordedCdpCommand(string Method, JsonElement ParamsJson);
+
+    private sealed class MockCdpServer : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly int _port;
+        private readonly string? _failMethod;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _loop;
+
+        public ConcurrentQueue<RecordedCdpCommand> ReceivedCommands { get; } = new();
+
+        private MockCdpServer(int port, string? failMethod)
+        {
+            _port = port;
+            _failMethod = failMethod;
+            _listener = new TcpListener(IPAddress.Loopback, port);
+            _listener.Start();
+            _loop = Task.Run(AcceptLoopAsync);
+        }
+
+        public static MockCdpServer Start(int port, string? failMethod = null) => new(port, failMethod);
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    var client = await _listener.AcceptTcpClientAsync(_cts.Token);
+                    _ = Task.Run(() => HandleClientAsync(client));
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        }
+
+        private async Task HandleClientAsync(TcpClient client)
+        {
+            using (client)
+            {
+                var stream = client.GetStream();
+                var header = await ReadHeaderAsync(stream);
+                if (header is null) return;
+
+                if (header.StartsWith("GET /json/version ", StringComparison.Ordinal))
+                {
+                    var body = $$"""{"Browser":"Chrome/131.0.0.0","Protocol-Version":"1.3","webSocketDebuggerUrl":"ws://127.0.0.1:{{_port}}/devtools/browser/mock-1"}""";
+                    var bodyBytes = Encoding.UTF8.GetBytes(body);
+                    var resp = Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {bodyBytes.Length}\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(resp);
+                    await stream.WriteAsync(bodyBytes);
+                    await stream.FlushAsync();
+                    return;
+                }
+
+                var wsKey = header.Split("\r\n")
+                    .FirstOrDefault(l => l.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))?
+                    .Split(':', 2)[1].Trim();
+
+                if (string.IsNullOrEmpty(wsKey)) return;
+
+                var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+                var upgrade = Encoding.ASCII.GetBytes(
+                    $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n");
+                await stream.WriteAsync(upgrade);
+                await stream.FlushAsync();
+
+                // Emit an unsolicited CDP event first to verify client ignores non-id notifications.
+                await SendTextFrameAsync(stream, """{"method":"Target.targetCreated","params":{}}""");
+
+                while (!_cts.IsCancellationRequested)
+                {
+                    var text = await ReadWebSocketTextFrameAsync(stream);
+                    if (text is null) break;
+
+                    using var doc = JsonDocument.Parse(text);
+                    var id = doc.RootElement.GetProperty("id").GetInt32();
+                    var method = doc.RootElement.GetProperty("method").GetString()!;
+                    var paramsEl = doc.RootElement.TryGetProperty("params", out var p) ? p.Clone() : default;
+                    ReceivedCommands.Enqueue(new RecordedCdpCommand(method, paramsEl));
+
+                    var responseJson = string.Equals(method, _failMethod, StringComparison.Ordinal)
+                        ? "{\"id\":" + id + ",\"error\":{\"code\":-32602,\"message\":\"Simulated CDP error\"}}"
+                        : "{\"id\":" + id + ",\"result\":{}}";
+                    await SendTextFrameAsync(stream, responseJson);
+                }
+            }
+        }
+
+        private static async Task<string?> ReadHeaderAsync(NetworkStream stream)
+        {
+            var bytes = new List<byte>();
+            var single = new byte[1];
+            while (bytes.Count < 8192)
+            {
+                var read = await stream.ReadAsync(single);
+                if (read == 0) return null;
+                bytes.Add(single[0]);
+                var n = bytes.Count;
+                if (n >= 4 && bytes[n - 4] == '\r' && bytes[n - 3] == '\n' && bytes[n - 2] == '\r' && bytes[n - 1] == '\n')
+                {
+                    return Encoding.ASCII.GetString(bytes.ToArray(), 0, n - 4);
+                }
+            }
+
+            return null;
+        }
+
+        private static async Task<string?> ReadWebSocketTextFrameAsync(NetworkStream stream)
+        {
+            var head = new byte[2];
+            if (!await TryReadExactAsync(stream, head)) return null;
+
+            var opcode = head[0] & 0x0F;
+            if (opcode == 0x08) return null; // Close frame
+
+            var masked = (head[1] & 0x80) != 0;
+            long length = head[1] & 0x7F;
+            if (length == 126)
+            {
+                var ext = new byte[2];
+                if (!await TryReadExactAsync(stream, ext)) return null;
+                length = BinaryPrimitives.ReadUInt16BigEndian(ext);
+            }
+            else if (length == 127)
+            {
+                var ext = new byte[8];
+                if (!await TryReadExactAsync(stream, ext)) return null;
+                length = (long)BinaryPrimitives.ReadUInt64BigEndian(ext);
+            }
+
+            var mask = new byte[4];
+            if (masked && !await TryReadExactAsync(stream, mask)) return null;
+
+            var payload = new byte[length];
+            if (!await TryReadExactAsync(stream, payload)) return null;
+
+            if (masked)
+            {
+                for (var i = 0; i < payload.Length; i++)
+                {
+                    payload[i] ^= mask[i % 4];
+                }
+            }
+
+            return Encoding.UTF8.GetString(payload);
+        }
+
+        private static async Task SendTextFrameAsync(NetworkStream stream, string text)
+        {
+            var payload = Encoding.UTF8.GetBytes(text);
+            using var ms = new MemoryStream();
+            ms.WriteByte(0x81); // FIN + text opcode
+            if (payload.Length < 126)
+            {
+                ms.WriteByte((byte)payload.Length);
+            }
+            else if (payload.Length <= ushort.MaxValue)
+            {
+                ms.WriteByte(126);
+                var lenBytes = new byte[2];
+                BinaryPrimitives.WriteUInt16BigEndian(lenBytes, (ushort)payload.Length);
+                ms.Write(lenBytes);
+            }
+
+            ms.Write(payload);
+            await stream.WriteAsync(ms.ToArray());
+            await stream.FlushAsync();
+        }
+
+        private static async Task<bool> TryReadExactAsync(NetworkStream stream, byte[] buffer)
+        {
+            var offset = 0;
+            while (offset < buffer.Length)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(offset));
+                if (read == 0) return false;
+                offset += read;
+            }
+
+            return true;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            try { await _loop; } catch { }
+            _cts.Dispose();
+        }
+    }
+}
