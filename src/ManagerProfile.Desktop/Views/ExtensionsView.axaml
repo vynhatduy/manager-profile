@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             x:Class="ManagerProfile.Desktop.Views.ExtensionsView"
+             x:DataType="vm:ExtensionsViewModel">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="20,16" RowSpacing="12">
+        <!-- Add Unpacked Extension Card -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Add Unpacked Chromium Extension"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <Grid ColumnDefinitions="2*,*,Auto,Auto" ColumnSpacing="10">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding ExtensionPathInput}"
+                             Watermark="Path to unpacked extension folder (reads manifest.json)"
+                             FontSize="12" />
+                    <TextBox Grid.Column="1"
+                             Text="{Binding NameOverrideInput}"
+                             Watermark="Optional name override"
+                             FontSize="12" />
+                    <CheckBox Grid.Column="2"
+                              Content="Default On"
+                              IsChecked="{Binding EnabledByDefaultInput}"
+                              VerticalAlignment="Center"
+                              FontSize="12" />
+                    <Button Grid.Column="3"
+                            Content="Add Extension"
+                            Command="{Binding AddExtensionCommand}"
+                            Padding="12,6"
+                            CornerRadius="6"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="White" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Extensions DataGrid -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                ClipToBounds="True">
+            <DataGrid ItemsSource="{Binding Extensions}"
+                      AutoGenerateColumns="False"
+                      GridLinesVisibility="Horizontal"
+                      HeadersVisibility="Column"
+                      CanUserResizeColumns="True"
+                      RowHeight="46"
+                      BorderThickness="0"
+                      Background="Transparent">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Extension" Width="1.6*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ExtensionRowViewModel">
+                                <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="1">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" />
+                                    <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Version" Width="100">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ExtensionRowViewModel">
+                                <TextBlock Text="{Binding VersionDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Path" Width="2*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ExtensionRowViewModel">
+                                <TextBlock Text="{Binding Path}" Margin="8,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Profiles" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ExtensionRowViewModel">
+                                <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Actions" Width="180" CanUserResize="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ExtensionRowViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Button Content="{Binding EnabledLabel}"
+                                            Command="{Binding ToggleDefaultCommand}"
+                                            Padding="10,4"
+                                            CornerRadius="6"
+                                            FontSize="11" />
+                                    <Button Content="Delete"
+                                            Command="{Binding DeleteCommand}"
+                                            Padding="10,4"
+                                            CornerRadius="6"
+                                            FontSize="11"
+                                            Background="{DynamicResource DangerBgBrush}"
+                                            Foreground="{DynamicResource DangerBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <TextBlock Grid.Row="2" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+    </Grid>
+</UserControl>

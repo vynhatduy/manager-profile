@@ -16,6 +16,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         string platformName,
         IAppSettingsRepository settingsRepository,
         ProfilesDashboardViewModel dashboard,
+        ProxiesViewModel? proxiesViewModel = null,
+        ExtensionsViewModel? extensionsViewModel = null,
+        BrowserCoresViewModel? browserCoresViewModel = null,
         Action<Action>? dispatchToUi = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
@@ -25,6 +28,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         PlatformName = platformName;
         _settingsRepository = settingsRepository;
         Dashboard = dashboard;
+        ProxiesPage = proxiesViewModel;
+        ExtensionsPage = extensionsViewModel;
+        BrowserCoresPage = browserCoresViewModel;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
         ProxiesPlaceholder = new PlaceholderSectionViewModel(
@@ -49,7 +55,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             NavigationSection.Settings,
             "Settings",
             "Configure local API port, default browser paths, theme preference, and storage directories.",
-            BrowserIconCatalog.NavSettingsPath);
+            BrowserIconCatalog.NavSettingsPath,
+            "Theme toggle active in topbar");
 
         _currentPage = Dashboard;
     }
@@ -61,6 +68,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string DatabasePath { get; }
 
     public ProfilesDashboardViewModel Dashboard { get; }
+    public ProxiesViewModel? ProxiesPage { get; }
+    public ExtensionsViewModel? ExtensionsPage { get; }
+    public BrowserCoresViewModel? BrowserCoresPage { get; }
     public PlaceholderSectionViewModel ProxiesPlaceholder { get; }
     public PlaceholderSectionViewModel ExtensionsPlaceholder { get; }
     public PlaceholderSectionViewModel BrowserCoresPlaceholder { get; }
@@ -136,15 +146,32 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         SelectedSection = section;
         UpdatePlaceholderBadges();
+
         CurrentPage = section switch
         {
             NavigationSection.Profiles => Dashboard,
-            NavigationSection.Proxies => ProxiesPlaceholder,
-            NavigationSection.Extensions => ExtensionsPlaceholder,
-            NavigationSection.BrowserCores => BrowserCoresPlaceholder,
+            NavigationSection.Proxies => ProxiesPage is not null ? ProxiesPage : ProxiesPlaceholder,
+            NavigationSection.Extensions => ExtensionsPage is not null ? ExtensionsPage : ExtensionsPlaceholder,
+            NavigationSection.BrowserCores => BrowserCoresPage is not null ? BrowserCoresPage : BrowserCoresPlaceholder,
             NavigationSection.Settings => SettingsPlaceholder,
             _ => Dashboard,
         };
+
+        switch (section)
+        {
+            case NavigationSection.Profiles:
+                _ = Dashboard.LoadAsync();
+                break;
+            case NavigationSection.Proxies when ProxiesPage is not null:
+                _ = ProxiesPage.LoadAsync();
+                break;
+            case NavigationSection.Extensions when ExtensionsPage is not null:
+                _ = ExtensionsPage.LoadAsync();
+                break;
+            case NavigationSection.BrowserCores when BrowserCoresPage is not null:
+                _ = BrowserCoresPage.LoadAsync();
+                break;
+        }
     }
 
     public void ApplyTheme(bool isDark)
@@ -160,7 +187,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var themeValue = nextIsDark ? "Dark" : "Light";
         _dispatchToUi(() => ApplyTheme(nextIsDark));
         await _settingsRepository.SetAsync(ThemeSettingKey, themeValue).ConfigureAwait(false);
-        _dispatchToUi(() => StatusMessage = $"Theme switched to {themeValue} • {PlatformName}");
+        _dispatchToUi(() =>
+        {
+            UpdatePlaceholderBadges();
+            StatusMessage = $"Theme switched to {themeValue} • {PlatformName}";
+        });
     }
 
     public void ApplyStartupStatus(int schemaVersion, bool isDarkTheme, string? apiUrl, int? apiPort, string? apiError)
