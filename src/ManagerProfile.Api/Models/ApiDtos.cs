@@ -1,0 +1,105 @@
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Models;
+
+namespace ManagerProfile.Api.Models;
+
+public sealed record ApiErrorResponse(
+    string Error,
+    string Message,
+    IReadOnlyList<string>? Details = null);
+
+public sealed record HealthResponse(
+    string Status,
+    string Version,
+    int ActiveSessions,
+    string ListeningUrl,
+    DateTimeOffset Timestamp);
+
+public sealed record ProfileResponse(
+    Guid Id,
+    string Name,
+    Guid? GroupId,
+    Guid? ProxyId,
+    Guid? BrowserCoreId,
+    BrowserEngineType BrowserEngine,
+    string UserDataDir,
+    string FingerprintSeed,
+    string FingerprintJson,
+    IReadOnlyList<Guid> ExtensionIds,
+    IReadOnlyList<Guid> TagIds,
+    string? StartupUrl,
+    string? Notes,
+    ProfileStatus Status,
+    DateTimeOffset? LastStartedAt,
+    DateTimeOffset? LastStoppedAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed class CreateProfileRequest
+{
+    public string? Name { get; set; }
+    public Guid? GroupId { get; set; }
+    public Guid? ProxyId { get; set; }
+    public Guid? BrowserCoreId { get; set; }
+    public BrowserEngineType? BrowserEngine { get; set; }
+    public string? FingerprintSeed { get; set; }
+    public string? FingerprintJson { get; set; }
+    public FingerprintOs? TargetOs { get; set; }
+    public string? Timezone { get; set; }
+    public string? Locale { get; set; }
+    public IReadOnlyList<Guid>? ExtensionIds { get; set; }
+    public IReadOnlyList<Guid>? TagIds { get; set; }
+    public string? StartupUrl { get; set; }
+    public string? Notes { get; set; }
+}
+
+public sealed class UpdateProfileRequest
+{
+    public string? Name { get; set; }
+    public Guid? GroupId { get; set; }
+    public Guid? ProxyId { get; set; }
+    public Guid? BrowserCoreId { get; set; }
+    public BrowserEngineType? BrowserEngine { get; set; }
+    public string? FingerprintSeed { get; set; }
+    public string? FingerprintJson { get; set; }
+    public IReadOnlyList<Guid>? ExtensionIds { get; set; }
+    public IReadOnlyList<Guid>? TagIds { get; set; }
+    public string? StartupUrl { get; set; }
+    public string? Notes { get; set; }
+}
+
+public sealed class StartProfileRequest
+{
+    public bool? Headless { get; set; }
+    public string? StartUrl { get; set; }
+    public bool? DisableBraveShieldsAndRewards { get; set; }
+    public string? TimezoneOverride { get; set; }
+    public string? LocaleOverride { get; set; }
+    public WindowBounds? WindowBounds { get; set; }
+    public IReadOnlyList<string>? ExtraArguments { get; set; }
+}
+
+public sealed record StartProfileResponse(
+    Guid ProfileId,
+    int Pid,
+    int RemoteDebuggingPort,
+    string WsEndpoint,
+    int? ProxyLocalPort,
+    ProfileStatus Status);
+
+public sealed record StopProfileResponse(
+    Guid ProfileId,
+    bool Stopped,
+    ProfileStatus Status);
+
+public sealed record ProfileStatusResponse(
+    Guid ProfileId,
+    ProfileStatus Status,
+    int? Pid,
+    long RamBytes,
+    int ProcessCount,
+    int? RemoteDebuggingPort,
+    string? WsEndpoint,
+    int? ProxyLocalPort,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? LastStoppedAt);

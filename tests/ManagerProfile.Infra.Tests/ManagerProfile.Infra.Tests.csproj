@@ -22,5 +22,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ManagerProfile.Core\ManagerProfile.Core.csproj" />
     <ProjectReference Include="..\..\src\ManagerProfile.Infrastructure\ManagerProfile.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ManagerProfile.Api\ManagerProfile.Api.csproj" />
   </ItemGroup>
 </Project>
