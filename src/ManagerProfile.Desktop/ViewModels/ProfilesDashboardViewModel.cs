@@ -16,6 +16,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IProxyRepository _proxyRepository;
     private readonly IBrowserCoreRepository _coreRepository;
     private readonly IExtensionRepository _extensionRepository;
+    private readonly IAppSettingsRepository? _settingsRepository;
     private readonly IProfileStorageService _profileStorage;
     private readonly IBrowserLauncher _browserLauncher;
     private readonly Action<Action> _dispatchToUi;
@@ -35,7 +36,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IExtensionRepository extensionRepository,
         IProfileStorageService profileStorage,
         IBrowserLauncher browserLauncher,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IAppSettingsRepository? settingsRepository = null,
+        IFingerprintGenerator? fingerprintGenerator = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -52,9 +55,26 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _proxyRepository = proxyRepository;
         _coreRepository = coreRepository;
         _extensionRepository = extensionRepository;
+        _settingsRepository = settingsRepository;
         _profileStorage = profileStorage;
         _browserLauncher = browserLauncher;
         _dispatchToUi = dispatchToUi ?? (action => action());
+
+        if (settingsRepository is not null && fingerprintGenerator is not null)
+        {
+            Editor = new ProfileEditorViewModel(
+                profileRepository,
+                groupRepository,
+                tagRepository,
+                proxyRepository,
+                coreRepository,
+                extensionRepository,
+                settingsRepository,
+                profileStorage,
+                fingerprintGenerator,
+                onSaved: LoadAsync,
+                dispatchToUi: _dispatchToUi);
+        }
 
         EngineFilters =
         [
@@ -90,6 +110,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public ObservableCollection<FilterOption<Guid?>> TagFilters { get; } = [];
     public IReadOnlyList<FilterOption<BrowserEngineType?>> EngineFilters { get; }
     public IReadOnlyList<FilterOption<ProfileStatus?>> StatusFilters { get; }
+    public ProfileEditorViewModel? Editor { get; }
+    public bool HasEditor => Editor is not null;
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -276,7 +298,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         status: status,
                         ramBytes: ram,
                         selectionChanged: _ => OnRowSelectionChanged(),
-                        toggleAction: ToggleProfileAsync)
+                        toggleAction: ToggleProfileAsync,
+                        editAction: EditProfileAsync,
+                        cloneAction: CloneProfileAsync)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
                     };
@@ -381,6 +405,16 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         RecalculateSelection();
     }
 
+    [RelayCommand]
+    public Task NewProfileAsync() =>
+        Editor is not null ? Editor.OpenForCreateAsync() : Task.CompletedTask;
+
+    public Task EditProfileAsync(ProfileRowViewModel row) =>
+        Editor is not null ? Editor.OpenForEditAsync(row.Id) : Task.CompletedTask;
+
+    public Task CloneProfileAsync(ProfileRowViewModel row) =>
+        Editor is not null ? Editor.OpenForCloneAsync(row.Id) : Task.CompletedTask;
+
     public Task ToggleProfileAsync(ProfileRowViewModel row) =>
         row.IsRunning ? StopProfileAsync(row) : StartProfileAsync(row);
 
@@ -417,11 +451,21 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 proxy = await _proxyRepository.GetByIdAsync(profile.ProxyId.Value).ConfigureAwait(false);
             }
 
+            var disableBraveShields = true;
+            if (profile.BrowserEngine == BrowserEngineType.Brave && _settingsRepository is not null)
+            {
+                var pref = await _settingsRepository
+                    .GetAsync(ProfileEditorViewModel.GetBraveShieldsSettingKey(profile.Id))
+                    .ConfigureAwait(false);
+                disableBraveShields = !string.Equals(pref, "false", StringComparison.OrdinalIgnoreCase);
+            }
+
             await _browserLauncher.LaunchAsync(new BrowserLaunchRequest
             {
                 Profile = profile,
                 BrowserCore = core,
                 Proxy = proxy,
+                DisableBraveShieldsAndRewards = disableBraveShields,
             }).ConfigureAwait(false);
 
             var snap = _browserLauncher.GetProcessSnapshot(row.Id);

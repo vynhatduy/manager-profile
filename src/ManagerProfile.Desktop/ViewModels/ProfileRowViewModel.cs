@@ -8,6 +8,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 {
     private readonly Action<ProfileRowViewModel>? _selectionChanged;
     private readonly Func<ProfileRowViewModel, Task>? _toggleAction;
+    private readonly Func<ProfileRowViewModel, Task>? _editAction;
+    private readonly Func<ProfileRowViewModel, Task>? _cloneAction;
 
     public ProfileRowViewModel(
         Guid id,
@@ -24,7 +26,9 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         ProfileStatus status,
         long ramBytes = 0,
         Action<ProfileRowViewModel>? selectionChanged = null,
-        Func<ProfileRowViewModel, Task>? toggleAction = null)
+        Func<ProfileRowViewModel, Task>? toggleAction = null,
+        Func<ProfileRowViewModel, Task>? editAction = null,
+        Func<ProfileRowViewModel, Task>? cloneAction = null)
     {
         Id = id;
         Name = name;
@@ -49,8 +53,12 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _ramBytes = ramBytes;
         _selectionChanged = selectionChanged;
         _toggleAction = toggleAction;
+        _editAction = editAction;
+        _cloneAction = cloneAction;
 
         ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
+        EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
+        CloneCommand = new AsyncRelayCommand(ExecuteCloneAsync, () => !IsBusy);
     }
 
     public Guid Id { get; }
@@ -73,6 +81,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public string UserDataDir { get; }
 
     public IAsyncRelayCommand ToggleCommand { get; }
+    public IAsyncRelayCommand EditCommand { get; }
+    public IAsyncRelayCommand CloneCommand { get; }
 
     [ObservableProperty]
     private bool _isSelected;
@@ -117,8 +127,19 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     partial void OnIsSelectedChanged(bool value) => _selectionChanged?.Invoke(this);
 
-    partial void OnIsBusyChanged(bool value) => ToggleCommand.NotifyCanExecuteChanged();
+    partial void OnIsBusyChanged(bool value)
+    {
+        ToggleCommand.NotifyCanExecuteChanged();
+        EditCommand.NotifyCanExecuteChanged();
+        CloneCommand.NotifyCanExecuteChanged();
+    }
 
     private Task ExecuteToggleAsync() =>
         _toggleAction is not null ? _toggleAction(this) : Task.CompletedTask;
+
+    private Task ExecuteEditAsync() =>
+        _editAction is not null ? _editAction(this) : Task.CompletedTask;
+
+    private Task ExecuteCloneAsync() =>
+        _cloneAction is not null ? _cloneAction(this) : Task.CompletedTask;
 }

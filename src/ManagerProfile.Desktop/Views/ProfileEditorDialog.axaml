@@ -1,0 +1,338 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             x:Class="ManagerProfile.Desktop.Views.ProfileEditorDialog"
+             x:DataType="vm:ProfileEditorViewModel">
+    <Border IsVisible="{Binding IsOpen}"
+            Background="{DynamicResource OverlayBackdropBrush}"
+            Padding="24">
+        <Border Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                MaxWidth="780"
+                MaxHeight="720"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <!-- Header -->
+                <Border Grid.Row="0"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="20,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding Title}"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="1"
+                                Content="Close"
+                                Command="{Binding CancelCommand}"
+                                Padding="10,4"
+                                CornerRadius="6"
+                                FontSize="12" />
+                    </Grid>
+                </Border>
+
+                <!-- Scrollable Form Body -->
+                <ScrollViewer Grid.Row="1" Padding="20,16">
+                    <StackPanel Spacing="16">
+                        <!-- Validation Error -->
+                        <Border IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                Background="{DynamicResource DangerBgBrush}"
+                                BorderBrush="{DynamicResource DangerBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12,8">
+                            <TextBlock Text="{Binding ValidationError}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- General Info -->
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                                <TextBlock Text="Profile Name *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding Name}" Watermark="e.g. Shop US #01" FontSize="13" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Browser Engine" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <ComboBox ItemsSource="{Binding EngineOptions}"
+                                          SelectedItem="{Binding SelectedEngineOption}"
+                                          HorizontalAlignment="Stretch"
+                                          FontSize="13" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                                <TextBlock Text="Group" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <ComboBox ItemsSource="{Binding GroupOptions}"
+                                          SelectedItem="{Binding SelectedGroupOption}"
+                                          HorizontalAlignment="Stretch"
+                                          FontSize="13" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Proxy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <ComboBox ItemsSource="{Binding ProxyOptions}"
+                                          SelectedItem="{Binding SelectedProxyOption}"
+                                          HorizontalAlignment="Stretch"
+                                          FontSize="13" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                                <TextBlock Text="Startup URL" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding StartupUrl}" Watermark="https://..." FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Notes" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding Notes}" Watermark="Optional notes..." FontSize="12" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Brave Specific Options -->
+                        <Border IsVisible="{Binding IsBraveSelected}"
+                                Background="{DynamicResource BadgeBgBrush}"
+                                CornerRadius="8"
+                                Padding="12,10">
+                            <CheckBox Content="Disable Brave Shields &amp; Rewards on launch"
+                                      IsChecked="{Binding DisableBraveShieldsAndRewards}"
+                                      FontSize="12"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Border>
+
+                        <!-- Fingerprint Basic + Randomize -->
+                        <Border Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0"
+                                               Text="Fingerprint Profile"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <Button Grid.Column="1"
+                                            Content="Random Fingerprint"
+                                            Command="{Binding RandomFingerprintCommand}"
+                                            Padding="12,5"
+                                            CornerRadius="6"
+                                            FontSize="12"
+                                            Background="{DynamicResource AccentBgBrush}"
+                                            Foreground="{DynamicResource AccentBrush}"
+                                            FontWeight="SemiBold" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="Target OS" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <ComboBox ItemsSource="{Binding OsOptions}"
+                                                  SelectedItem="{Binding SelectedOsOption}"
+                                                  HorizontalAlignment="Stretch"
+                                                  FontSize="12" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Timezone" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBox Text="{Binding Timezone}" FontSize="12" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Locale" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBox Text="{Binding Locale}" FontSize="12" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="User-Agent" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBox Text="{Binding UserAgent}" FontSize="11" IsReadOnly="{Binding !IsPortableCoreSelected}" />
+                                </StackPanel>
+
+                                <!-- Advanced C++ Antidetect Section (Portable Chromium ONLY) -->
+                                <StackPanel IsVisible="{Binding IsPortableCoreSelected}" Spacing="10" Margin="0,6,0,0">
+                                    <Separator />
+                                    <TextBlock Text="Portable Core C++ Antidetect Settings"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" />
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Portable Core Version" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <ComboBox ItemsSource="{Binding PortableCoreOptions}"
+                                                      SelectedItem="{Binding SelectedPortableCoreOption}"
+                                                      HorizontalAlignment="Stretch"
+                                                      FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Fingerprint Seed" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding FingerprintSeed}" FontSize="12" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="WebGL Vendor" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding WebGlVendor}" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="WebGL Renderer" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding WebGlRenderer}" FontSize="11" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="2" Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Hardware Concurrency (Cores)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <NumericUpDown Value="{Binding HardwareConcurrency}" Minimum="1" Maximum="64" Increment="1" FormatString="0" FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Device Memory (GB)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <ComboBox ItemsSource="{Binding DeviceMemoryOptions}"
+                                                      SelectedItem="{Binding DeviceMemoryGb}"
+                                                      HorizontalAlignment="Stretch"
+                                                      FontSize="12" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Spacing="3">
+                                            <TextBlock Text="WebRTC Policy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <ComboBox ItemsSource="{Binding WebRtcPolicyOptions}"
+                                                      SelectedItem="{Binding SelectedWebRtcOption}"
+                                                      HorizontalAlignment="Stretch"
+                                                      FontSize="12" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Canvas Noise (0-1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding CanvasNoiseText}" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Audio Noise (0-1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding AudioNoiseText}" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="ClientRects Noise (0-1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBox Text="{Binding ClientRectsNoiseText}" FontSize="11" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Tags & Extensions -->
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <Border Grid.Column="0"
+                                    Background="{DynamicResource SurfaceBgBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="12">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Tags" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <ItemsControl ItemsSource="{Binding TagOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SelectableGuidItem">
+                                                <CheckBox Content="{Binding Label}"
+                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Margin="0,0,12,4"
+                                                          FontSize="12" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1"
+                                    Background="{DynamicResource SurfaceBgBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="12">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Attached Extensions" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <ItemsControl ItemsSource="{Binding ExtensionOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SelectableGuidItem">
+                                                <CheckBox Content="{Binding Label}"
+                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Margin="0,0,0,4"
+                                                          FontSize="12" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Cookie Import / Export -->
+                        <Border Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Cookies Import / Export" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <Grid ColumnDefinitions="190,*,Auto,Auto" ColumnSpacing="8">
+                                    <ComboBox Grid.Column="0"
+                                              ItemsSource="{Binding CookieFormatOptions}"
+                                              SelectedItem="{Binding SelectedCookieFormatOption}"
+                                              FontSize="12" />
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding CookieFilePath}"
+                                             Watermark="/path/to/cookies.json or cookies.txt"
+                                             FontSize="12" />
+                                    <Button Grid.Column="2"
+                                            Content="Import"
+                                            Command="{Binding ImportCookiesCommand}"
+                                            IsEnabled="{Binding CanManageCookiesNow}"
+                                            Padding="10,5"
+                                            CornerRadius="6"
+                                            FontSize="12" />
+                                    <Button Grid.Column="3"
+                                            Content="Export"
+                                            Command="{Binding ExportCookiesCommand}"
+                                            IsEnabled="{Binding CanManageCookiesNow}"
+                                            Padding="10,5"
+                                            CornerRadius="6"
+                                            FontSize="12" />
+                                </Grid>
+                                <TextBlock Text="{Binding CookieStatusMessage}"
+                                           IsVisible="{Binding CookieStatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Footer -->
+                <Border Grid.Row="2"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="20,12">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                        <Button Content="Cancel"
+                                Command="{Binding CancelCommand}"
+                                Padding="16,7"
+                                CornerRadius="6" />
+                        <Button Content="Save Profile"
+                                Command="{Binding SaveCommand}"
+                                IsEnabled="{Binding !IsSaving}"
+                                Padding="16,7"
+                                CornerRadius="6"
+                                Background="{DynamicResource AccentBrush}"
+                                Foreground="White"
+                                FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

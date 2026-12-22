@@ -42,6 +42,7 @@ public sealed class AppServices : IAsyncDisposable
         FingerprintGenerator = new FingerprintGenerator();
 
         _proxyBridge = new LocalProxyBridge();
+        ProxyChecker = new ProxyCheckerService(_proxyBridge, Proxies);
         ProcessManager = ProcessManagerFactory.Create();
         BrowserLauncher = new ChromiumLauncher(
             proxyBridge: _proxyBridge,
@@ -80,6 +81,7 @@ public sealed class AppServices : IAsyncDisposable
     public IProfileStorageService ProfileStorage { get; }
     public IFingerprintGenerator FingerprintGenerator { get; }
     public ILocalProxyBridge ProxyBridge => _proxyBridge;
+    public IProxyCheckerService ProxyChecker { get; }
     public IProcessManager ProcessManager { get; }
     public IBrowserLauncher BrowserLauncher { get; }
     public ILocalApiServer LocalApiServer { get; }

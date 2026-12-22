@@ -1,0 +1,233 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             x:Class="ManagerProfile.Desktop.Views.ProxiesView"
+             x:DataType="vm:ProxiesViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.kpi-card">
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,10" />
+        </Style>
+        <Style Selector="Border.proxy-status">
+            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,3" />
+        </Style>
+        <Style Selector="Border.proxy-status.online">
+            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+        </Style>
+        <Style Selector="Border.proxy-status.offline">
+            <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,16" RowSpacing="12">
+        <!-- Summary Strip -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+            <Border Grid.Column="0" Classes="kpi-card">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Total Proxies" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding TotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="kpi-card">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Live" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding OnlineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="kpi-card">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Dead" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding OfflineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Classes="kpi-card">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Unchecked" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding UnknownCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Bulk Import Panel -->
+        <Border Grid.Row="1" Classes="kpi-card">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="Bulk Import (type://ip:port:user:pass or type://user:pass@ip:port)"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Button Grid.Column="1"
+                            Content="Import Proxies"
+                            Command="{Binding ImportBulkCommand}"
+                            Padding="12,5"
+                            CornerRadius="6"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="White" />
+                </Grid>
+                <TextBox Text="{Binding BulkImportText}"
+                         AcceptsReturn="True"
+                         Height="72"
+                         Watermark="socks5://1.2.3.4:1080:user:pass&#10;http://user:pass@5.6.7.8:8080"
+                         FontSize="12" />
+                <TextBlock Text="{Binding ImportErrorDetails}"
+                           IsVisible="{Binding ImportErrorDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Foreground="{DynamicResource DangerBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <!-- Actions & Quick Assign Bar -->
+        <Border Grid.Row="2" Classes="kpi-card">
+            <StackPanel Spacing="8">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Check All Live"
+                            Command="{Binding CheckAllCommand}"
+                            IsEnabled="{Binding !IsCheckingBatch}"
+                            Padding="10,5"
+                            Margin="0,0,8,0"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource SuccessBgBrush}"
+                            Foreground="{DynamicResource SuccessBrush}" />
+                    <Button Content="Check Selected"
+                            Command="{Binding CheckSelectedCommand}"
+                            IsEnabled="{Binding !IsCheckingBatch}"
+                            Padding="10,5"
+                            Margin="0,0,12,0"
+                            CornerRadius="6"
+                            FontSize="12" />
+                    <ComboBox ItemsSource="{Binding TargetGroups}"
+                              SelectedItem="{Binding SelectedTargetGroup}"
+                              PlaceholderText="Target Group"
+                              Width="150"
+                              Margin="0,0,8,0"
+                              FontSize="12" />
+                    <ComboBox ItemsSource="{Binding AssignModes}"
+                              SelectedItem="{Binding SelectedAssignMode}"
+                              Width="170"
+                              Margin="0,0,8,0"
+                              FontSize="12" />
+                    <Button Content="Assign to Group"
+                            Command="{Binding AssignSelectedToGroupCommand}"
+                            Padding="10,5"
+                            Margin="0,0,10,0"
+                            CornerRadius="6"
+                            FontSize="12" />
+                    <Button Content="Delete Selected"
+                            Command="{Binding DeleteSelectedCommand}"
+                            Padding="10,5"
+                            Margin="0,0,8,0"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource DangerBgBrush}"
+                            Foreground="{DynamicResource DangerBrush}" />
+                    <Button Content="Refresh"
+                            Command="{Binding LoadCommand}"
+                            Padding="10,5"
+                            CornerRadius="6"
+                            FontSize="12" />
+                </WrapPanel>
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsCheckingBatch}" ColumnSpacing="10">
+                    <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding CheckProgressPercent}" Height="8" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding CheckProgressText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Proxy DataGrid -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                ClipToBounds="True">
+            <DataGrid ItemsSource="{Binding Proxies}"
+                      AutoGenerateColumns="False"
+                      GridLinesVisibility="Horizontal"
+                      HeadersVisibility="Column"
+                      CanUserResizeColumns="True"
+                      RowHeight="42"
+                      BorderThickness="0"
+                      Background="Transparent">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="44" CanUserResize="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Type" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding ProxyTypeLabel}" Margin="8,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Host:Port" Width="1.6*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding Endpoint}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Auth" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding AuthSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Status" Width="105">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <Border Classes="proxy-status"
+                                        Classes.online="{Binding IsOnline}"
+                                        Classes.offline="{Binding IsOffline}"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        Margin="8,0">
+                                    <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Latency" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding LatencyDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Country / Timezone" Width="1.5*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding LocationSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Profiles" Width="85">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <TextBlock Grid.Row="4" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+    </Grid>
+</UserControl>

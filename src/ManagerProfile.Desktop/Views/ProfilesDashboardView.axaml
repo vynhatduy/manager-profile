@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:views="using:ManagerProfile.Desktop.Views"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.ProfilesDashboardView"
              x:DataType="vm:ProfilesDashboardViewModel">
@@ -80,6 +81,16 @@
                     CornerRadius="8"
                     Padding="12,10">
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="+ New Profile"
+                            Command="{Binding NewProfileCommand}"
+                            Padding="12,5"
+                            Margin="0,0,10,0"
+                            CornerRadius="6"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="White" />
+
                     <CheckBox Content="Select All"
                               IsChecked="{Binding SelectAllVisible}"
                               Margin="0,0,12,0"
@@ -306,15 +317,25 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="Action" Width="96" CanUserResize="False">
+                        <DataGridTemplateColumn Header="Actions" Width="190" CanUserResize="False">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                    <Button Classes="row-action"
-                                            Classes.running="{Binding IsRunning}"
-                                            Content="{Binding ActionButtonText}"
-                                            Command="{Binding ToggleCommand}"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Button Classes="row-action"
+                                                Classes.running="{Binding IsRunning}"
+                                                Content="{Binding ActionButtonText}"
+                                                Command="{Binding ToggleCommand}" />
+                                        <Button Content="Edit"
+                                                Command="{Binding EditCommand}"
+                                                Padding="8,4"
+                                                CornerRadius="6"
+                                                FontSize="12" />
+                                        <Button Content="Clone"
+                                                Command="{Binding CloneCommand}"
+                                                Padding="8,4"
+                                                CornerRadius="6"
+                                                FontSize="12" />
+                                    </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -366,5 +387,7 @@
                 </StackPanel>
             </Border>
         </Border>
+        <!-- Profile Create / Edit / Clone Modal -->
+        <views:ProfileEditorDialog DataContext="{Binding Editor}" ZIndex="30" />
     </Grid>
 </UserControl>

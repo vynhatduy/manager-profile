@@ -36,6 +36,25 @@ public partial class App : Application
                 services.Extensions,
                 services.ProfileStorage,
                 services.BrowserLauncher,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                settingsRepository: services.AppSettings,
+                fingerprintGenerator: services.FingerprintGenerator);
+
+            var proxiesVm = new ProxiesViewModel(
+                services.Proxies,
+                services.Groups,
+                services.Profiles,
+                services.ProxyChecker,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+
+            var extensionsVm = new ExtensionsViewModel(
+                services.Extensions,
+                services.Profiles,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+
+            var browserCoresVm = new BrowserCoresViewModel(
+                services.BrowserDetector,
+                services.CoreManager,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action));
 
             var viewModel = new MainWindowViewModel(
@@ -43,6 +62,9 @@ public partial class App : Application
                 services.PlatformName,
                 services.AppSettings,
                 dashboard,
+                proxiesVm,
+                extensionsVm,
+                browserCoresVm,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action));
 
             viewModel.ThemeChanged += OnThemeChanged;
