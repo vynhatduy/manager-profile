@@ -78,7 +78,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
     public async Task InitializeAsync_SeedsDefaultAppSettings()
     {
         Assert.Equal("19995", await _db.Settings.GetAsync("api.port"));
-        Assert.Equal("Dark", await _db.Settings.GetAsync("ui.theme"));
+        Assert.Equal("Light", await _db.Settings.GetAsync("ui.theme"));
         Assert.Equal("4", await _db.Settings.GetAsync("app.schema_version"));
     }
 

@@ -53,7 +53,18 @@ public partial class App : Application
                 windowSynchronizer: services.WindowSynchronizer,
                 cloudSyncService: services.CloudSync,
                 autoProfileConfigurator: services.AutoProfileConfigurator,
-                browserDependencyService: services.BrowserDependencyService);
+                browserDependencyService: services.BrowserDependencyService,
+                clipboardWriter: async text =>
+                {
+                    var clipboard = mainWindow?.Clipboard;
+                    if (clipboard is null)
+                    {
+                        return false;
+                    }
+
+                    await clipboard.SetTextAsync(text);
+                    return true;
+                });
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -65,11 +76,6 @@ public partial class App : Application
             var extensionsVm = new ExtensionsViewModel(
                 services.Extensions,
                 services.Profiles,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
-
-            var browserCoresVm = new BrowserCoresViewModel(
-                services.BrowserDetector,
-                services.CoreManager,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action));
 
             var automationVm = new AutomationViewModel(
@@ -97,7 +103,6 @@ public partial class App : Application
                 dashboard,
                 proxiesVm,
                 extensionsVm,
-                browserCoresVm,
                 settingsVm,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 automationViewModel: automationVm);
@@ -197,7 +202,7 @@ public partial class App : Application
             }
             catch
             {
-                // Non-fatal; user can re-scan from Browser Cores view in Task 3.2.
+                // Non-fatal; system browsers are re-scanned before a profile first launches.
             }
         }
         catch (Exception ex)

@@ -75,7 +75,7 @@ public sealed class DashboardViewModelTests
         ctx.Dashboard.SelectAllVisible = true;
         Assert.True(ctx.Dashboard.HasSelection);
         Assert.Equal(1, ctx.Dashboard.SelectedCount);
-        Assert.Equal("1 profile selected", ctx.Dashboard.SelectionSummary);
+        Assert.Equal("Đã chọn 1 hồ sơ", ctx.Dashboard.SelectionSummary);
 
         ctx.Dashboard.ClearFiltersCommand.Execute(null);
         Assert.Equal(3, ctx.Dashboard.FilteredProfiles.Count);
@@ -154,7 +154,7 @@ public sealed class DashboardViewModelTests
         ctx.Dashboard.RequestDeleteSelectedCommand.Execute(null);
         Assert.True(ctx.Dashboard.IsDeleteConfirmationOpen);
         Assert.Equal(1, ctx.Dashboard.PendingDeleteCount);
-        Assert.Contains("1 running session(s)", ctx.Dashboard.PendingDeleteMessage);
+        Assert.Contains("1 phiên đang chạy", ctx.Dashboard.PendingDeleteMessage);
 
         // Cancel preserves row and session.
         ctx.Dashboard.CancelDeleteCommand.Execute(null);
@@ -199,14 +199,15 @@ public sealed class DashboardViewModelTests
         mainVm.NavigateProxiesCommand.Execute(null);
         Assert.True(mainVm.IsProxiesSelected);
         Assert.Same(mainVm.ProxiesPlaceholder, mainVm.CurrentPage);
-        Assert.Equal("1 saved", mainVm.ProxiesPlaceholder.SummaryBadge);
+        Assert.Equal("Đã lưu 1", mainVm.ProxiesPlaceholder.SummaryBadge);
 
-        mainVm.NavigateBrowserCoresCommand.Execute(null);
-        Assert.True(mainVm.IsBrowserCoresSelected);
-        Assert.Equal("3 detected / installed", mainVm.BrowserCoresPlaceholder.SummaryBadge);
+        // Browser Cores page was removed: sidebar has five sections only.
+        Assert.DoesNotContain(
+            Enum.GetNames<NavigationSection>(),
+            name => name.Contains("BrowserCores", StringComparison.Ordinal));
 
         mainVm.NavigateSettingsCommand.Execute(null);
-        Assert.Equal("Theme: Light", mainVm.SettingsPlaceholder.SummaryBadge);
+        Assert.Equal("Giao diện: Sáng", mainVm.SettingsPlaceholder.SummaryBadge);
     }
 
     [Fact]

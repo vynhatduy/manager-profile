@@ -14,6 +14,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private readonly Func<ProfileRowViewModel, Task>? _cloudPushAction;
     private readonly Func<ProfileRowViewModel, Task>? _cloudPullAction;
     private readonly Action<ProfileRowViewModel>? _deleteAction;
+    private readonly Func<ProfileRowViewModel, Task>? _copyUuidAction;
 
     public ProfileRowViewModel(
         Guid id,
@@ -37,7 +38,10 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         Func<ProfileRowViewModel, Task>? cloudPullAction = null,
         DateTimeOffset? createdAt = null,
         FingerprintOs osType = FingerprintOs.Windows,
-        Action<ProfileRowViewModel>? deleteAction = null)
+        Action<ProfileRowViewModel>? deleteAction = null,
+        DateTimeOffset? lastStartedAt = null,
+        bool needsResourcePackage = false,
+        Func<ProfileRowViewModel, Task>? copyUuidAction = null)
     {
         Id = id;
         Name = name;
@@ -75,6 +79,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
             _ => AppIconCatalog.OsWindows,
         };
 
+        LastStartedAt = lastStartedAt;
+        _needsResourcePackage = needsResourcePackage;
         _status = status;
         _ramBytes = ramBytes;
         _selectionChanged = selectionChanged;
@@ -84,6 +90,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _cloudPushAction = cloudPushAction;
         _cloudPullAction = cloudPullAction;
         _deleteAction = deleteAction;
+        _copyUuidAction = copyUuidAction;
 
         ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
         EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
@@ -91,6 +98,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         CloudPushCommand = new AsyncRelayCommand(ExecuteCloudPushAsync, () => !IsBusy && !IsCloudBusy);
         CloudPullCommand = new AsyncRelayCommand(ExecuteCloudPullAsync, () => !IsBusy && !IsCloudBusy);
         DeleteCommand = new RelayCommand(ExecuteDelete, () => !IsBusy);
+        CopyUuidCommand = new AsyncRelayCommand(ExecuteCopyUuidAsync);
     }
 
     public Guid Id { get; }
@@ -98,6 +106,10 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public string? Notes { get; }
     public string NotesDisplay { get; }
     public string ShortId => Id.ToString("N")[..8];
+
+    public string UuidText => Id.ToString("D");
+
+    public string UuidShortDisplay => $"{UuidText[..8]}…{UuidText[^4..]}";
     public BrowserEngineType EngineType { get; }
     public string EngineDisplayName { get; }
     public string EngineShortLabel { get; }
@@ -117,6 +129,11 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public FingerprintOs OsType { get; }
     public string OsDisplayName { get; }
     public string OsIconPath { get; }
+    public DateTimeOffset? LastStartedAt { get; }
+
+    public string LastRunDisplay => LastStartedAt is { } last
+        ? $"Lần chạy cuối: {last.ToLocalTime():dd/MM HH:mm}"
+        : "Chưa mở lần nào";
 
     public IAsyncRelayCommand ToggleCommand { get; }
     public IAsyncRelayCommand EditCommand { get; }
@@ -124,6 +141,15 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public IAsyncRelayCommand CloudPushCommand { get; }
     public IAsyncRelayCommand CloudPullCommand { get; }
     public IRelayCommand DeleteCommand { get; }
+    public IAsyncRelayCommand CopyUuidCommand { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResourcePackageHint))]
+    private bool _needsResourcePackage;
+
+    public string ResourcePackageHint => NeedsResourcePackage
+        ? $"Chưa tải gói {EngineDisplayName} · mở lần đầu sẽ tải"
+        : string.Empty;
 
     [ObservableProperty]
     private int _sequenceNumber;
@@ -150,13 +176,13 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     public string CloudSyncLabel => CloudSyncState switch
     {
-        ProfileCloudSyncState.Synced => "Synced",
-        ProfileCloudSyncState.LockedByMe => "Lock (Me)",
-        ProfileCloudSyncState.LockedByOther => "Locked",
-        ProfileCloudSyncState.LockExpired => "Expired",
-        ProfileCloudSyncState.Syncing => "Syncing...",
-        ProfileCloudSyncState.Error => "Error",
-        ProfileCloudSyncState.NotSynced => "Local",
+        ProfileCloudSyncState.Synced => "Đã đồng bộ",
+        ProfileCloudSyncState.LockedByMe => "Khóa (máy này)",
+        ProfileCloudSyncState.LockedByOther => "Đang bị khóa",
+        ProfileCloudSyncState.LockExpired => "Khóa hết hạn",
+        ProfileCloudSyncState.Syncing => "Đang đồng bộ...",
+        ProfileCloudSyncState.Error => "Lỗi",
+        ProfileCloudSyncState.NotSynced => "Cục bộ",
         _ => "—",
     };
 
@@ -258,4 +284,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _cloudPullAction is not null ? _cloudPullAction(this) : Task.CompletedTask;
 
     private void ExecuteDelete() => _deleteAction?.Invoke(this);
+
+    private Task ExecuteCopyUuidAsync() =>
+        _copyUuidAction is not null ? _copyUuidAction(this) : Task.CompletedTask;
 }

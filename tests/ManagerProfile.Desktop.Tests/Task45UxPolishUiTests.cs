@@ -110,20 +110,21 @@ public sealed class Task45UxPolishUiTests : IDisposable
 
         // MainWindowViewModel Dark/Light theme toggle flips Sun/Moon icon path and persists AppSettings.
         using var mainVm = new MainWindowViewModel(dbPath, "Linux", settings, dashboard);
-        Assert.True(mainVm.IsDarkTheme);
-        Assert.Equal(AppIconCatalog.Sun, mainVm.ThemeIconPath);
-
-        await mainVm.ToggleThemeCommand.ExecuteAsync(null);
+        // Light is the default when no theme choice has been saved.
         Assert.False(mainVm.IsDarkTheme);
         Assert.Equal(AppIconCatalog.Moon, mainVm.ThemeIconPath);
-        Assert.Equal("Light", await settings.GetAsync(MainWindowViewModel.ThemeSettingKey));
+
+        await mainVm.ToggleThemeCommand.ExecuteAsync(null);
+        Assert.True(mainVm.IsDarkTheme);
+        Assert.Equal(AppIconCatalog.Sun, mainVm.ThemeIconPath);
+        Assert.Equal("Dark", await settings.GetAsync(MainWindowViewModel.ThemeSettingKey));
 
         // Verify Vietnamese missing-binary error message on Start when launcher throws FileNotFoundException.
         var rowToStart = dashboard.FilteredProfiles[0];
         await dashboard.StartProfileAsync(rowToStart);
         Assert.Equal(ProfileStatus.Error, rowToStart.Status);
         Assert.Contains("Chưa tìm thấy tệp thực thi cho", dashboard.FeedbackMessage);
-        Assert.Contains("Lõi trình duyệt", dashboard.FeedbackMessage);
+        Assert.Contains("Gói tài nguyên", dashboard.FeedbackMessage);
 
         connFactory.ClearPools();
     }

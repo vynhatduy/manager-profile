@@ -62,6 +62,10 @@ public sealed class Task47ModernDrawerUiTests : IDisposable
         await dashboard.LoadAsync();
         Assert.Equal(12, dashboard.TotalCount);
         Assert.Equal(1, dashboard.LiveProxyCount);
+        // Default page size is 20; switch to 10 to exercise pagination.
+        Assert.Equal(20, dashboard.SelectedPageSizeOption.Value);
+        Assert.Equal(12, dashboard.PagedProfiles.Count);
+        dashboard.SelectedPageSizeOption = dashboard.PageSizeOptions.Single(o => o.Value == 10);
         Assert.Equal(10, dashboard.PagedProfiles.Count);
         Assert.Equal(2, dashboard.TotalPages);
         Assert.Equal(1, dashboard.PagedProfiles[0].SequenceNumber);
@@ -102,16 +106,16 @@ public sealed class Task47ModernDrawerUiTests : IDisposable
         // Sidebar collapse & theme toggle.
         using var mainVm = new MainWindowViewModel(dbPath, "Linux", settings, dashboard);
         Assert.False(mainVm.IsSidebarCollapsed);
-        Assert.Equal(228, mainVm.SidebarWidth);
+        Assert.Equal(220, mainVm.SidebarWidth);
         mainVm.ToggleSidebarCommand.Execute(null);
         Assert.True(mainVm.IsSidebarCollapsed);
-        Assert.Equal(68, mainVm.SidebarWidth);
+        Assert.Equal(64, mainVm.SidebarWidth);
         Assert.Equal(AppIconCatalog.ChevronRight, mainVm.SidebarCollapseIconPath);
         Assert.Equal("Hồ sơ", mainVm.PageTitle);
 
         await mainVm.ToggleThemeCommand.ExecuteAsync(null);
-        Assert.False(mainVm.IsDarkTheme);
-        Assert.Equal("Light", await settings.GetAsync(MainWindowViewModel.ThemeSettingKey));
+        Assert.True(mainVm.IsDarkTheme);
+        Assert.Equal("Dark", await settings.GetAsync(MainWindowViewModel.ThemeSettingKey));
 
         connFactory.ClearPools();
     }

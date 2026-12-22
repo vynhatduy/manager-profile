@@ -13,21 +13,21 @@
                 CornerRadius="8"
                 Padding="14">
             <StackPanel Spacing="10">
-                <TextBlock Text="Add Unpacked Chromium Extension"
+                <TextBlock Text="Thêm mới Extension Chromium đã giải nén"
                            FontSize="14"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
                 <Grid ColumnDefinitions="2*,*,Auto,Auto" ColumnSpacing="10">
                     <TextBox Grid.Column="0"
                              Text="{Binding ExtensionPathInput}"
-                             Watermark="Path to unpacked extension folder (reads manifest.json)"
+                             Watermark="Đường dẫn thư mục Extension đã giải nén (đọc manifest.json)"
                              FontSize="12" />
                     <TextBox Grid.Column="1"
                              Text="{Binding NameOverrideInput}"
-                             Watermark="Optional name override"
+                             Watermark="Tên tùy chỉnh (không bắt buộc)"
                              FontSize="12" />
                     <CheckBox Grid.Column="2"
-                              Content="Default On"
+                              Content="Bật mặc định"
                               IsChecked="{Binding EnabledByDefaultInput}"
                               VerticalAlignment="Center"
                               FontSize="12" />
@@ -77,28 +77,28 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Version" Width="100">
+                    <DataGridTemplateColumn Header="Phiên bản" Width="100">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ExtensionRowViewModel">
                                 <TextBlock Text="{Binding VersionDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Path" Width="2*">
+                    <DataGridTemplateColumn Header="Đường dẫn" Width="2*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ExtensionRowViewModel">
                                 <TextBlock Text="{Binding Path}" Margin="8,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Profiles" Width="80">
+                    <DataGridTemplateColumn Header="Hồ sơ" Width="80">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ExtensionRowViewModel">
                                 <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Actions" Width="180" CanUserResize="False">
+                    <DataGridTemplateColumn Header="Thao tác" Width="180" CanUserResize="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ExtensionRowViewModel">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -107,7 +107,7 @@
                                             Padding="10,4"
                                             CornerRadius="6"
                                             FontSize="11" />
-                                    <Button Content="Delete"
+                                    <Button Content="Xóa"
                                             Command="{Binding DeleteCommand}"
                                             Padding="10,4"
                                             CornerRadius="6"

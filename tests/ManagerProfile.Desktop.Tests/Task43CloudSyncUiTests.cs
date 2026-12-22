@@ -82,13 +82,13 @@ public sealed class Task43CloudSyncUiTests : IDisposable
 
         await row.CloudPushCommand.ExecuteAsync(null);
         Assert.Equal(ProfileCloudSyncState.Synced, row.CloudSyncState);
-        Assert.Equal("Synced", row.CloudSyncLabel);
+        Assert.Equal("Đã đồng bộ", row.CloudSyncLabel);
 
         // Simulate lock conflict from another machine on pull.
         fakeCloud.SimulateLockConflict = true;
         await row.CloudPullCommand.ExecuteAsync(null);
         Assert.Equal(ProfileCloudSyncState.LockedByOther, row.CloudSyncState);
-        Assert.Equal("Locked", row.CloudSyncLabel);
+        Assert.Equal("Đang bị khóa", row.CloudSyncLabel);
         Assert.Contains("other-pc", dashboard.FeedbackMessage);
 
         // Bulk Force Unlock clears lock.

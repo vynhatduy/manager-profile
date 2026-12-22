@@ -167,8 +167,9 @@ public sealed class Task32ViewModelsTests
             """;
 
         var result = ProxyBulkParser.Parse(input);
-        Assert.Equal(4, result.ValidProxies.Count);
-        Assert.Equal(4, result.Errors.Count);
+        // "missing-scheme:8080" is accepted as schemeless host:port (HTTP default).
+        Assert.Equal(5, result.ValidProxies.Count);
+        Assert.Equal(3, result.Errors.Count);
 
         Assert.Equal(ProxyType.Http, result.ValidProxies[0].ProxyType);
         Assert.Equal("1.2.3.4", result.ValidProxies[0].Host);
@@ -186,6 +187,10 @@ public sealed class Task32ViewModelsTests
         Assert.Equal("::1", result.ValidProxies[3].Host);
         Assert.Equal(1081, result.ValidProxies[3].Port);
         Assert.Equal("ipv6u", result.ValidProxies[3].Username);
+
+        Assert.Equal(ProxyType.Http, result.ValidProxies[4].ProxyType);
+        Assert.Equal("missing-scheme", result.ValidProxies[4].Host);
+        Assert.Equal(8080, result.ValidProxies[4].Port);
     }
 
     [Fact]
@@ -209,8 +214,8 @@ public sealed class Task32ViewModelsTests
 
         await vm.ImportBulkCommand.ExecuteAsync(null);
         Assert.Equal(3, vm.TotalCount);
-        Assert.Contains("3 proxy(ies)", vm.FeedbackMessage);
-        Assert.Contains("1 invalid", vm.FeedbackMessage);
+        Assert.Contains("Đã nhập 3 Proxy", vm.FeedbackMessage);
+        Assert.Contains("1 dòng không hợp lệ", vm.FeedbackMessage);
         Assert.NotEmpty(vm.ImportErrorDetails);
 
         // Live check bounded to maxConcurrency = 2.
@@ -264,57 +269,6 @@ public sealed class Task32ViewModelsTests
     }
 
     [Fact]
-    public async Task BrowserCoresViewModel_Rescan_ManualPath_InstallWithProgress_SetDefault_AndUninstall()
-    {
-        await using var ctx = await Task32TestContext.CreateAsync();
-        var detector = new FakeBrowserDetector();
-        var coreManager = new FakeCoreManager(ctx.Cores);
-        var vm = new BrowserCoresViewModel(detector, coreManager);
-
-        await vm.LoadAsync();
-        Assert.Equal(4, vm.SystemBrowsers.Count);
-        Assert.Empty(vm.PortableCores);
-
-        // Re-scan.
-        await vm.RescanSystemBrowsersCommand.ExecuteAsync(null);
-        Assert.Equal(1, detector.SyncCalls);
-
-        // Set manual path for CocCoc.
-        var cocCoc = vm.SystemBrowsers.Single(b => b.EngineType == BrowserEngineType.CocCoc);
-        cocCoc.ManualPathInput = "/opt/coccoc/browser";
-        await cocCoc.SavePathCommand.ExecuteAsync(null);
-        Assert.True(cocCoc.IsFound);
-        Assert.Equal("Manual", cocCoc.Source);
-
-        // Install portable core reporting progress.
-        vm.CoreNameInput = "Fingerprint Chromium";
-        vm.CoreVersionInput = "132.0.0";
-        vm.CoreDownloadUrlInput = "https://example.local/core-132.tar.xz";
-        vm.CoreSha256Input = new string('a', 64);
-        await vm.InstallCoreCommand.ExecuteAsync(null);
-
-        Assert.Single(vm.PortableCores);
-        Assert.Equal(100, vm.InstallProgressPercent);
-        Assert.Contains("132.0.0", vm.PortableCores[0].Version);
-
-        // Install second core and switch default.
-        vm.CoreVersionInput = "133.0.0";
-        vm.CoreDownloadUrlInput = "https://example.local/core-133.tar.xz";
-        vm.SetAsDefaultOnInstall = false;
-        await vm.InstallCoreCommand.ExecuteAsync(null);
-        Assert.Equal(2, vm.PortableCores.Count);
-
-        var second = vm.PortableCores.Single(c => c.Version == "133.0.0");
-        await second.SetDefaultCommand.ExecuteAsync(null);
-        Assert.True(vm.PortableCores.Single(c => c.Version == "133.0.0").IsDefault);
-
-        // Uninstall first core.
-        var first = vm.PortableCores.Single(c => c.Version == "132.0.0");
-        await first.UninstallCommand.ExecuteAsync(null);
-        Assert.Single(vm.PortableCores);
-    }
-
-    [Fact]
     public async Task MainWindowViewModel_RoutesToRealTask32Views()
     {
         await using var ctx = await Task32TestContext.CreateAsync();
@@ -323,17 +277,12 @@ public sealed class Task32ViewModelsTests
             settingsRepository: ctx.Settings, fingerprintGenerator: ctx.FingerprintGenerator);
         var proxies = new ProxiesViewModel(ctx.Proxies, ctx.Groups, ctx.Profiles, new FakeProxyCheckerService());
         var extensions = new ExtensionsViewModel(ctx.Extensions, ctx.Profiles);
-        var cores = new BrowserCoresViewModel(new FakeBrowserDetector(), new FakeCoreManager(ctx.Cores));
-
-        using var mainVm = new MainWindowViewModel("/tmp/db", "Linux", ctx.Settings, dashboard, proxies, extensions, cores);
+        using var mainVm = new MainWindowViewModel("/tmp/db", "Linux", ctx.Settings, dashboard, proxies, extensions);
         mainVm.NavigateProxiesCommand.Execute(null);
         Assert.Same(proxies, mainVm.CurrentPage);
 
         mainVm.NavigateExtensionsCommand.Execute(null);
         Assert.Same(extensions, mainVm.CurrentPage);
-
-        mainVm.NavigateBrowserCoresCommand.Execute(null);
-        Assert.Same(cores, mainVm.CurrentPage);
 
         mainVm.NavigateSettingsCommand.Execute(null);
         Assert.Same(mainVm.SettingsPlaceholder, mainVm.CurrentPage);
@@ -447,89 +396,6 @@ public sealed class Task32ViewModelsTests
             proxy.LastCheckedAt = result.CheckedAt;
             return result;
         }
-    }
-
-    private sealed class FakeBrowserDetector : IBrowserDetector
-    {
-        private readonly Dictionary<BrowserEngineType, BrowserDetectionResult> _state = new()
-        {
-            [BrowserEngineType.Chrome] = new(BrowserEngineType.Chrome, "Google Chrome", true, "/usr/bin/google-chrome", "131.0.0", false, "Auto"),
-            [BrowserEngineType.Edge] = new(BrowserEngineType.Edge, "Microsoft Edge", false, null, null, false, "Auto"),
-            [BrowserEngineType.Brave] = new(BrowserEngineType.Brave, "Brave Browser", false, null, null, false, "Auto"),
-            [BrowserEngineType.CocCoc] = new(BrowserEngineType.CocCoc, "Cốc Cốc", false, null, null, false, "Auto"),
-        };
-
-        public int SyncCalls { get; private set; }
-
-        public Task<IReadOnlyList<BrowserDetectionResult>> DetectAllAsync(CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<BrowserDetectionResult>>(_state.Values.ToArray());
-
-        public Task<BrowserDetectionResult> DetectAsync(BrowserEngineType engineType, CancellationToken ct = default) =>
-            Task.FromResult(_state[engineType]);
-
-        public Task<BrowserDetectionResult> SetManualPathAsync(BrowserEngineType engineType, string executablePath, CancellationToken ct = default)
-        {
-            var updated = new BrowserDetectionResult(engineType, _state[engineType].DisplayName, true, executablePath, "128.0.0", true, "Manual");
-            _state[engineType] = updated;
-            return Task.FromResult(updated);
-        }
-
-        public Task ClearManualPathAsync(BrowserEngineType engineType, CancellationToken ct = default)
-        {
-            _state[engineType] = new(engineType, _state[engineType].DisplayName, false, null, null, false, "Auto");
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<BrowserCore>> SyncSystemBrowsersAsync(CancellationToken ct = default)
-        {
-            SyncCalls++;
-            return Task.FromResult<IReadOnlyList<BrowserCore>>([]);
-        }
-    }
-
-    private sealed class FakeCoreManager(IBrowserCoreRepository cores) : ICoreManager
-    {
-        public string CoresDirectory => "/tmp/cores";
-
-        public async Task<IReadOnlyList<BrowserCore>> ListInstalledCoresAsync(CancellationToken ct = default) =>
-            (await cores.GetAllAsync(ct)).Where(c => !c.IsSystemBrowser).ToArray();
-
-        public async Task<BrowserCore> InstallCoreAsync(CorePackageDescriptor package, IProgress<CoreDownloadProgress>? progress = null, CancellationToken ct = default)
-        {
-            progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Downloading, 50, 100, 50, "Downloading..."));
-            var core = await cores.CreateAsync(new BrowserCore
-            {
-                Name = package.Name,
-                Version = package.Version,
-                EngineType = package.EngineType,
-                ExecutablePath = $"/tmp/cores/{package.Version}/chrome",
-                ChecksumSha256 = package.ExpectedSha256,
-                IsDefault = package.SetAsDefault,
-                IsSystemBrowser = false,
-                IsInstalled = true,
-            }, ct);
-            progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Completed, 100, 100, 100, "Done"));
-            return core;
-        }
-
-        public async Task<bool> SetDefaultCoreAsync(Guid coreId, CancellationToken ct = default)
-        {
-            var c = await cores.GetByIdAsync(coreId, ct);
-            if (c is null) return false;
-            c.IsDefault = true;
-            return await cores.UpdateAsync(c, ct);
-        }
-
-        public async Task<bool> UninstallCoreAsync(Guid coreId, bool deleteFiles = true, CancellationToken ct = default)
-        {
-            var c = await cores.GetByIdAsync(coreId, ct);
-            if (c is null) return false;
-            if (c.IsSystemBrowser) throw new InvalidOperationException("Cannot uninstall system browser.");
-            return await cores.DeleteAsync(coreId, ct);
-        }
-
-        public Task<bool> VerifyChecksumAsync(string filePath, string expectedSha256, CancellationToken ct = default) => Task.FromResult(true);
-        public Task<int> ReconcileInstalledCoresAsync(CancellationToken ct = default) => Task.FromResult(0);
     }
 
     private sealed class NoopBrowserLauncher : IBrowserLauncher

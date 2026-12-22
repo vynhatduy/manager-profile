@@ -44,7 +44,7 @@ public sealed partial class ExtensionRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(EnabledLabel))]
     private bool _isEnabledByDefault;
 
-    public string EnabledLabel => IsEnabledByDefault ? "Enabled" : "Disabled";
+    public string EnabledLabel => IsEnabledByDefault ? "Bật" : "Tắt";
 }
 
 public sealed partial class ExtensionsViewModel : ViewModelBase
@@ -132,7 +132,7 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => FeedbackMessage = $"Failed to load extensions: {ex.Message}");
+            _dispatchToUi(() => FeedbackMessage = $"Không tải được danh sách Extension: {ex.Message}");
         }
     }
 
@@ -141,7 +141,7 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(ExtensionPathInput))
         {
-            FeedbackMessage = "Enter the path to an unpacked extension directory.";
+            FeedbackMessage = "Hãy nhập đường dẫn thư mục Extension đã giải nén.";
             return;
         }
 
@@ -166,15 +166,15 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
                 NameOverrideInput = string.Empty;
                 EnabledByDefaultInput = false;
                 FeedbackMessage = info.HasManifest
-                    ? $"Added extension '{created.Name}' ({created.Version ?? "unknown version"})."
-                    : $"Added folder '{created.Name}' (no manifest.json found).";
+                    ? $"Đã thêm Extension '{created.Name}' ({created.Version ?? "chưa rõ phiên bản"})."
+                    : $"Đã thêm thư mục '{created.Name}' (không tìm thấy manifest.json).";
             });
 
             await LoadAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => FeedbackMessage = $"Failed to add extension: {ex.Message}");
+            _dispatchToUi(() => FeedbackMessage = $"Không thêm được Extension: {ex.Message}");
         }
     }
 
@@ -185,14 +185,14 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
         _dispatchToUi(() =>
         {
             row.IsEnabledByDefault = row.Entity.IsEnabledByDefault;
-            FeedbackMessage = $"'{row.Name}' default state: {row.EnabledLabel}.";
+            FeedbackMessage = $"'{row.Name}' mặc định: {row.EnabledLabel}.";
         });
     }
 
     private async Task DeleteExtensionAsync(ExtensionRowViewModel row)
     {
         await _extensionRepository.DeleteAsync(row.Id).ConfigureAwait(false);
-        _dispatchToUi(() => FeedbackMessage = $"Removed '{row.Name}' from library (folder kept on disk).");
+        _dispatchToUi(() => FeedbackMessage = $"Đã xóa '{row.Name}' khỏi thư viện (thư mục vẫn giữ trên đĩa).");
         await LoadAsync().ConfigureAwait(false);
     }
 }

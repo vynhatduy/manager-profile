@@ -17,11 +17,11 @@ public sealed partial class ScheduledJobItemViewModel : ObservableObject
         Name = model.Name;
         CronExpression = model.CronExpression;
         IsEnabled = model.IsEnabled;
-        GroupName = string.IsNullOrWhiteSpace(groupName) ? "All / Manual" : groupName;
+        GroupName = string.IsNullOrWhiteSpace(groupName) ? "Tất cả / Thủ công" : groupName;
         ExecutablePath = model.ExecutablePath;
-        LastRunDisplay = model.LastRunAtUtc.HasValue ? model.LastRunAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "Never";
+        LastRunDisplay = model.LastRunAtUtc.HasValue ? model.LastRunAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "Chưa chạy";
         LastStatus = string.IsNullOrWhiteSpace(model.LastStatus) ? "—" : model.LastStatus;
-        StateLabel = model.IsEnabled ? "Enabled" : "Paused";
+        StateLabel = model.IsEnabled ? "Bật" : "Tạm dừng";
     }
 
     public ScheduledJob Model { get; }
@@ -52,7 +52,7 @@ public sealed partial class RemoteNodeItemViewModel : ObservableObject
         Id = model.Id;
         Name = model.Name;
         BaseUrl = model.BaseUrl;
-        HealthStatus = string.IsNullOrWhiteSpace(model.LastHealthStatus) ? "Unchecked" : model.LastHealthStatus;
+        HealthStatus = string.IsNullOrWhiteSpace(model.LastHealthStatus) ? "Chưa kiểm tra" : model.LastHealthStatus;
     }
 
     public RemoteNode Model { get; }
@@ -74,8 +74,20 @@ public sealed partial class RemoteProfileItemViewModel : ObservableObject
     {
         Id = summary.Id;
         Name = summary.Name;
-        EngineLabel = summary.BrowserEngine.ToString();
-        StatusLabel = summary.Status.ToString();
+        EngineLabel = summary.BrowserEngine switch
+        {
+            BrowserEngineType.PortableChromium => "Core nhẹ",
+            BrowserEngineType.CocCoc => "Cốc Cốc",
+            _ => summary.BrowserEngine.ToString(),
+        };
+        StatusLabel = summary.Status switch
+        {
+            ProfileStatus.Running => "Đang mở",
+            ProfileStatus.Starting => "Đang mở...",
+            ProfileStatus.Stopping => "Đang dừng...",
+            ProfileStatus.Error => "Lỗi",
+            _ => "Đã dừng",
+        };
         IsRunning = summary.Status == ProfileStatus.Running;
         _startAction = startAction;
         _stopAction = stopAction;
@@ -125,7 +137,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         _nodeClient = nodeClient;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
-        GroupOptions.Add(new("All / Explicit", null));
+        GroupOptions.Add(new("Tất cả / Chỉ định rõ", null));
         _selectedGroupOption = GroupOptions[0];
 
         _schedulerService.JobCompleted += OnJobCompleted;
@@ -245,7 +257,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         {
             var prevGroupId = SelectedGroupOption?.Value;
             GroupOptions.Clear();
-            GroupOptions.Add(new("All / Explicit", null));
+            GroupOptions.Add(new("Tất cả / Chỉ định rõ", null));
             foreach (var g in groups)
             {
                 GroupOptions.Add(new(g.Name, g.Id));
@@ -287,7 +299,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         JobWorkingDirectory = string.Empty;
         JobTimeoutSeconds = ScheduledJob.DefaultTimeoutSeconds;
         JobError = string.Empty;
-        JobFeedback = "Creating new scheduled job.";
+        JobFeedback = "Đang tạo job định kỳ mới.";
     }
 
     [RelayCommand]
@@ -296,19 +308,19 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         JobError = string.Empty;
         if (string.IsNullOrWhiteSpace(JobName))
         {
-            JobError = "Job name is required.";
+            JobError = "Tên job là bắt buộc.";
             return;
         }
 
         if (!CronExpression.TryParse(JobCronExpression, out _, out var cronError))
         {
-            JobError = cronError ?? "Invalid cron expression.";
+            JobError = cronError ?? "Biểu thức Cron không hợp lệ.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(JobExecutablePath))
         {
-            JobError = "Executable path is required (e.g., python3, node, /bin/sh).";
+            JobError = "Đường dẫn tệp thực thi là bắt buộc (VD: python3, node, /bin/sh).";
             return;
         }
 
@@ -328,7 +340,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
                     existing.WorkingDirectory = string.IsNullOrWhiteSpace(JobWorkingDirectory) ? null : JobWorkingDirectory.Trim();
                     existing.TimeoutSeconds = Math.Clamp(JobTimeoutSeconds, ScheduledJob.MinTimeoutSeconds, ScheduledJob.MaxTimeoutSeconds);
                     await _jobRepository.UpdateAsync(existing).ConfigureAwait(false);
-                    _dispatchToUi(() => JobFeedback = $"Updated job '{existing.Name}'.");
+                    _dispatchToUi(() => JobFeedback = $"Đã cập nhật job '{existing.Name}'.");
                 }
             }
             else
@@ -346,7 +358,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
                 };
                 await _jobRepository.CreateAsync(created).ConfigureAwait(false);
                 _editingJobId = created.Id;
-                _dispatchToUi(() => JobFeedback = $"Created job '{created.Name}'.");
+                _dispatchToUi(() => JobFeedback = $"Đã tạo job '{created.Name}'.");
             }
 
             await LoadAsync().ConfigureAwait(false);
@@ -372,7 +384,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         _dispatchToUi(() =>
         {
             SelectedJobLogs.Clear();
-            JobFeedback = $"Deleted job '{name}'.";
+            JobFeedback = $"Đã xóa job '{name}'.";
         });
         await LoadAsync().ConfigureAwait(false);
     }
@@ -391,14 +403,14 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         {
             IsRunningJob = true;
             JobError = string.Empty;
-            JobFeedback = $"Running '{name}'...";
+            JobFeedback = $"Đang chạy '{name}'...";
         });
 
         try
         {
             var log = await _schedulerService.RunJobNowAsync(id).ConfigureAwait(false);
             _dispatchToUi(() =>
-                JobFeedback = $"Job '{name}' finished: {log.Status}" +
+                JobFeedback = $"Job '{name}' đã xong: {log.Status}" +
                               (log.ExitCode.HasValue ? $" (exit {log.ExitCode.Value})" : string.Empty));
             await LoadAsync().ConfigureAwait(false);
             await LoadLogsAsync(id).ConfigureAwait(false);
@@ -443,7 +455,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         NodeApiKey = string.Empty;
         NodeNotes = string.Empty;
         NodeError = string.Empty;
-        NodeFeedback = "Adding new remote node.";
+        NodeFeedback = "Đang thêm Remote Node mới.";
     }
 
     [RelayCommand]
@@ -452,14 +464,14 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         NodeError = string.Empty;
         if (string.IsNullOrWhiteSpace(NodeName))
         {
-            NodeError = "Node name is required.";
+            NodeError = "Tên Node là bắt buộc.";
             return;
         }
 
         if (!Uri.TryCreate(NodeBaseUrl?.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            NodeError = "Base URL must be an absolute http:// or https:// URL.";
+            NodeError = "URL gốc phải là URL http:// hoặc https:// tuyệt đối.";
             return;
         }
 
@@ -475,7 +487,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
             };
             await _nodeRepository.UpsertAsync(node).ConfigureAwait(false);
             _editingNodeId = node.Id;
-            _dispatchToUi(() => NodeFeedback = $"Saved node '{node.Name}'.");
+            _dispatchToUi(() => NodeFeedback = $"Đã lưu Node '{node.Name}'.");
             await LoadAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -498,7 +510,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         _dispatchToUi(() =>
         {
             RemoteProfiles.Clear();
-            NodeFeedback = $"Removed node '{name}'.";
+            NodeFeedback = $"Đã xóa Node '{name}'.";
         });
         await LoadAsync().ConfigureAwait(false);
     }
@@ -515,7 +527,7 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         var model = SelectedNode.Model;
         var health = await _nodeClient.CheckHealthAsync(model).ConfigureAwait(false);
         model.LastCheckedAtUtc = DateTimeOffset.UtcNow;
-        model.LastHealthStatus = health.Success ? $"Healthy ({health.LatencyMs} ms)" : "Unreachable";
+        model.LastHealthStatus = health.Success ? $"Kết nối tốt ({health.LatencyMs} ms)" : "Không kết nối được";
         await _nodeRepository.UpsertAsync(model).ConfigureAwait(false);
 
         _dispatchToUi(() =>

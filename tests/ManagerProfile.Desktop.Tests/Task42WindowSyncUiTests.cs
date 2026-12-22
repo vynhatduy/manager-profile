@@ -33,7 +33,7 @@ public sealed class Task42WindowSyncUiTests
 
         // Rejects starting without selecting any slave.
         await vm.StartSyncCommand.ExecuteAsync(null);
-        Assert.Contains("slave", vm.ValidationError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Slave", vm.ValidationError);
 
         // Select 2 slaves and start with jitter & toggles.
         foreach (var s in vm.SlaveOptions) s.IsSelected = true;
@@ -43,7 +43,7 @@ public sealed class Task42WindowSyncUiTests
         await vm.ToggleSyncCommand.ExecuteAsync(null);
 
         Assert.True(vm.IsActive);
-        Assert.Equal("Stop Sync", vm.ActionButtonText);
+        Assert.Equal("Dừng đồng bộ", vm.ActionButtonText);
         Assert.NotNull(synchronizer.LastConfig);
         Assert.Equal(p2.Id, synchronizer.LastConfig.Master.ProfileId);
         Assert.Equal(2, synchronizer.LastConfig.Slaves.Count);
@@ -53,7 +53,7 @@ public sealed class Task42WindowSyncUiTests
         // Toggle again stops sync.
         await vm.ToggleSyncCommand.ExecuteAsync(null);
         Assert.False(vm.IsActive);
-        Assert.Equal("Start Sync", vm.ActionButtonText);
+        Assert.Equal("Bắt đầu đồng bộ", vm.ActionButtonText);
     }
 
     private sealed class FakeSynchronizer : IWindowSynchronizer

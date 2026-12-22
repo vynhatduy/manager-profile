@@ -5,15 +5,15 @@
              x:DataType="vm:AutomationViewModel">
     <TabControl Margin="16,12">
         <!-- TAB 1: CRON JOBS -->
-        <TabItem Header="Cron Jobs" FontSize="13">
+        <TabItem Header="Tác vụ Cron" FontSize="13">
             <Grid ColumnDefinitions="1.15*,1*" ColumnSpacing="14" Margin="0,12,0,0">
                 <!-- Left: Jobs Table + Execution Logs -->
                 <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,190" RowSpacing="8">
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-                        <Button Content="+ Tạo Job mới" Command="{Binding NewJobDraftCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentForegroundBrush}" />
-                        <Button Content="Run Now" Command="{Binding RunSelectedJobNowCommand}" IsEnabled="{Binding !IsRunningJob}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" />
-                        <Button Content="Delete" Command="{Binding DeleteSelectedJobCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
-                        <Button Content="Refresh" Command="{Binding LoadCommand}" Padding="10,5" CornerRadius="6" FontSize="12" />
+                        <Button Content="+ Tạo Job mới" Command="{Binding NewJobDraftCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}" />
+                        <Button Content="Chạy ngay" Command="{Binding RunSelectedJobNowCommand}" IsEnabled="{Binding !IsRunningJob}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" />
+                        <Button Content="Xóa" Command="{Binding DeleteSelectedJobCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
+                        <Button Content="Làm mới" Command="{Binding LoadCommand}" Padding="10,5" CornerRadius="6" FontSize="12" />
                     </StackPanel>
 
                     <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
@@ -26,15 +26,15 @@
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" x:DataType="vm:ScheduledJobItemViewModel" />
+                                <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="*" x:DataType="vm:ScheduledJobItemViewModel" />
                                 <DataGridTextColumn Header="Cron" Binding="{Binding CronExpression}" Width="115" x:DataType="vm:ScheduledJobItemViewModel" />
-                                <DataGridTextColumn Header="State" Binding="{Binding StateLabel}" Width="75" x:DataType="vm:ScheduledJobItemViewModel" />
-                                <DataGridTextColumn Header="Last Status" Binding="{Binding LastStatus}" Width="130" x:DataType="vm:ScheduledJobItemViewModel" />
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="75" x:DataType="vm:ScheduledJobItemViewModel" />
+                                <DataGridTextColumn Header="Trạng thái lần chạy cuối" Binding="{Binding LastStatus}" Width="130" x:DataType="vm:ScheduledJobItemViewModel" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
 
-                    <TextBlock Grid.Row="2" Text="Execution Logs (selected job)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Grid.Row="2" Text="Nhật ký thực thi (job đã chọn)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                     <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                         <DataGrid ItemsSource="{Binding SelectedJobLogs}"
                                   AutoGenerateColumns="False"
@@ -44,10 +44,10 @@
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Started" Binding="{Binding StartedDisplay}" Width="110" x:DataType="vm:JobLogItemViewModel" />
-                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="85" x:DataType="vm:JobLogItemViewModel" />
-                                <DataGridTextColumn Header="Exit" Binding="{Binding ExitCodeDisplay}" Width="50" x:DataType="vm:JobLogItemViewModel" />
-                                <DataGridTextColumn Header="Output / Error" Binding="{Binding OutputPreview}" Width="*" x:DataType="vm:JobLogItemViewModel" />
+                                <DataGridTextColumn Header="Bắt đầu lúc" Binding="{Binding StartedDisplay}" Width="110" x:DataType="vm:JobLogItemViewModel" />
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" Width="85" x:DataType="vm:JobLogItemViewModel" />
+                                <DataGridTextColumn Header="Mã thoát" Binding="{Binding ExitCodeDisplay}" Width="50" x:DataType="vm:JobLogItemViewModel" />
+                                <DataGridTextColumn Header="Đầu ra / Lỗi" Binding="{Binding OutputPreview}" Width="*" x:DataType="vm:JobLogItemViewModel" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -57,7 +57,7 @@
                 <Border Grid.Column="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
                     <ScrollViewer>
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Scheduled Job Editor" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Chỉnh sửa job định kỳ" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
 
                             <Border IsVisible="{Binding JobError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                     Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
@@ -65,48 +65,48 @@
                             </Border>
 
                             <StackPanel Spacing="3">
-                                <TextBlock Text="Job Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBox Text="{Binding JobName}" FontSize="12" Watermark="Daily Warmup Agent" />
+                                <TextBlock Text="Tên job" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding JobName}" FontSize="12" Watermark="VD: Warmup hằng ngày" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <StackPanel Grid.Column="0" Spacing="3">
-                                    <TextBlock Text="Cron (5 fields: min hour dom month dow)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Cron (5 trường: phút giờ ngày tháng thứ)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBox Text="{Binding JobCronExpression}" FontSize="12" Watermark="*/30 * * * *" />
                                 </StackPanel>
-                                <CheckBox Grid.Column="1" Content="Enabled" IsChecked="{Binding JobEnabled}" VerticalAlignment="Bottom" Margin="0,0,0,4" FontSize="12" />
+                                <CheckBox Grid.Column="1" Content="Bật" IsChecked="{Binding JobEnabled}" VerticalAlignment="Bottom" Margin="0,0,0,4" FontSize="12" />
                             </Grid>
 
                             <StackPanel Spacing="3">
-                                <TextBlock Text="Target Group" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Nhóm đích" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding SelectedGroupOption}" HorizontalAlignment="Stretch" FontSize="12" />
                             </StackPanel>
 
                             <StackPanel Spacing="3">
-                                <TextBlock Text="Executable / Interpreter" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBox Text="{Binding JobExecutablePath}" FontSize="12" Watermark="python3 or node or /path/to/bin" />
+                                <TextBlock Text="Tệp thực thi / Trình thông dịch" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding JobExecutablePath}" FontSize="12" Watermark="python3 hoặc node hoặc /duong/dan/toi/bin" />
                             </StackPanel>
 
                             <StackPanel Spacing="3">
-                                <TextBlock Text="Arguments" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Tham số" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding JobArguments}" FontSize="12" Watermark="agent.py --mode warmup" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="1.6*,0.9*" ColumnSpacing="10">
                                 <StackPanel Grid.Column="0" Spacing="3">
-                                    <TextBlock Text="Working Directory (optional)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Thư mục làm việc (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBox Text="{Binding JobWorkingDirectory}" FontSize="12" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Timeout (sec)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="Thời gian chờ tối đa (giây)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <NumericUpDown Value="{Binding JobTimeoutSeconds}" Minimum="5" Maximum="86400" Increment="30" FormatString="0" FontSize="12" />
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock Text="Injected env vars: MANAGER_PROFILE_API_URL, MANAGER_PROFILE_IDS, MANAGER_PROFILE_GROUP_ID"
+                            <TextBlock Text="Biến môi trường được truyền: MANAGER_PROFILE_API_URL, MANAGER_PROFILE_IDS, MANAGER_PROFILE_GROUP_ID"
                                        FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
 
-                            <Button Content="Lưu Job" Command="{Binding SaveJobCommand}" Padding="16,7" CornerRadius="6" FontSize="12" FontWeight="SemiBold" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentForegroundBrush}" HorizontalAlignment="Left" />
+                            <Button Content="Lưu Job" Command="{Binding SaveJobCommand}" Padding="16,7" CornerRadius="6" FontSize="12" FontWeight="SemiBold" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}" HorizontalAlignment="Left" />
                             <TextBlock Text="{Binding JobFeedback}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </ScrollViewer>
@@ -115,14 +115,14 @@
         </TabItem>
 
         <!-- TAB 2: REMOTE NODES -->
-        <TabItem Header="Remote Nodes" FontSize="13">
+        <TabItem Header="Remote Node" FontSize="13">
             <Grid ColumnDefinitions="1.15*,1*" ColumnSpacing="14" Margin="0,12,0,0">
                 <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,210" RowSpacing="8">
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-                        <Button Content="+ Thêm Node mới" Command="{Binding NewNodeDraftCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentForegroundBrush}" />
-                        <Button Content="Test Health" Command="{Binding TestSelectedNodeHealthCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource AccentBgBrush}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
-                        <Button Content="Load Profiles" Command="{Binding LoadRemoteProfilesCommand}" Padding="10,5" CornerRadius="6" FontSize="12" />
-                        <Button Content="Delete" Command="{Binding DeleteSelectedNodeCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
+                        <Button Content="+ Thêm Node mới" Command="{Binding NewNodeDraftCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}" />
+                        <Button Content="Kiểm tra kết nối" Command="{Binding TestSelectedNodeHealthCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource AccentBgBrush}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                        <Button Content="Tải danh sách hồ sơ" Command="{Binding LoadRemoteProfilesCommand}" Padding="10,5" CornerRadius="6" FontSize="12" />
+                        <Button Content="Xóa" Command="{Binding DeleteSelectedNodeCommand}" Padding="10,5" CornerRadius="6" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
                     </StackPanel>
 
                     <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
@@ -135,16 +135,16 @@
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="140" x:DataType="vm:RemoteNodeItemViewModel" />
+                                <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="140" x:DataType="vm:RemoteNodeItemViewModel" />
                                 <DataGridTextColumn Header="URL" Binding="{Binding BaseUrl}" Width="*" x:DataType="vm:RemoteNodeItemViewModel" />
-                                <DataGridTextColumn Header="Health" Binding="{Binding HealthStatus}" Width="125" x:DataType="vm:RemoteNodeItemViewModel" />
+                                <DataGridTextColumn Header="Kết nối" Binding="{Binding HealthStatus}" Width="125" x:DataType="vm:RemoteNodeItemViewModel" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
 
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Remote Profiles on Selected Node" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                        <CheckBox Grid.Column="1" Content="Launch headless" IsChecked="{Binding RemoteStartHeadless}" FontSize="11" />
+                        <TextBlock Grid.Column="0" Text="Hồ sơ từ xa trên Remote Node đã chọn" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        <CheckBox Grid.Column="1" Content="Chạy headless (không giao diện)" IsChecked="{Binding RemoteStartHeadless}" FontSize="11" />
                     </Grid>
 
                     <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
@@ -155,15 +155,15 @@
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Profile" Binding="{Binding Name}" Width="*" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
-                                <DataGridTextColumn Header="Engine" Binding="{Binding EngineLabel}" Width="90" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
-                                <DataGridTextColumn Header="Status" Binding="{Binding StatusLabel}" Width="80" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
-                                <DataGridTemplateColumn Header="Control" Width="125">
+                                <DataGridTextColumn Header="Hồ sơ" Binding="{Binding Name}" Width="*" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
+                                <DataGridTextColumn Header="Trình duyệt" Binding="{Binding EngineLabel}" Width="90" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusLabel}" Width="80" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
+                                <DataGridTemplateColumn Header="Thao tác" Width="125">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:RemoteProfileItemViewModel">
                                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Button Content="Start" Command="{Binding StartCommand}" Padding="8,3" CornerRadius="4" FontSize="11" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" />
-                                                <Button Content="Stop" Command="{Binding StopCommand}" Padding="8,3" CornerRadius="4" FontSize="11" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
+                                                <Button Content="Bắt đầu" Command="{Binding StartCommand}" Padding="8,3" CornerRadius="4" FontSize="11" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" />
+                                                <Button Content="Dừng" Command="{Binding StopCommand}" Padding="8,3" CornerRadius="4" FontSize="11" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -176,7 +176,7 @@
                 <!-- Right: Remote Node Editor -->
                 <Border Grid.Column="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Remote Linux Node Editor" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Chỉnh sửa Remote Node Linux" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
 
                         <Border IsVisible="{Binding NodeError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                 Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
@@ -184,12 +184,12 @@
                         </Border>
 
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Node Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Tên Node" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <TextBox Text="{Binding NodeName}" FontSize="12" Watermark="VPS-SG-01" />
                         </StackPanel>
 
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Base URL" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="URL gốc" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <TextBox Text="{Binding NodeBaseUrl}" FontSize="12" Watermark="http://203.0.113.10:19995" />
                         </StackPanel>
 
@@ -199,13 +199,13 @@
                         </StackPanel>
 
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Notes" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Ghi chú" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <TextBox Text="{Binding NodeNotes}" FontSize="12" AcceptsReturn="True" Height="70" />
                         </StackPanel>
 
-                        <Button Content="Lưu Node" Command="{Binding SaveNodeCommand}" Padding="16,7" CornerRadius="6" FontSize="12" FontWeight="SemiBold" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentForegroundBrush}" HorizontalAlignment="Left" />
+                        <Button Content="Lưu Node" Command="{Binding SaveNodeCommand}" Padding="16,7" CornerRadius="6" FontSize="12" FontWeight="SemiBold" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}" HorizontalAlignment="Left" />
                         <TextBlock Text="{Binding NodeFeedback}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="Run ManagerProfile.Node on your Linux VPS with --host 0.0.0.0 --api-key &lt;secret&gt; --allow-non-loopback."
+                        <TextBlock Text="Chạy ManagerProfile.Node trên VPS Linux với --host 0.0.0.0 --api-key &lt;secret&gt; --allow-non-loopback."
                                    FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>

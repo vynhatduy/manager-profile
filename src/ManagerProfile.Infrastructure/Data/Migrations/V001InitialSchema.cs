@@ -122,7 +122,7 @@ public sealed class V001InitialSchema : IDatabaseMigration
 
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES
                 ('api.port', '19995', $now),
-                ('ui.theme', 'Dark', $now),
+                ('ui.theme', 'Light', $now),
                 ('app.schema_version', '1', $now);
             """;
         command.Parameters.AddWithValue("$now", SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow));

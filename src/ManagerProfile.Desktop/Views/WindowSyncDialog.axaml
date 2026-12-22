@@ -19,8 +19,8 @@
                         BorderThickness="0,0,0,1"
                         Padding="20,14">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Window Synchronizer" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <Button Grid.Column="1" Content="Close" Command="{Binding CloseCommand}" Padding="10,4" CornerRadius="6" FontSize="12" />
+                        <TextBlock Grid.Column="0" Text="Đồng bộ cửa sổ" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="1" Content="Đóng" Command="{Binding CloseCommand}" Padding="10,4" CornerRadius="6" FontSize="12" />
                     </Grid>
                 </Border>
 
@@ -47,7 +47,7 @@
 
                     <!-- Master Selector -->
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Master Window (source of input)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="Cửa sổ chính (Master — nguồn thao tác)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <ComboBox ItemsSource="{Binding MasterOptions}"
                                   SelectedItem="{Binding SelectedMasterOption}"
                                   HorizontalAlignment="Stretch"
@@ -56,7 +56,7 @@
 
                     <!-- Slave Checkboxes -->
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Slave Windows (targets)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="Cửa sổ phụ (Slave — đích)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <Border Background="{DynamicResource SurfaceBgBrush}"
                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                                 BorderThickness="1"
@@ -80,20 +80,20 @@
 
                     <!-- Event Toggles -->
                     <WrapPanel Orientation="Horizontal">
-                        <CheckBox Content="Clicks" IsChecked="{Binding SyncClicks}" Margin="0,0,14,4" FontSize="12" />
-                        <CheckBox Content="Mouse Move" IsChecked="{Binding SyncMouseMove}" Margin="0,0,14,4" FontSize="12" />
-                        <CheckBox Content="Scroll" IsChecked="{Binding SyncScroll}" Margin="0,0,14,4" FontSize="12" />
-                        <CheckBox Content="Keyboard" IsChecked="{Binding SyncKeyboard}" Margin="0,0,0,4" FontSize="12" />
+                        <CheckBox Content="Nhấp chuột" IsChecked="{Binding SyncClicks}" Margin="0,0,14,4" FontSize="12" />
+                        <CheckBox Content="Di chuyển chuột" IsChecked="{Binding SyncMouseMove}" Margin="0,0,14,4" FontSize="12" />
+                        <CheckBox Content="Cuộn" IsChecked="{Binding SyncScroll}" Margin="0,0,14,4" FontSize="12" />
+                        <CheckBox Content="Bàn phím" IsChecked="{Binding SyncKeyboard}" Margin="0,0,0,4" FontSize="12" />
                     </WrapPanel>
 
                     <!-- Jitter Range -->
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                         <StackPanel Grid.Column="0" Spacing="3">
-                            <TextBlock Text="Jitter Min (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Jitter tối thiểu (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding JitterMinMs}" Minimum="0" Maximum="5000" Increment="10" FormatString="0" FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="3">
-                            <TextBlock Text="Jitter Max (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Jitter tối đa (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding JitterMaxMs}" Minimum="0" Maximum="5000" Increment="10" FormatString="0" FontSize="12" />
                         </StackPanel>
                     </Grid>
@@ -106,7 +106,7 @@
                         BorderThickness="0,1,0,0"
                         Padding="20,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                        <Button Content="Refresh Running" Command="{Binding OpenCommand}" Padding="12,6" CornerRadius="6" FontSize="12" />
+                        <Button Content="Làm mới danh sách đang chạy" Command="{Binding OpenCommand}" Padding="12,6" CornerRadius="6" FontSize="12" />
                         <Button Content="{Binding ActionButtonText}"
                                 Command="{Binding ToggleSyncCommand}"
                                 Padding="16,6"

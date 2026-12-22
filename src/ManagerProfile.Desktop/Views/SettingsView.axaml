@@ -22,21 +22,21 @@
                     CornerRadius="8"
                     Padding="16">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="General &amp; Local REST API" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Chung &amp; Local API (REST)" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
                         <StackPanel Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Appearance Theme" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Giao diện" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <ComboBox ItemsSource="{Binding ThemeOptions}"
-                                      SelectedItem="{Binding SelectedTheme}"
+                                      SelectedItem="{Binding SelectedThemeOption}"
                                       HorizontalAlignment="Stretch"
                                       FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Local API Port (127.0.0.1)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Cổng Local API (127.0.0.1)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding ApiPort}" Minimum="1" Maximum="65535" Increment="1" FormatString="0" FontSize="12" />
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="Changing the API port takes effect after restarting ManagerProfile."
+                    <TextBlock Text="Thay đổi cổng API có hiệu lực sau khi khởi động lại ManagerProfile."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
@@ -49,16 +49,16 @@
                     CornerRadius="8"
                     Padding="16">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Storage Directories" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Thư mục lưu trữ" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Profiles Directory (user-data-dir root)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="Thư mục hồ sơ (gốc user-data-dir)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBox Text="{Binding ProfilesDirectory}" FontSize="12" />
                     </StackPanel>
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Portable Cores Directory" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="Thư mục gói tài nguyên trình duyệt" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBox Text="{Binding CoresDirectory}" FontSize="12" />
                     </StackPanel>
-                    <TextBlock Text="Storage directory changes take effect after restarting ManagerProfile."
+                    <TextBlock Text="Thay đổi thư mục lưu trữ có hiệu lực sau khi khởi động lại ManagerProfile."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
@@ -71,33 +71,33 @@
                     CornerRadius="8"
                     Padding="16">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="Window Tiling Defaults" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Mặc định xếp cửa sổ" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="10">
                         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Default Mode" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Chế độ mặc định" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <ComboBox ItemsSource="{Binding TilingModeOptions}"
                                       SelectedItem="{Binding SelectedTilingModeOption}"
                                       HorizontalAlignment="Stretch"
                                       FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Custom Grid Rows (N)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Số hàng lưới tùy chỉnh (N)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding TilingRows}" Minimum="1" Maximum="10" Increment="1" FormatString="0" FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
-                            <TextBlock Text="Custom Grid Columns (M)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Số cột lưới tùy chỉnh (M)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding TilingColumns}" Minimum="1" Maximum="10" Increment="1" FormatString="0" FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Outer Padding (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Đệm ngoài (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding TilingPadding}" Minimum="0" Maximum="200" Increment="2" FormatString="0" FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Grid Gap (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Khoảng cách lưới (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding TilingGap}" Minimum="0" Maximum="200" Increment="2" FormatString="0" FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
-                            <TextBlock Text="Cascade Offset X / Y (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Độ lệch xếp chồng (Cascade) X / Y (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
                                 <NumericUpDown Grid.Column="0" Value="{Binding CascadeOffsetX}" Minimum="0" Maximum="300" Increment="4" FormatString="0" FontSize="11" />
                                 <NumericUpDown Grid.Column="1" Value="{Binding CascadeOffsetY}" Minimum="0" Maximum="300" Increment="4" FormatString="0" FontSize="11" />
@@ -123,23 +123,23 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center"
                                    ToolTip.Tip="Nén bỏ qua Cache/Lock (giảm ≥ 70% dung lượng), đồng bộ an toàn qua khóa phiên phân tán giữa nhiều máy." />
-                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloudEnabled}" OnContent="Enabled" OffContent="Disabled" FontSize="12" />
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloudEnabled}" OnContent="Bật" OffContent="Tắt" FontSize="12" />
                     </Grid>
 
                     <Grid ColumnDefinitions="1.3*,1.2*,0.9*" ColumnSpacing="12">
                         <StackPanel Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Provider" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Nhà cung cấp" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <ComboBox ItemsSource="{Binding CloudProviderOptions}"
                                       SelectedItem="{Binding SelectedCloudProviderOption}"
                                       HorizontalAlignment="Stretch"
                                       FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Machine ID" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBox Text="{Binding CloudMachineId}" FontSize="12" Watermark="auto-generated" />
+                            <TextBlock Text="ID máy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBox Text="{Binding CloudMachineId}" FontSize="12" Watermark="tự động tạo" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Spacing="4">
-                            <TextBlock Text="Lock Lease (sec)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Thời gian giữ khóa (giây)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <NumericUpDown Value="{Binding CloudLockLeaseSeconds}" Minimum="30" Maximum="86400" Increment="30" FormatString="0" FontSize="12" />
                         </StackPanel>
                     </Grid>
@@ -152,7 +152,7 @@
                                 <TextBox Text="{Binding S3Endpoint}" FontSize="12" Watermark="https://&lt;account&gt;.r2.cloudflarestorage.com" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="Region" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Vùng (Region)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding S3Region}" FontSize="12" Watermark="auto" />
                             </StackPanel>
                         </Grid>
@@ -162,7 +162,7 @@
                                 <TextBox Text="{Binding S3Bucket}" FontSize="12" Watermark="manager-profiles" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="Key Prefix (optional)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Tiền tố khóa (Key Prefix, tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding S3KeyPrefix}" FontSize="12" Watermark="team-a" />
                             </StackPanel>
                         </Grid>
@@ -176,7 +176,7 @@
                                 <TextBox Text="{Binding S3SecretAccessKey}" PasswordChar="•" FontSize="12" />
                             </StackPanel>
                         </Grid>
-                        <CheckBox Content="Use path-style addressing (recommended for Cloudflare R2 &amp; MinIO)"
+                        <CheckBox Content="Dùng path-style addressing (khuyến nghị cho Cloudflare R2 &amp; MinIO)"
                                   IsChecked="{Binding S3UsePathStyle}"
                                   FontSize="12" />
                     </StackPanel>
@@ -185,42 +185,42 @@
                     <StackPanel IsVisible="{Binding IsCloudSftpSelected}" Spacing="10">
                         <Grid ColumnDefinitions="2*,0.7*,1.3*" ColumnSpacing="12">
                             <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBlock Text="SFTP Host" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Máy chủ SFTP" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpHost}" FontSize="12" Watermark="vps.example.com" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="Port" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Cổng" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <NumericUpDown Value="{Binding SftpPort}" Minimum="1" Maximum="65535" Increment="1" FormatString="0" FontSize="12" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="4">
-                                <TextBlock Text="Base Path" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Đường dẫn gốc" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpBasePath}" FontSize="12" Watermark="/manager-profile" />
                             </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                             <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBlock Text="Username" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Tên đăng nhập" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpUsername}" FontSize="12" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="Password" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Mật khẩu" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpPassword}" PasswordChar="•" FontSize="12" />
                             </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="1.6*,*" ColumnSpacing="12">
                             <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBlock Text="Private Key Path (optional)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Đường dẫn khóa riêng tư (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpPrivateKeyPath}" FontSize="12" Watermark="/home/user/.ssh/id_ed25519" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="Key Passphrase (optional)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="Mật khẩu khóa (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpPrivateKeyPassphrase}" PasswordChar="•" FontSize="12" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Content="Test Connection"
+                        <Button Content="Kiểm tra kết nối"
                                 Command="{Binding TestCloudConnectionCommand}"
                                 IsEnabled="{Binding !IsTestingCloudConnection}"
                                 Padding="12,6"
@@ -237,7 +237,7 @@
                                    TextWrapping="Wrap"
                                    MaxWidth="500" />
                     </StackPanel>
-                    <TextBlock Text="Note: credentials are saved locally in SQLite AppSettings (OS keychain encryption planned in security hardening)."
+                    <TextBlock Text="Lưu ý: thông tin xác thực được lưu cục bộ trong SQLite AppSettings (mã hoá bằng OS keychain dự kiến trong đợt tăng cường bảo mật)."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                TextWrapping="Wrap" />
@@ -246,13 +246,13 @@
 
             <!-- Save Action -->
             <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="Save Settings"
+                <Button Content="Lưu cài đặt"
                         Command="{Binding SaveCommand}"
                         Padding="18,8"
                         CornerRadius="6"
                         FontSize="13"
                         FontWeight="SemiBold"
-                        Background="{DynamicResource AccentBrush}"
+                        Background="{DynamicResource AccentButtonBrush}"
                         Foreground="{DynamicResource AccentForegroundBrush}" />
                 <TextBlock Text="{Binding FeedbackMessage}"
                            VerticalAlignment="Center"

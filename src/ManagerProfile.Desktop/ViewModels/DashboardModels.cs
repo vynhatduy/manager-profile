@@ -5,7 +5,6 @@ public enum NavigationSection
     Profiles = 0,
     Proxies = 1,
     Extensions = 2,
-    BrowserCores = 3,
     Automation = 4,
     Settings = 5,
 }

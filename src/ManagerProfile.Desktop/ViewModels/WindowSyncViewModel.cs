@@ -71,12 +71,12 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
     private int _jitterMaxMs;
 
     [ObservableProperty]
-    private string _statusMessage = "Idle";
+    private string _statusMessage = "Đang chờ";
 
     [ObservableProperty]
     private string _validationError = string.Empty;
 
-    public string ActionButtonText => IsActive ? "Stop Sync" : "Start Sync";
+    public string ActionButtonText => IsActive ? "Dừng đồng bộ" : "Bắt đầu đồng bộ";
 
     partial void OnSelectedMasterOptionChanged(FilterOption<Guid>? value) => RebuildSlaveOptions();
 
@@ -128,13 +128,13 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
         ValidationError = string.Empty;
         if (SelectedMasterOption is null)
         {
-            ValidationError = "Select a running Master profile.";
+            ValidationError = "Hãy chọn hồ sơ Master đang mở.";
             return;
         }
 
         if (JitterMinMs < 0 || JitterMaxMs < JitterMinMs)
         {
-            ValidationError = "Jitter range must satisfy 0 <= Min <= Max.";
+            ValidationError = "Khoảng Jitter phải thỏa 0 <= Tối thiểu <= Tối đa.";
             return;
         }
 
@@ -142,7 +142,7 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
         var masterSession = _browserLauncher.GetSession(masterId);
         if (masterSession is null)
         {
-            ValidationError = "Selected Master profile is no longer running.";
+            ValidationError = "Hồ sơ Master đã chọn không còn đang mở.";
             return;
         }
 
@@ -168,7 +168,7 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
 
         if (slaveTargets.Count == 0)
         {
-            ValidationError = "Check at least one running Slave profile.";
+            ValidationError = "Hãy chọn ít nhất một hồ sơ Slave đang mở.";
             return;
         }
 
@@ -191,11 +191,11 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
             if (result.Success)
             {
                 IsActive = true;
-                StatusMessage = result.Message ?? "Sync active.";
+                StatusMessage = result.Message ?? "Đang đồng bộ.";
             }
             else
             {
-                ValidationError = result.Message ?? "Failed to start window synchronizer.";
+                ValidationError = result.Message ?? "Không bắt đầu được đồng bộ cửa sổ.";
             }
         });
     }
@@ -207,7 +207,7 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
         _dispatchToUi(() =>
         {
             IsActive = false;
-            StatusMessage = "Stopped.";
+            StatusMessage = "Đã dừng.";
         });
     }
 
@@ -236,7 +236,7 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
         _dispatchToUi(() =>
         {
             IsActive = e.IsActive;
-            StatusMessage = e.Message ?? (e.IsActive ? $"Syncing {e.SlaveCount} slave(s)." : "Idle");
+            StatusMessage = e.Message ?? (e.IsActive ? $"Đang đồng bộ {e.SlaveCount} cửa sổ phụ." : $"Đang chờ");
         });
     }
 

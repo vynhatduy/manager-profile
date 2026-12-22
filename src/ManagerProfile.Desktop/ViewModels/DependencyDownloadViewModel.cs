@@ -12,6 +12,7 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
     private bool _isOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DescriptionText))]
     private string _engineDisplayName = string.Empty;
 
     [ObservableProperty]
@@ -55,7 +56,9 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
             : $"{Math.Clamp((int)Math.Round(ProgressPercent), 0, 100)}%";
 
     public string DescriptionText =>
-        "Đang tải và cập nhật lõi trình duyệt, cửa sổ sẽ tự động mở ngay khi hoàn tất...";
+        string.IsNullOrWhiteSpace(EngineDisplayName)
+            ? "Đang chuẩn bị gói tài nguyên trình duyệt cho lần mở đầu tiên..."
+            : $"Đang tải gói tài nguyên {EngineDisplayName} cho lần mở đầu tiên; hồ sơ sẽ tự mở khi gói sẵn sàng...";
 
     public CancellationToken Begin(string engineDisplayName, CancellationTokenSource? externalCts = null)
     {

@@ -182,7 +182,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
         Assert.Equal(1, detector.SyncCalls);
         Assert.Equal(BrowserEngineType.Brave, created.AssignedEngine);
 
-        // 2. When no browser exists on disk at all -> throws clear Vietnamese error mentioning 'Lõi trình duyệt'.
+        // 2. When no browser exists on disk at all -> throws clear Vietnamese error mentioning 'gói tài nguyên'.
         var emptyDbPath = Path.Combine(_tempRoot, "empty.db");
         var emptyFactory = new SqliteConnectionFactory(new SqliteOptions(emptyDbPath));
         await new DatabaseMigrator(emptyFactory).InitializeAsync();
@@ -197,7 +197,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             emptyConfigurator.CreateQuickProfilesAsync(new AutoProfileRequest { Count = 1 }));
-        Assert.Contains("Lõi trình duyệt", ex.Message);
+        Assert.Contains("gói tài nguyên", ex.Message);
         Assert.Equal(1, emptyDetector.SyncCalls);
 
         connFactory.ClearPools();

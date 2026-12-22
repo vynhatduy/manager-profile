@@ -30,25 +30,25 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
             <Border Grid.Column="0" Classes="kpi-card">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Total Proxies" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Tổng số Proxy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                     <TextBlock Text="{Binding TotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="1" Classes="kpi-card">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Live" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Hoạt động" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                     <TextBlock Text="{Binding OnlineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Classes="kpi-card">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Dead" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Không hoạt động" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                     <TextBlock Text="{Binding OfflineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="3" Classes="kpi-card">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Unchecked" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Chưa kiểm tra" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                     <TextBlock Text="{Binding UnknownCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
             </Border>
@@ -59,7 +59,7 @@
             <StackPanel Spacing="8">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0"
-                               Text="Bulk Import (type://ip:port:user:pass or type://user:pass@ip:port)"
+                               Text="Nhập hàng loạt — mỗi dòng một Proxy: IP:Port hoặc IP:Port:Tài khoản:Mật khẩu (cũng nhận type://ip:port:user:pass hoặc type://user:pass@ip:port)"
                                FontSize="12"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -113,7 +113,7 @@
                             <TextBlock Text="Kiểm tra tất cả" />
                         </StackPanel>
                     </Button>
-                    <Button Content="Check Selected"
+                    <Button Content="Kiểm tra proxy đã chọn"
                             Command="{Binding CheckSelectedCommand}"
                             IsEnabled="{Binding !IsCheckingBatch}"
                             Padding="10,5"
@@ -122,7 +122,7 @@
                             FontSize="12" />
                     <ComboBox ItemsSource="{Binding TargetGroups}"
                               SelectedItem="{Binding SelectedTargetGroup}"
-                              PlaceholderText="Target Group"
+                              PlaceholderText="Nhóm đích"
                               Width="150"
                               Margin="0,0,8,0"
                               FontSize="12" />
@@ -131,7 +131,7 @@
                               Width="170"
                               Margin="0,0,8,0"
                               FontSize="12" />
-                    <Button Content="Assign to Group"
+                    <Button Content="Gán vào nhóm"
                             Command="{Binding AssignSelectedToGroupCommand}"
                             Padding="10,5"
                             Margin="0,0,10,0"
@@ -192,7 +192,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Type" Width="90">
+                    <DataGridTemplateColumn Header="Loại" Width="90">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding ProxyTypeLabel}" Margin="8,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
@@ -206,14 +206,14 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Auth" Width="80">
+                    <DataGridTemplateColumn Header="Xác thực" Width="80">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding AuthSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Status" Width="105">
+                    <DataGridTemplateColumn Header="Trạng thái" Width="105">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <Border Classes="proxy-status"
@@ -227,21 +227,21 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Latency" Width="90">
+                    <DataGridTemplateColumn Header="Độ trễ" Width="90">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding LatencyDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Country / Timezone" Width="1.5*">
+                    <DataGridTemplateColumn Header="Quốc gia / Múi giờ" Width="1.5*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding LocationSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Profiles" Width="85">
+                    <DataGridTemplateColumn Header="Hồ sơ" Width="85">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
@@ -258,7 +258,7 @@
                               Data="{Binding Source={x:Static vm:AppIconCatalog.ShieldPulse}, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
                               Foreground="{DynamicResource AccentBrush}" />
                     <TextBlock Text="Kho Proxy đang trống" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Dán danh sách HTTP / HTTPS / SOCKS5 vào ô Bulk Import phía trên để nhập nhanh. Local Proxy Bridge sẽ tự động xác thực ngầm cho trình duyệt."
+                    <TextBlock Text="Dán danh sách HTTP / HTTPS / SOCKS5 vào ô nhập hàng loạt phía trên để nhập nhanh. Local Proxy Bridge sẽ tự động xác thực ngầm cho trình duyệt."
                                FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
             </Border>

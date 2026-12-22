@@ -24,8 +24,8 @@ public sealed partial class ProxyRowViewModel : ObservableObject
     public ProxyServer Entity { get; }
     public Guid Id => Entity.Id;
     public string ProxyTypeLabel => Entity.ProxyType.ToString().ToUpperInvariant();
-    public string Endpoint => Entity.ProxyType == ProxyType.Direct ? "Direct" : $"{Entity.Host}:{Entity.Port}";
-    public string AuthSummary => !string.IsNullOrEmpty(Entity.Username) ? "Auth" : "None";
+    public string Endpoint => Entity.ProxyType == ProxyType.Direct ? "Trực tiếp" : $"{Entity.Host}:{Entity.Port}";
+    public string AuthSummary => !string.IsNullOrEmpty(Entity.Username) ? "Có xác thực" : "Không";
 
     [ObservableProperty]
     private bool _isSelected;
@@ -59,11 +59,11 @@ public sealed partial class ProxyRowViewModel : ObservableObject
 
     public bool IsOnline => Status == ProxyStatus.Online;
     public bool IsOffline => Status == ProxyStatus.Offline;
-    public string StatusLabel => IsChecking ? "Checking..." : Status switch
+    public string StatusLabel => IsChecking ? "Đang kiểm tra..." : Status switch
     {
-        ProxyStatus.Online => "Live",
-        ProxyStatus.Offline => "Dead",
-        _ => "Unknown",
+        ProxyStatus.Online => "Hoạt động",
+        ProxyStatus.Offline => "Không hoạt động",
+        _ => "Chưa rõ",
     };
 
     public string LatencyDisplay => LatencyMs.HasValue ? $"{LatencyMs.Value} ms" : "—";
@@ -127,7 +127,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         AssignModes =
         [
             new("Round-Robin (1-1)", ProxyAssignMode.RoundRobin),
-            new("Shared (Single Proxy)", ProxyAssignMode.Shared),
+            new("Dùng chung (một Proxy)", ProxyAssignMode.Shared),
         ];
         _selectedAssignMode = AssignModes[0];
     }
@@ -215,7 +215,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => FeedbackMessage = $"Failed to load proxies: {ex.Message}");
+            _dispatchToUi(() => FeedbackMessage = $"Không tải được kho Proxy: {ex.Message}");
         }
     }
 
@@ -225,7 +225,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         var result = ProxyBulkParser.Parse(BulkImportText);
         if (result.ValidProxies.Count == 0 && result.Errors.Count == 0)
         {
-            FeedbackMessage = "Paste one or more proxies to import.";
+            FeedbackMessage = "Hãy dán ít nhất một Proxy để nhập.";
             return;
         }
 
@@ -238,8 +238,8 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         {
             ImportErrorDetails = result.Errors.Count == 0
                 ? string.Empty
-                : string.Join(Environment.NewLine, result.Errors.Take(8).Select(e => $"Line {e.LineNumber}: {e.Reason}"));
-            FeedbackMessage = $"Imported {result.ValidProxies.Count} proxy(ies). {result.Errors.Count} invalid line(s).";
+                : string.Join(Environment.NewLine, result.Errors.Take(8).Select(e => $"Dòng {e.LineNumber}: {e.Reason}"));
+            FeedbackMessage = $"Đã nhập {result.ValidProxies.Count} Proxy. {result.Errors.Count} dòng không hợp lệ.";
             if (result.Errors.Count == 0)
             {
                 BulkImportText = string.Empty;
@@ -258,7 +258,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         var selected = Proxies.Where(p => p.IsSelected).ToArray();
         if (selected.Length == 0)
         {
-            FeedbackMessage = "Select at least one proxy to check.";
+            FeedbackMessage = "Hãy chọn ít nhất một Proxy để kiểm tra.";
             return Task.CompletedTask;
         }
 
@@ -276,7 +276,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         {
             IsCheckingBatch = true;
             CheckProgressPercent = 0;
-            CheckProgressText = $"Checking 0/{targets.Count}...";
+            CheckProgressText = $"Đang kiểm tra 0/{targets.Count}...";
         });
 
         var completed = 0;
@@ -301,7 +301,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                     row.SyncFromEntity();
                     row.IsChecking = false;
                     CheckProgressPercent = done * 100.0 / targets.Count;
-                    CheckProgressText = $"Checked {done}/{targets.Count} ({Volatile.Read(ref live)} live)";
+                    CheckProgressText = $"Đã kiểm tra {done}/{targets.Count} ({Volatile.Read(ref live)} hoạt động)";
                     RecalculateCounts();
                 });
             }
@@ -312,7 +312,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                 {
                     row.IsChecking = false;
                     CheckProgressPercent = done * 100.0 / targets.Count;
-                    CheckProgressText = $"Checked {done}/{targets.Count}";
+                    CheckProgressText = $"Đã kiểm tra {done}/{targets.Count}";
                 });
             }
             finally
@@ -324,7 +324,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         try
         {
             await Task.WhenAll(tasks).ConfigureAwait(false);
-            _dispatchToUi(() => FeedbackMessage = $"Live check finished: {live}/{targets.Count} proxy(ies) online.");
+            _dispatchToUi(() => FeedbackMessage = $"Kiểm tra xong: {live}/{targets.Count} Proxy đang hoạt động.");
         }
         finally
         {
@@ -337,21 +337,21 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     {
         if (SelectedTargetGroup is null)
         {
-            FeedbackMessage = "Select a target group first.";
+            FeedbackMessage = "Hãy chọn nhóm đích trước.";
             return;
         }
 
         var selectedProxies = Proxies.Where(p => p.IsSelected).ToArray();
         if (selectedProxies.Length == 0)
         {
-            FeedbackMessage = "Select at least one proxy to assign.";
+            FeedbackMessage = "Hãy chọn ít nhất một Proxy để gán.";
             return;
         }
 
         var profiles = await _profileRepository.GetByGroupAsync(SelectedTargetGroup.Value).ConfigureAwait(false);
         if (profiles.Count == 0)
         {
-            FeedbackMessage = $"Group '{SelectedTargetGroup.Label}' has no profiles.";
+            FeedbackMessage = $"Nhóm '{SelectedTargetGroup.Label}' chưa có hồ sơ.";
             return;
         }
 
@@ -367,7 +367,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
 
         await LoadAsync().ConfigureAwait(false);
         _dispatchToUi(() =>
-            FeedbackMessage = $"Assigned proxy(ies) to {profiles.Count} profile(s) in '{SelectedTargetGroup.Label}' ({SelectedAssignMode.Label}).");
+            FeedbackMessage = $"Đã gán Proxy cho {profiles.Count} hồ sơ trong '{SelectedTargetGroup.Label}' ({SelectedAssignMode.Label}).");
     }
 
     [RelayCommand]
@@ -376,7 +376,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         var targets = Proxies.Where(p => p.IsSelected).ToArray();
         if (targets.Length == 0)
         {
-            FeedbackMessage = "Select at least one proxy to delete.";
+            FeedbackMessage = "Hãy chọn ít nhất một Proxy để xóa.";
             return;
         }
 
@@ -386,7 +386,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         }
 
         await LoadAsync().ConfigureAwait(false);
-        _dispatchToUi(() => FeedbackMessage = $"Deleted {targets.Length} proxy(ies).");
+        _dispatchToUi(() => FeedbackMessage = $"Đã xóa {targets.Length} Proxy.");
     }
 
     private void RecalculateCounts()

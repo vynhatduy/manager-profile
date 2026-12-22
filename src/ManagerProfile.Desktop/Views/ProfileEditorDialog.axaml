@@ -101,12 +101,32 @@
                         BorderThickness="0,0,0,1"
                         Padding="22,14">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding Title}"
-                                   FontSize="17"
-                                   FontWeight="Bold"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}"
+                                       FontSize="17"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowEditingUuid}">
+                                <TextBlock Text="UUID:"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding EditingUuidText}"
+                                           FontFamily="Consolas, Menlo, monospace"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <Button Content="Sao chép"
+                                        Command="{Binding CopyEditingUuidCommand}"
+                                        Padding="8,2"
+                                        CornerRadius="6"
+                                        FontSize="11" />
+                                <TextBlock Text="{Binding CopyUuidFeedback}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource SuccessBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
 
                         <Button Grid.Column="1"
                                 Command="{Binding AutoConfigureAllCommand}"
@@ -637,6 +657,19 @@
                                     <TextBlock Text="Fingerprint" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
 
+                                <ItemsControl ItemsSource="{Binding FingerprintSummaryChips}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Border Classes="chip"><TextBlock Classes="chip-text" Text="{Binding}" /></Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
                                 <!-- Card: Browser & OS (Segmented Cards) -->
                                 <Border Classes="section-card">
                                     <StackPanel Spacing="12">
@@ -726,7 +759,7 @@
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" IsVisible="{Binding IsPortableCoreSelected}" Spacing="6">
-                                                <TextBlock Text="Phiên bản lõi" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBlock Text="Phiên bản gói tài nguyên" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 <ComboBox ItemsSource="{Binding PortableCoreOptions}"
                                                           SelectedItem="{Binding SelectedPortableCoreOption}"
                                                           HorizontalAlignment="Stretch"
@@ -826,13 +859,31 @@
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                            <StackPanel Grid.Column="0" Spacing="3">
-                                                <TextBlock Text="Canvas Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding CanvasNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+<StackPanel Grid.Column="0" Spacing="3">
+                                                <TextBlock Text="Canvas" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button Classes="seg-card" Classes.selected="{Binding IsCanvasNoise}"
+                                                            Command="{Binding SetCanvasNoiseModeCommand}" CommandParameter="{x:True}"
+                                                            Padding="10,4" Content="Noise" />
+                                                    <Button Classes="seg-card" Classes.selected="{Binding IsCanvasReal}"
+                                                            Command="{Binding SetCanvasNoiseModeCommand}" CommandParameter="{x:False}"
+                                                            Padding="10,4" Content="Real" />
+                                                </StackPanel>
+                                                <TextBox Text="{Binding CanvasNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11"
+                                                         ToolTip.Tip="Giá trị noise trong [0, 1); 0 = Real (không nhiễu)." />
                                             </StackPanel>
-                                            <StackPanel Grid.Column="1" Spacing="3">
-                                                <TextBlock Text="ClientRects Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding ClientRectsNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+<StackPanel Grid.Column="1" Spacing="3">
+                                                <TextBlock Text="ClientRects" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button Classes="seg-card" Classes.selected="{Binding IsClientRectsNoise}"
+                                                            Command="{Binding SetClientRectsNoiseModeCommand}" CommandParameter="{x:True}"
+                                                            Padding="10,4" Content="Noise" />
+                                                    <Button Classes="seg-card" Classes.selected="{Binding IsClientRectsReal}"
+                                                            Command="{Binding SetClientRectsNoiseModeCommand}" CommandParameter="{x:False}"
+                                                            Padding="10,4" Content="Real" />
+                                                </StackPanel>
+                                                <TextBox Text="{Binding ClientRectsNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11"
+                                                         ToolTip.Tip="Giá trị noise trong [0, 1); 0 = Real (không nhiễu)." />
                                             </StackPanel>
                                         </Grid>
                                     </StackPanel>
@@ -850,9 +901,18 @@
                                         </StackPanel>
                                     </Expander.Header>
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0">
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <TextBlock Text="AudioContext Noise (0–1)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding AudioNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11" />
+<StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="AudioContext" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button Classes="seg-card" Classes.selected="{Binding IsAudioNoise}"
+                                                            Command="{Binding SetAudioNoiseModeCommand}" CommandParameter="{x:True}"
+                                                            Padding="10,4" Content="Noise" />
+                                            <Button Classes="seg-card" Classes.selected="{Binding IsAudioReal}"
+                                                            Command="{Binding SetAudioNoiseModeCommand}" CommandParameter="{x:False}"
+                                                            Padding="10,4" Content="Real" />
+                                            </StackPanel>
+                                            <TextBox Text="{Binding AudioNoiseText}" IsReadOnly="{Binding !IsPortableCoreSelected}" FontSize="11"
+                                                         ToolTip.Tip="Giá trị noise trong [0, 1); 0 = Real (không nhiễu)." />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Text="Fingerprint Seed" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -909,7 +969,7 @@
                                 Command="{Binding RandomFingerprintCommand}"
                                 Padding="16,8"
                                 CornerRadius="10"
-                                Background="{DynamicResource AccentBrush}"
+                                Background="{DynamicResource AccentButtonBrush}"
                                 Foreground="{DynamicResource AccentForegroundBrush}"
                                 FontSize="13"
                                 FontWeight="SemiBold"
@@ -935,7 +995,7 @@
                                 IsEnabled="{Binding !IsSaving}"
                                 Padding="20,8"
                                 CornerRadius="10"
-                                Background="{DynamicResource AccentBrush}"
+                                Background="{DynamicResource AccentButtonBrush}"
                                 Foreground="{DynamicResource AccentForegroundBrush}"
                                 FontSize="13"
                                 FontWeight="SemiBold" />

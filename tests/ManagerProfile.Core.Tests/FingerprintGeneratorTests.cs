@@ -113,6 +113,22 @@ public sealed class FingerprintGeneratorTests
     }
 
     [Fact]
+    public void ConsistencyValidator_NoiseZeroMeansReal_AndOutOfRangeRejected()
+    {
+        var real = _generator.Generate(new FingerprintGenerationOptions("real-seed", FingerprintOs.Windows, BrowserEngineType.PortableChromium));
+        real.Noise = new NoiseFingerprint(0.0, 0.0, 0.0);
+        Assert.Empty(FingerprintConsistencyValidator.Validate(real));
+
+        var negative = _generator.Generate(new FingerprintGenerationOptions("neg-seed", FingerprintOs.Windows, BrowserEngineType.PortableChromium));
+        negative.Noise = new NoiseFingerprint(-0.1, 0.5, 0.5);
+        Assert.NotEmpty(FingerprintConsistencyValidator.Validate(negative));
+
+        var tooBig = _generator.Generate(new FingerprintGenerationOptions("big-seed", FingerprintOs.Windows, BrowserEngineType.PortableChromium));
+        tooBig.Noise = new NoiseFingerprint(0.5, 1.0, 0.5);
+        Assert.NotEmpty(FingerprintConsistencyValidator.Validate(tooBig));
+    }
+
+    [Fact]
     public void FingerprintProfile_JsonRoundTrip_PreservesAllValuesAndValidity()
     {
         var original = _generator.Generate(new FingerprintGenerationOptions(

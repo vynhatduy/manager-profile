@@ -48,12 +48,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _onTilingOptionsChanged = onTilingOptionsChanged;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
-        ThemeOptions = ["Dark", "Light"];
+        ThemeOptions =
+        [
+            new("Sáng", "Light"),
+            new("Tối", "Dark"),
+        ];
         TilingModeOptions =
         [
-            new("Auto Grid", WindowLayoutMode.AutoGrid),
-            new("Custom Grid (N×M)", WindowLayoutMode.CustomGrid),
-            new("Cascade", WindowLayoutMode.Cascade),
+            new("Lưới tự động", WindowLayoutMode.AutoGrid),
+            new("Lưới tùy chỉnh (N×M)", WindowLayoutMode.CustomGrid),
+            new("Xếp chồng (Cascade)", WindowLayoutMode.Cascade),
         ];
         CloudProviderOptions =
         [
@@ -61,14 +65,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
             new("SFTP / VPS", CloudStorageProviderKind.Sftp),
         ];
 
-        _selectedTheme = ThemeOptions[0];
+        _selectedThemeOption = ThemeOptions[0];
         _selectedTilingModeOption = TilingModeOptions[0];
         _selectedCloudProviderOption = CloudProviderOptions[0];
         _profilesDirectory = defaultProfilesDir;
         _coresDirectory = defaultCoresDir;
     }
 
-    public IReadOnlyList<string> ThemeOptions { get; }
+    public IReadOnlyList<FilterOption<string>> ThemeOptions { get; }
     public IReadOnlyList<FilterOption<WindowLayoutMode>> TilingModeOptions { get; }
     public IReadOnlyList<FilterOption<CloudStorageProviderKind>> CloudProviderOptions { get; }
     public bool HasCloudSync => _cloudSyncService is not null;
@@ -77,7 +81,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private int _apiPort = LocalApiDefaults.DefaultPort;
 
     [ObservableProperty]
-    private string _selectedTheme;
+    private FilterOption<string> _selectedThemeOption;
 
     [ObservableProperty]
     private string _profilesDirectory;
@@ -240,7 +244,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ApiPort = int.TryParse(apiPortRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535
                 ? port
                 : LocalApiDefaults.DefaultPort;
-            SelectedTheme = string.Equals(themeRaw, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
+            // Light is the default; only an explicitly saved "Dark" selects dark mode.
+            SelectedThemeOption = string.Equals(themeRaw, "Dark", StringComparison.OrdinalIgnoreCase)
+                ? ThemeOptions[1]
+                : ThemeOptions[0];
             ProfilesDirectory = string.IsNullOrWhiteSpace(profilesRaw) ? _defaultProfilesDir : profilesRaw.Trim();
             CoresDirectory = string.IsNullOrWhiteSpace(coresRaw) ? _defaultCoresDir : coresRaw.Trim();
 
@@ -272,14 +279,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (_cloudSyncService is null)
         {
             CloudTestSuccess = false;
-            CloudTestMessage = "Cloud Sync service is not configured.";
+            CloudTestMessage = "Dịch vụ Cloud Sync chưa được cấu hình.";
             return;
         }
 
         _dispatchToUi(() =>
         {
             IsTestingCloudConnection = true;
-            CloudTestMessage = "Testing connection...";
+            CloudTestMessage = "Đang kiểm tra kết nối...";
         });
 
         try
@@ -296,7 +303,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             _dispatchToUi(() =>
             {
                 CloudTestSuccess = false;
-                CloudTestMessage = $"Connection test failed: {ex.Message}";
+                CloudTestMessage = $"Kiểm tra kết nối thất bại: {ex.Message}";
             });
         }
         finally
@@ -333,31 +340,31 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ValidationError = string.Empty;
         if (ApiPort < 1 || ApiPort > 65535)
         {
-            ValidationError = "Local API Port must be between 1 and 65535.";
+            ValidationError = "Cổng Local API phải nằm trong khoảng 1–65535.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(ProfilesDirectory))
         {
-            ValidationError = "Profiles directory cannot be empty.";
+            ValidationError = "Thư mục hồ sơ không được để trống.";
             return;
         }
 
         if (string.IsNullOrWhiteSpace(CoresDirectory))
         {
-            ValidationError = "Cores directory cannot be empty.";
+            ValidationError = "Thư mục gói tài nguyên trình duyệt không được để trống.";
             return;
         }
 
         if (TilingRows < 1 || TilingColumns < 1)
         {
-            ValidationError = "Grid rows and columns must be at least 1.";
+            ValidationError = "Số hàng và số cột lưới phải ít nhất là 1.";
             return;
         }
 
         if (TilingPadding < 0 || TilingGap < 0 || CascadeOffsetX < 0 || CascadeOffsetY < 0)
         {
-            ValidationError = "Padding, gap, and cascade offsets cannot be negative.";
+            ValidationError = "Đệm ngoài, khoảng cách lưới và độ lệch xếp chồng không được âm.";
             return;
         }
 
@@ -376,7 +383,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             }
         }
 
-        var normalizedTheme = string.Equals(SelectedTheme, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
+        var normalizedTheme = string.Equals(SelectedThemeOption.Value, "Dark", StringComparison.OrdinalIgnoreCase) ? "Dark" : "Light";
         await _settingsRepository.SetAsync(ApiPortKey, ApiPort.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);
@@ -398,7 +405,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             _onThemeChanged?.Invoke(normalizedTheme == "Dark");
             _onTilingOptionsChanged?.Invoke(options);
-            FeedbackMessage = "Settings saved. Theme, window tiling, and Cloud Sync apply immediately; restart app for API port or storage path changes.";
+            FeedbackMessage = "Đã lưu cài đặt. Giao diện, xếp cửa sổ và Cloud Sync áp dụng ngay; khởi động lại app để đổi cổng API hoặc thư mục lưu trữ.";
         });
     }
 
