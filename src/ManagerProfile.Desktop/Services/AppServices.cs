@@ -1,0 +1,130 @@
+using ManagerProfile.Api;
+using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Infrastructure.Browsers;
+using ManagerProfile.Infrastructure.Data;
+using ManagerProfile.Infrastructure.Data.Migrations;
+using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Launching;
+using ManagerProfile.Infrastructure.Proxies;
+using ManagerProfile.Infrastructure.Storage;
+using ManagerProfile.Platform;
+using ManagerProfile.Platform.Processes;
+
+namespace ManagerProfile.Desktop.Services;
+
+public sealed class AppServices : IAsyncDisposable
+{
+    public const string ThemeSettingKey = "ui.theme";
+
+    private readonly HttpClient _httpClient;
+    private readonly LocalProxyBridge _proxyBridge;
+    private int _disposed;
+
+    public AppServices(SqliteOptions? sqliteOptions = null, LocalApiOptions? apiOptions = null)
+    {
+        SqliteOptions = sqliteOptions ?? new SqliteOptions();
+        ConnectionFactory = new SqliteConnectionFactory(SqliteOptions);
+        Migrator = new DatabaseMigrator(ConnectionFactory);
+
+        Profiles = new SqliteProfileRepository(ConnectionFactory);
+        Groups = new SqliteGroupRepository(ConnectionFactory);
+        Tags = new SqliteTagRepository(ConnectionFactory);
+        Proxies = new SqliteProxyRepository(ConnectionFactory);
+        BrowserCores = new SqliteBrowserCoreRepository(ConnectionFactory);
+        Extensions = new SqliteExtensionRepository(ConnectionFactory);
+        AppSettings = new SqliteAppSettingsRepository(ConnectionFactory);
+
+        _httpClient = new HttpClient();
+        BrowserDetector = new BrowserDetector(AppSettings, BrowserCores);
+        CoreManager = new CoreManager(new CoreManagerOptions(), BrowserCores, _httpClient);
+        ProfileStorage = new ProfileStorageService(new ProfileStorageOptions(), Profiles, Extensions);
+        FingerprintGenerator = new FingerprintGenerator();
+
+        _proxyBridge = new LocalProxyBridge();
+        ProcessManager = ProcessManagerFactory.Create();
+        BrowserLauncher = new ChromiumLauncher(
+            proxyBridge: _proxyBridge,
+            processManager: ProcessManager,
+            profileRepository: Profiles);
+
+        LocalApiServer = new LocalApiServer(new LocalApiDependencies
+        {
+            Profiles = Profiles,
+            Groups = Groups,
+            Tags = Tags,
+            Proxies = Proxies,
+            BrowserCores = BrowserCores,
+            Extensions = Extensions,
+            AppSettings = AppSettings,
+            ProfileStorage = ProfileStorage,
+            FingerprintGenerator = FingerprintGenerator,
+            BrowserLauncher = BrowserLauncher,
+        }, apiOptions);
+    }
+
+    public SqliteOptions SqliteOptions { get; }
+    public SqliteConnectionFactory ConnectionFactory { get; }
+    public DatabaseMigrator Migrator { get; }
+
+    public IProfileRepository Profiles { get; }
+    public IGroupRepository Groups { get; }
+    public ITagRepository Tags { get; }
+    public IProxyRepository Proxies { get; }
+    public IBrowserCoreRepository BrowserCores { get; }
+    public IExtensionRepository Extensions { get; }
+    public IAppSettingsRepository AppSettings { get; }
+
+    public IBrowserDetector BrowserDetector { get; }
+    public ICoreManager CoreManager { get; }
+    public IProfileStorageService ProfileStorage { get; }
+    public IFingerprintGenerator FingerprintGenerator { get; }
+    public ILocalProxyBridge ProxyBridge => _proxyBridge;
+    public IProcessManager ProcessManager { get; }
+    public IBrowserLauncher BrowserLauncher { get; }
+    public ILocalApiServer LocalApiServer { get; }
+
+    public string PlatformName => PlatformInfo.CurrentOsName;
+
+    public async Task<(int SchemaVersion, bool IsDarkTheme, string? ApiError)> InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        await Migrator.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        var schemaVersion = await Migrator.GetCurrentSchemaVersionAsync(cancellationToken).ConfigureAwait(false);
+        var savedTheme = await AppSettings.GetAsync(ThemeSettingKey, cancellationToken).ConfigureAwait(false);
+        var isDarkTheme = !string.Equals(savedTheme, "Light", StringComparison.OrdinalIgnoreCase);
+
+        string? apiError = null;
+        try
+        {
+            await LocalApiServer.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            apiError = ex.Message;
+        }
+
+        return (schemaVersion, isDarkTheme, apiError);
+    }
+
+    public async Task ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        try { await LocalApiServer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
+        try { await BrowserLauncher.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
+        try { await ProcessManager.StopAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false); } catch { }
+
+        try { await LocalApiServer.DisposeAsync().ConfigureAwait(false); } catch { }
+        try { await BrowserLauncher.DisposeAsync().ConfigureAwait(false); } catch { }
+        try { await ProcessManager.DisposeAsync().ConfigureAwait(false); } catch { }
+        try { await _proxyBridge.DisposeAsync().ConfigureAwait(false); } catch { }
+
+        _httpClient.Dispose();
+        ConnectionFactory.ClearPools();
+    }
+
+    public ValueTask DisposeAsync() => new(ShutdownAsync(CancellationToken.None));
+}

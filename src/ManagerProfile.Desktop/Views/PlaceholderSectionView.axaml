@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:conv="using:ManagerProfile.Desktop.Converters"
+             x:Class="ManagerProfile.Desktop.Views.PlaceholderSectionView"
+             x:DataType="vm:PlaceholderSectionViewModel">
+    <Border Background="{DynamicResource CardBgBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="32"
+            MaxWidth="520"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center">
+        <StackPanel Spacing="12" HorizontalAlignment="Center">
+            <Border Background="{DynamicResource AccentBgBrush}"
+                    CornerRadius="14"
+                    Width="52"
+                    Height="52"
+                    HorizontalAlignment="Center">
+                <PathIcon Width="24" Height="24"
+                          Foreground="{DynamicResource AccentBrush}"
+                          Data="{Binding IconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+            </Border>
+
+            <TextBlock Text="{Binding Title}"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+
+            <Border Background="{DynamicResource BadgeBgBrush}"
+                    CornerRadius="10"
+                    Padding="10,4"
+                    HorizontalAlignment="Center">
+                <TextBlock Text="{Binding SummaryBadge}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+
+            <TextBlock Text="{Binding Description}"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+
+            <TextBlock Text="{Binding MilestoneLabel}"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource AccentBrush}"
+                       Margin="0,6,0,0" />
+        </StackPanel>
+    </Border>
+</UserControl>

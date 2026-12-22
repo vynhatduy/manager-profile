@@ -1,0 +1,754 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+
+namespace ManagerProfile.Desktop.ViewModels;
+
+public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposable
+{
+    private readonly IProfileRepository _profileRepository;
+    private readonly IGroupRepository _groupRepository;
+    private readonly ITagRepository _tagRepository;
+    private readonly IProxyRepository _proxyRepository;
+    private readonly IBrowserCoreRepository _coreRepository;
+    private readonly IExtensionRepository _extensionRepository;
+    private readonly IProfileStorageService _profileStorage;
+    private readonly IBrowserLauncher _browserLauncher;
+    private readonly Action<Action> _dispatchToUi;
+
+    private readonly List<ProfileRowViewModel> _allRows = [];
+    private readonly Dictionary<Guid, Profile> _profilesById = [];
+    private readonly Dictionary<Guid, ProxyServer> _proxiesById = [];
+    private bool _updatingSelection;
+    private bool _disposed;
+
+    public ProfilesDashboardViewModel(
+        IProfileRepository profileRepository,
+        IGroupRepository groupRepository,
+        ITagRepository tagRepository,
+        IProxyRepository proxyRepository,
+        IBrowserCoreRepository coreRepository,
+        IExtensionRepository extensionRepository,
+        IProfileStorageService profileStorage,
+        IBrowserLauncher browserLauncher,
+        Action<Action>? dispatchToUi = null)
+    {
+        ArgumentNullException.ThrowIfNull(profileRepository);
+        ArgumentNullException.ThrowIfNull(groupRepository);
+        ArgumentNullException.ThrowIfNull(tagRepository);
+        ArgumentNullException.ThrowIfNull(proxyRepository);
+        ArgumentNullException.ThrowIfNull(coreRepository);
+        ArgumentNullException.ThrowIfNull(extensionRepository);
+        ArgumentNullException.ThrowIfNull(profileStorage);
+        ArgumentNullException.ThrowIfNull(browserLauncher);
+
+        _profileRepository = profileRepository;
+        _groupRepository = groupRepository;
+        _tagRepository = tagRepository;
+        _proxyRepository = proxyRepository;
+        _coreRepository = coreRepository;
+        _extensionRepository = extensionRepository;
+        _profileStorage = profileStorage;
+        _browserLauncher = browserLauncher;
+        _dispatchToUi = dispatchToUi ?? (action => action());
+
+        EngineFilters =
+        [
+            new("All Browsers", null),
+            new("Chrome", BrowserEngineType.Chrome),
+            new("Edge", BrowserEngineType.Edge),
+            new("Brave", BrowserEngineType.Brave),
+            new("Cốc Cốc", BrowserEngineType.CocCoc),
+            new("Core nhẹ", BrowserEngineType.PortableChromium),
+        ];
+
+        StatusFilters =
+        [
+            new("All Status", null),
+            new("Running", ProfileStatus.Running),
+            new("Stopped", ProfileStatus.Stopped),
+            new("Error", ProfileStatus.Error),
+        ];
+
+        _selectedEngineFilter = EngineFilters[0];
+        _selectedStatusFilter = StatusFilters[0];
+
+        GroupFilters.Add(new("All Groups", null));
+        TagFilters.Add(new("All Tags", null));
+        _selectedGroupFilter = GroupFilters[0];
+        _selectedTagFilter = TagFilters[0];
+
+        _browserLauncher.SessionStopped += OnSessionStopped;
+    }
+
+    public ObservableCollection<ProfileRowViewModel> FilteredProfiles { get; } = [];
+    public ObservableCollection<FilterOption<Guid?>> GroupFilters { get; } = [];
+    public ObservableCollection<FilterOption<Guid?>> TagFilters { get; } = [];
+    public IReadOnlyList<FilterOption<BrowserEngineType?>> EngineFilters { get; }
+    public IReadOnlyList<FilterOption<ProfileStatus?>> StatusFilters { get; }
+
+    [ObservableProperty]
+    private string _searchQuery = string.Empty;
+
+    [ObservableProperty]
+    private FilterOption<Guid?>? _selectedGroupFilter;
+
+    [ObservableProperty]
+    private FilterOption<Guid?>? _selectedTagFilter;
+
+    [ObservableProperty]
+    private FilterOption<BrowserEngineType?>? _selectedEngineFilter;
+
+    [ObservableProperty]
+    private FilterOption<ProfileStatus?>? _selectedStatusFilter;
+
+    [ObservableProperty]
+    private bool _selectAllVisible;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(SelectionSummary))]
+    private int _selectedCount;
+
+    [ObservableProperty]
+    private int _totalCount;
+
+    [ObservableProperty]
+    private int _runningCount;
+
+    [ObservableProperty]
+    private int _stoppedCount;
+
+    [ObservableProperty]
+    private string _totalRamDisplay = "0.0 MB";
+
+    [ObservableProperty]
+    private int _groupCount;
+
+    [ObservableProperty]
+    private int _proxyCount;
+
+    [ObservableProperty]
+    private int _browserCoreCount;
+
+    [ObservableProperty]
+    private int _extensionCount;
+
+    [ObservableProperty]
+    private bool _isLoading;
+
+    [ObservableProperty]
+    private bool _isDeleteConfirmationOpen;
+
+    [ObservableProperty]
+    private int _pendingDeleteCount;
+
+    [ObservableProperty]
+    private string _pendingDeleteMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _feedbackMessage = string.Empty;
+
+    public bool HasSelection => SelectedCount > 0;
+    public string SelectionSummary => SelectedCount == 1 ? "1 profile selected" : $"{SelectedCount} profiles selected";
+
+    partial void OnSearchQueryChanged(string value) => ApplyFilters();
+    partial void OnSelectedGroupFilterChanged(FilterOption<Guid?>? value) => ApplyFilters();
+    partial void OnSelectedTagFilterChanged(FilterOption<Guid?>? value) => ApplyFilters();
+    partial void OnSelectedEngineFilterChanged(FilterOption<BrowserEngineType?>? value) => ApplyFilters();
+    partial void OnSelectedStatusFilterChanged(FilterOption<ProfileStatus?>? value) => ApplyFilters();
+
+    partial void OnSelectAllVisibleChanged(bool value)
+    {
+        if (_updatingSelection)
+        {
+            return;
+        }
+
+        _updatingSelection = true;
+        try
+        {
+            foreach (var row in FilteredProfiles)
+            {
+                row.IsSelected = value;
+            }
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
+
+        RecalculateSelection();
+    }
+
+    [RelayCommand]
+    public async Task LoadAsync()
+    {
+        IsLoading = true;
+        try
+        {
+            var profiles = await _profileRepository.GetAllAsync().ConfigureAwait(false);
+            var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
+            var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
+            var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
+            var cores = await _coreRepository.GetAllAsync().ConfigureAwait(false);
+            var extensions = await _extensionRepository.GetAllAsync().ConfigureAwait(false);
+
+            var tagIdsByProfile = new Dictionary<Guid, IReadOnlyList<Guid>>();
+            foreach (var profile in profiles)
+            {
+                tagIdsByProfile[profile.Id] = await _profileRepository.GetTagIdsAsync(profile.Id).ConfigureAwait(false);
+            }
+
+            var snapshots = _browserLauncher.GetProcessSnapshots().ToDictionary(s => s.ProfileId);
+            var activeSessions = _browserLauncher.ActiveSessions.Select(s => s.ProfileId).ToHashSet();
+
+            _dispatchToUi(() =>
+            {
+                var prevSelected = _allRows.Where(r => r.IsSelected).Select(r => r.Id).ToHashSet();
+                var prevGroupId = SelectedGroupFilter?.Value;
+                var prevTagId = SelectedTagFilter?.Value;
+
+                _profilesById.Clear();
+                foreach (var p in profiles)
+                {
+                    _profilesById[p.Id] = p;
+                }
+
+                _proxiesById.Clear();
+                foreach (var pr in proxies)
+                {
+                    _proxiesById[pr.Id] = pr;
+                }
+
+                var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
+                var tagNamesMap = tags.ToDictionary(t => t.Id, t => t.Name);
+
+                RebuildNamedFilters(GroupFilters, "All Groups", groups.Select(g => new FilterOption<Guid?>(g.Name, g.Id)));
+                SelectedGroupFilter = GroupFilters.FirstOrDefault(o => o.Value == prevGroupId) ?? GroupFilters[0];
+
+                RebuildNamedFilters(TagFilters, "All Tags", tags.Select(t => new FilterOption<Guid?>(t.Name, t.Id)));
+                SelectedTagFilter = TagFilters.FirstOrDefault(o => o.Value == prevTagId) ?? TagFilters[0];
+
+                _allRows.Clear();
+                foreach (var profile in profiles)
+                {
+                    var groupName = profile.GroupId.HasValue && groupNames.TryGetValue(profile.GroupId.Value, out var gn)
+                        ? gn
+                        : string.Empty;
+
+                    var tagIds = tagIdsByProfile.GetValueOrDefault(profile.Id) ?? [];
+                    var tagNames = tagIds
+                        .Where(tagNamesMap.ContainsKey)
+                        .Select(id => tagNamesMap[id])
+                        .ToArray();
+
+                    var proxyDisplay = "Direct";
+                    var countryCode = string.Empty;
+                    if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy))
+                    {
+                        proxyDisplay = proxy.ProxyType == ProxyType.Direct
+                            ? "Direct"
+                            : $"{proxy.Host}:{proxy.Port}";
+                        countryCode = proxy.CountryCode ?? string.Empty;
+                    }
+
+                    var isRunning = activeSessions.Contains(profile.Id);
+                    var status = isRunning ? ProfileStatus.Running : profile.Status == ProfileStatus.Running ? ProfileStatus.Stopped : profile.Status;
+                    var ram = isRunning && snapshots.TryGetValue(profile.Id, out var snap) ? snap.MemoryBytes : 0L;
+
+                    var row = new ProfileRowViewModel(
+                        id: profile.Id,
+                        name: profile.Name,
+                        notes: profile.Notes,
+                        engineType: profile.BrowserEngine,
+                        groupId: profile.GroupId,
+                        groupName: groupName,
+                        tagIds: tagIds,
+                        tagNames: tagNames,
+                        proxyDisplay: proxyDisplay,
+                        proxyCountryCode: countryCode,
+                        userDataDir: profile.UserDataDir,
+                        status: status,
+                        ramBytes: ram,
+                        selectionChanged: _ => OnRowSelectionChanged(),
+                        toggleAction: ToggleProfileAsync)
+                    {
+                        IsSelected = prevSelected.Contains(profile.Id),
+                    };
+
+                    _allRows.Add(row);
+                }
+
+                GroupCount = groups.Count;
+                ProxyCount = proxies.Count;
+                BrowserCoreCount = cores.Count;
+                ExtensionCount = extensions.Count;
+
+                ApplyFilters();
+                RecalculateCounts();
+                FeedbackMessage = $"Loaded {_allRows.Count} profile(s).";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Failed to load dashboard: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsLoading = false);
+        }
+    }
+
+    public void RefreshTelemetry()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var snapshots = _browserLauncher.GetProcessSnapshots().ToDictionary(s => s.ProfileId);
+        var activeIds = _browserLauncher.ActiveSessions.Select(s => s.ProfileId).ToHashSet();
+
+        _dispatchToUi(() =>
+        {
+            var statusChanged = false;
+            foreach (var row in _allRows)
+            {
+                if (row.IsBusy)
+                {
+                    continue;
+                }
+
+                if (activeIds.Contains(row.Id))
+                {
+                    if (row.Status != ProfileStatus.Running)
+                    {
+                        row.Status = ProfileStatus.Running;
+                        statusChanged = true;
+                    }
+
+                    row.RamBytes = snapshots.TryGetValue(row.Id, out var snap) ? snap.MemoryBytes : 0L;
+                }
+                else if (row.Status == ProfileStatus.Running)
+                {
+                    row.Status = ProfileStatus.Stopped;
+                    row.RamBytes = 0L;
+                    statusChanged = true;
+                }
+            }
+
+            RecalculateCounts();
+            if (statusChanged && SelectedStatusFilter?.Value is not null)
+            {
+                ApplyFilters();
+            }
+        });
+    }
+
+    [RelayCommand]
+    public void ClearFilters()
+    {
+        SearchQuery = string.Empty;
+        SelectedGroupFilter = GroupFilters.FirstOrDefault();
+        SelectedTagFilter = TagFilters.FirstOrDefault();
+        SelectedEngineFilter = EngineFilters[0];
+        SelectedStatusFilter = StatusFilters[0];
+    }
+
+    [RelayCommand]
+    public void ClearSelection()
+    {
+        _updatingSelection = true;
+        try
+        {
+            foreach (var row in _allRows)
+            {
+                row.IsSelected = false;
+            }
+
+            SelectAllVisible = false;
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
+
+        RecalculateSelection();
+    }
+
+    public Task ToggleProfileAsync(ProfileRowViewModel row) =>
+        row.IsRunning ? StopProfileAsync(row) : StartProfileAsync(row);
+
+    public async Task StartProfileAsync(ProfileRowViewModel row)
+    {
+        if (row.IsBusy || row.IsRunning)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            row.IsBusy = true;
+            row.Status = ProfileStatus.Starting;
+        });
+
+        try
+        {
+            if (!_profilesById.TryGetValue(row.Id, out var profile))
+            {
+                profile = await _profileRepository.GetByIdAsync(row.Id).ConfigureAwait(false);
+                if (profile is null)
+                {
+                    throw new InvalidOperationException($"Profile '{row.Name}' no longer exists.");
+                }
+            }
+
+            var core = await ResolveBrowserCoreAsync(profile).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"No browser core available for {row.EngineDisplayName}.");
+
+            ProxyServer? proxy = null;
+            if (profile.ProxyId.HasValue)
+            {
+                proxy = await _proxyRepository.GetByIdAsync(profile.ProxyId.Value).ConfigureAwait(false);
+            }
+
+            await _browserLauncher.LaunchAsync(new BrowserLaunchRequest
+            {
+                Profile = profile,
+                BrowserCore = core,
+                Proxy = proxy,
+            }).ConfigureAwait(false);
+
+            var snap = _browserLauncher.GetProcessSnapshot(row.Id);
+            _dispatchToUi(() =>
+            {
+                row.Status = ProfileStatus.Running;
+                row.RamBytes = snap?.MemoryBytes ?? 0L;
+                FeedbackMessage = $"Started '{row.Name}'.";
+                RecalculateCounts();
+                if (SelectedStatusFilter?.Value is not null)
+                {
+                    ApplyFilters();
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                row.Status = ProfileStatus.Error;
+                row.RamBytes = 0L;
+                FeedbackMessage = $"Failed to start '{row.Name}': {ex.Message}";
+                RecalculateCounts();
+            });
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsBusy = false);
+        }
+    }
+
+    public async Task StopProfileAsync(ProfileRowViewModel row)
+    {
+        if (row.IsBusy)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            row.IsBusy = true;
+            row.Status = ProfileStatus.Stopping;
+        });
+
+        try
+        {
+            await _browserLauncher.StopAsync(row.Id).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                row.Status = ProfileStatus.Stopped;
+                row.RamBytes = 0L;
+                FeedbackMessage = $"Stopped '{row.Name}'.";
+                RecalculateCounts();
+                if (SelectedStatusFilter?.Value is not null)
+                {
+                    ApplyFilters();
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                row.Status = ProfileStatus.Error;
+                FeedbackMessage = $"Failed to stop '{row.Name}': {ex.Message}";
+                RecalculateCounts();
+            });
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsBusy = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task StartSelectedAsync()
+    {
+        var targets = _allRows.Where(r => r.IsSelected && !r.IsRunning && !r.IsBusy).ToArray();
+        if (targets.Length == 0)
+        {
+            return;
+        }
+
+        var errors = 0;
+        foreach (var row in targets)
+        {
+            await StartProfileAsync(row).ConfigureAwait(false);
+            if (!row.IsRunning)
+            {
+                errors++;
+            }
+        }
+
+        _dispatchToUi(() =>
+            FeedbackMessage = errors == 0
+                ? $"Started {targets.Length} selected profile(s)."
+                : $"Started {targets.Length - errors}/{targets.Length} profile(s) ({errors} failed).");
+    }
+
+    [RelayCommand]
+    public async Task StopSelectedAsync()
+    {
+        var targets = _allRows.Where(r => r.IsSelected && r.IsRunning && !r.IsBusy).ToArray();
+        if (targets.Length == 0)
+        {
+            return;
+        }
+
+        await Task.WhenAll(targets.Select(StopProfileAsync)).ConfigureAwait(false);
+        _dispatchToUi(() => FeedbackMessage = $"Stopped {targets.Length} selected profile(s).");
+    }
+
+    [RelayCommand]
+    public void RequestDeleteSelected()
+    {
+        var count = _allRows.Count(r => r.IsSelected);
+        if (count == 0)
+        {
+            return;
+        }
+
+        var runningSelected = _allRows.Count(r => r.IsSelected && r.IsRunning);
+        PendingDeleteCount = count;
+        PendingDeleteMessage = runningSelected > 0
+            ? $"Delete {count} selected profile(s)? {runningSelected} running session(s) will be stopped first, and their isolated user-data-dir folders will be permanently removed."
+            : $"Delete {count} selected profile(s)? Their isolated user-data-dir folders will be permanently removed.";
+        IsDeleteConfirmationOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelDelete()
+    {
+        IsDeleteConfirmationOpen = false;
+        PendingDeleteCount = 0;
+        PendingDeleteMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmDeleteSelectedAsync()
+    {
+        var targets = _allRows.Where(r => r.IsSelected).ToArray();
+        IsDeleteConfirmationOpen = false;
+        PendingDeleteCount = 0;
+        PendingDeleteMessage = string.Empty;
+
+        if (targets.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var row in targets)
+        {
+            if (_browserLauncher.GetSession(row.Id) is not null || row.IsRunning)
+            {
+                try { await _browserLauncher.StopAsync(row.Id).ConfigureAwait(false); } catch { }
+            }
+
+            await _profileRepository.DeleteAsync(row.Id).ConfigureAwait(false);
+            await _profileStorage.DeleteUserDataDirectoryAsync(row.Id, row.EngineType).ConfigureAwait(false);
+        }
+
+        _dispatchToUi(() =>
+        {
+            var removedIds = targets.Select(t => t.Id).ToHashSet();
+            _allRows.RemoveAll(r => removedIds.Contains(r.Id));
+            foreach (var id in removedIds)
+            {
+                _profilesById.Remove(id);
+            }
+
+            ApplyFilters();
+            RecalculateCounts();
+            FeedbackMessage = $"Deleted {targets.Length} profile(s).";
+        });
+    }
+
+    private void ApplyFilters()
+    {
+        var query = SearchQuery?.Trim() ?? string.Empty;
+        var groupId = SelectedGroupFilter?.Value;
+        var tagId = SelectedTagFilter?.Value;
+        var engine = SelectedEngineFilter?.Value;
+        var status = SelectedStatusFilter?.Value;
+
+        var matched = _allRows.Where(row =>
+        {
+            if (groupId.HasValue && row.GroupId != groupId.Value)
+            {
+                return false;
+            }
+
+            if (tagId.HasValue && !row.TagIds.Contains(tagId.Value))
+            {
+                return false;
+            }
+
+            if (engine.HasValue && row.EngineType != engine.Value)
+            {
+                return false;
+            }
+
+            if (status.HasValue && row.Status != status.Value)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(query))
+            {
+                var hit = row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrEmpty(row.Notes) && row.Notes.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    || row.GroupName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || row.TagsSummary.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || row.ProxyDisplay.Contains(query, StringComparison.OrdinalIgnoreCase);
+                if (!hit)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        FilteredProfiles.Clear();
+        foreach (var row in matched)
+        {
+            FilteredProfiles.Add(row);
+        }
+
+        RecalculateSelection();
+    }
+
+    private void OnRowSelectionChanged()
+    {
+        if (_updatingSelection)
+        {
+            return;
+        }
+
+        RecalculateSelection();
+    }
+
+    private void RecalculateSelection()
+    {
+        SelectedCount = _allRows.Count(r => r.IsSelected);
+        _updatingSelection = true;
+        try
+        {
+            SelectAllVisible = FilteredProfiles.Count > 0 && FilteredProfiles.All(r => r.IsSelected);
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
+    }
+
+    private void RecalculateCounts()
+    {
+        TotalCount = _allRows.Count;
+        RunningCount = _allRows.Count(r => r.Status == ProfileStatus.Running);
+        StoppedCount = _allRows.Count(r => r.Status == ProfileStatus.Stopped);
+        var totalRamBytes = _allRows
+            .Where(r => r.Status == ProfileStatus.Running)
+            .Sum(r => Math.Max(0L, r.RamBytes));
+        TotalRamDisplay = $"{totalRamBytes / (1024d * 1024d):0.0} MB";
+    }
+
+    private async Task<BrowserCore?> ResolveBrowserCoreAsync(Profile profile)
+    {
+        if (profile.BrowserCoreId.HasValue)
+        {
+            var specific = await _coreRepository.GetByIdAsync(profile.BrowserCoreId.Value).ConfigureAwait(false);
+            if (specific is not null)
+            {
+                return specific;
+            }
+        }
+
+        var defaultCore = await _coreRepository.GetDefaultAsync(profile.BrowserEngine).ConfigureAwait(false);
+        if (defaultCore is not null)
+        {
+            return defaultCore;
+        }
+
+        var allForEngine = await _coreRepository.GetByEngineAsync(profile.BrowserEngine).ConfigureAwait(false);
+        return allForEngine.FirstOrDefault(c => c.IsInstalled);
+    }
+
+    private void OnSessionStopped(object? sender, BrowserSessionStoppedEventArgs e)
+    {
+        _dispatchToUi(() =>
+        {
+            var row = _allRows.FirstOrDefault(r => r.Id == e.ProfileId);
+            if (row is not null)
+            {
+                row.Status = ProfileStatus.Stopped;
+                row.RamBytes = 0L;
+                row.IsBusy = false;
+                RecalculateCounts();
+                if (SelectedStatusFilter?.Value is not null)
+                {
+                    ApplyFilters();
+                }
+            }
+        });
+    }
+
+    private static void RebuildNamedFilters(
+        ObservableCollection<FilterOption<Guid?>> target,
+        string allLabel,
+        IEnumerable<FilterOption<Guid?>> items)
+    {
+        target.Clear();
+        target.Add(new(allLabel, null));
+        foreach (var item in items)
+        {
+            target.Add(item);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _browserLauncher.SessionStopped -= OnSessionStopped;
+    }
+}

@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#0F141A" />
+            <SolidColorBrush x:Key="SidebarBgBrush" Color="#151B23" />
+            <SolidColorBrush x:Key="TopbarBgBrush" Color="#151B23" />
+            <SolidColorBrush x:Key="CardBgBrush" Color="#1B222C" />
+            <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#A6080B0F" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2A3340" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6EDF3" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8B98A9" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6" />
+            <SolidColorBrush x:Key="AccentBgBrush" Color="#1E3A5F" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
+            <SolidColorBrush x:Key="SuccessBgBrush" Color="#123128" />
+            <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="DangerBgBrush" Color="#3B1A1E" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24" />
+            <SolidColorBrush x:Key="WarningBgBrush" Color="#3A2B11" />
+            <SolidColorBrush x:Key="BadgeBgBrush" Color="#242E3B" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#F4F6F9" />
+            <SolidColorBrush x:Key="SidebarBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="TopbarBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="OverlayBackdropBrush" Color="#80111827" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#D8E0EA" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#17202A" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5B6777" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="AccentBgBrush" Color="#DBEAFE" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#059669" />
+            <SolidColorBrush x:Key="SuccessBgBrush" Color="#D1FAE5" />
+            <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
+            <SolidColorBrush x:Key="DangerBgBrush" Color="#FEE2E2" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#B45309" />
+            <SolidColorBrush x:Key="WarningBgBrush" Color="#FEF3C7" />
+            <SolidColorBrush x:Key="BadgeBgBrush" Color="#E9EEF5" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

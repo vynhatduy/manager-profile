@@ -1,67 +1,210 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
-        xmlns:core="using:ManagerProfile.Core.Entities"
+        xmlns:conv="using:ManagerProfile.Desktop.Converters"
         x:Class="ManagerProfile.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding AppTitle}"
-        Width="1120"
-        Height="700"
-        MinWidth="840"
-        MinHeight="520"
-        WindowStartupLocation="CenterScreen">
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="16">
-        <StackPanel Grid.Row="0" Spacing="4">
-            <TextBlock Text="{Binding AppTitle}" FontSize="24" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Subtitle}" FontSize="13" Opacity="0.72" />
-        </StackPanel>
+        Width="1280"
+        Height="780"
+        MinWidth="960"
+        MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource SurfaceBgBrush}">
+    <Window.Styles>
+        <Style Selector="Button.nav">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.nav.active">
+            <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.api-pill">
+            <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
+        <Style Selector="Border.api-pill.online">
+            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+        </Style>
+        <Style Selector="TextBlock.api-text">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.api-text.online">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+    </Window.Styles>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
-            <Border Grid.Column="0" Padding="14" CornerRadius="8" Background="#1E232A">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Profiles" FontSize="12" Opacity="0.7" />
-                    <TextBlock Text="{Binding ProfileCount}" FontSize="22" FontWeight="Bold" />
+    <Grid ColumnDefinitions="224,*">
+        <!-- Left Sidebar -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource SidebarBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,1,0"
+                Padding="14,18">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="20">
+                <StackPanel Grid.Row="0" Spacing="4" Margin="6,0">
+                    <TextBlock Text="ManagerProfile"
+                               FontSize="19"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Native Antidetect Suite"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Padding="14" CornerRadius="8" Background="#1E232A">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Groups" FontSize="12" Opacity="0.7" />
-                    <TextBlock Text="{Binding GroupCount}" FontSize="22" FontWeight="Bold" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="2" Padding="14" CornerRadius="8" Background="#1E232A">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Proxies" FontSize="12" Opacity="0.7" />
-                    <TextBlock Text="{Binding ProxyCount}" FontSize="22" FontWeight="Bold" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="3" Padding="14" CornerRadius="8" Background="#1E232A">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Browser Cores" FontSize="12" Opacity="0.7" />
-                    <TextBlock Text="{Binding BrowserCoreCount}" FontSize="22" FontWeight="Bold" />
-                </StackPanel>
-            </Border>
-        </Grid>
 
-        <Border Grid.Row="2" CornerRadius="8" BorderBrush="#2D343E" BorderThickness="1" Padding="1">
-            <DataGrid ItemsSource="{Binding Profiles}"
-                      AutoGenerateColumns="False"
-                      IsReadOnly="True"
-                      GridLinesVisibility="Horizontal"
-                      HeadersVisibility="Column"
-                      CanUserResizeColumns="True">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" x:DataType="core:Profile" Width="2*" />
-                    <DataGridTextColumn Header="Engine" Binding="{Binding BrowserEngine}" x:DataType="core:Profile" Width="*" />
-                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" x:DataType="core:Profile" Width="*" />
-                    <DataGridTextColumn Header="User Data Dir" Binding="{Binding UserDataDir}" x:DataType="core:Profile" Width="2*" />
-                </DataGrid.Columns>
-            </DataGrid>
+                <StackPanel Grid.Row="1" Spacing="4">
+                    <Button Classes="nav"
+                            Classes.active="{Binding IsProfilesSelected}"
+                            Command="{Binding NavigateProfilesCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="16" Height="16"
+                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavProfilesPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            <TextBlock Text="Profiles" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav"
+                            Classes.active="{Binding IsProxiesSelected}"
+                            Command="{Binding NavigateProxiesCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="16" Height="16"
+                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavProxiesPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            <TextBlock Text="Proxies" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav"
+                            Classes.active="{Binding IsExtensionsSelected}"
+                            Command="{Binding NavigateExtensionsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="16" Height="16"
+                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavExtensionsPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            <TextBlock Text="Extensions" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav"
+                            Classes.active="{Binding IsBrowserCoresSelected}"
+                            Command="{Binding NavigateBrowserCoresCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="16" Height="16"
+                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavCoresPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            <TextBlock Text="Browser Cores" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav"
+                            Classes.active="{Binding IsSettingsSelected}"
+                            Command="{Binding NavigateSettingsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Width="16" Height="16"
+                                      Data="{Binding Source={x:Static vm:BrowserIconCatalog.NavSettingsPath}, Converter={x:Static conv:StringToGeometryConverter.Instance}}" />
+                            <TextBlock Text="Settings" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Border Grid.Row="2"
+                        Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding PlatformName}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding SchemaVersion, StringFormat='SQLite schema v{0}'}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="0% Web/WebView • Skia"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" FontSize="12" Opacity="0.8" />
-            <TextBlock Grid.Column="1" Text="{Binding DatabasePath}" FontSize="12" Opacity="0.6" />
+        <!-- Main Column -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+            <!-- Topbar -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource TopbarBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,12">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding PageTitle}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <Border Grid.Column="1"
+                            Classes="api-pill"
+                            Classes.online="{Binding IsApiRunning}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="{Binding ApiEndpointUrl}">
+                        <TextBlock Classes="api-text"
+                                   Classes.online="{Binding IsApiRunning}"
+                                   Text="{Binding ApiStatusText}" />
+                    </Border>
+
+                    <Button Grid.Column="2"
+                            Content="{Binding ThemeToggleLabel}"
+                            Command="{Binding ToggleThemeCommand}"
+                            Padding="12,6"
+                            CornerRadius="8"
+                            FontSize="12"
+                            Background="{DynamicResource BadgeBgBrush}"
+                            Foreground="{DynamicResource TextPrimaryBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" />
+                </Grid>
+            </Border>
+
+            <!-- Active Page -->
+            <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" />
+
+            <!-- Bottom Status Strip -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource TopbarBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="20,7">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding StatusMessage}"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding DatabasePath}"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Opacity="0.75"
+                               MaxWidth="420"
+                               TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>

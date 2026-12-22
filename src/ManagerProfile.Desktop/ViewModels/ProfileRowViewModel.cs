@@ -1,0 +1,124 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ManagerProfile.Core.Enums;
+
+namespace ManagerProfile.Desktop.ViewModels;
+
+public sealed partial class ProfileRowViewModel : ObservableObject
+{
+    private readonly Action<ProfileRowViewModel>? _selectionChanged;
+    private readonly Func<ProfileRowViewModel, Task>? _toggleAction;
+
+    public ProfileRowViewModel(
+        Guid id,
+        string name,
+        string? notes,
+        BrowserEngineType engineType,
+        Guid? groupId,
+        string groupName,
+        IReadOnlyList<Guid> tagIds,
+        IReadOnlyList<string> tagNames,
+        string proxyDisplay,
+        string proxyCountryCode,
+        string userDataDir,
+        ProfileStatus status,
+        long ramBytes = 0,
+        Action<ProfileRowViewModel>? selectionChanged = null,
+        Func<ProfileRowViewModel, Task>? toggleAction = null)
+    {
+        Id = id;
+        Name = name;
+        Notes = notes;
+        EngineType = engineType;
+        var badge = BrowserIconCatalog.GetBadge(engineType);
+        EngineDisplayName = badge.DisplayName;
+        EngineShortLabel = badge.ShortLabel;
+        EngineAccentHex = badge.AccentHex;
+        EngineIconPath = badge.PathData;
+
+        GroupId = groupId;
+        GroupName = string.IsNullOrWhiteSpace(groupName) ? "—" : groupName;
+        TagIds = tagIds;
+        TagNames = tagNames;
+        TagsSummary = tagNames.Count > 0 ? string.Join(", ", tagNames) : "—";
+        ProxyDisplay = string.IsNullOrWhiteSpace(proxyDisplay) ? "Direct" : proxyDisplay;
+        ProxyCountryCode = string.IsNullOrWhiteSpace(proxyCountryCode) ? string.Empty : proxyCountryCode.ToUpperInvariant();
+        UserDataDir = userDataDir;
+
+        _status = status;
+        _ramBytes = ramBytes;
+        _selectionChanged = selectionChanged;
+        _toggleAction = toggleAction;
+
+        ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
+    }
+
+    public Guid Id { get; }
+    public string Name { get; }
+    public string? Notes { get; }
+    public string ShortId => Id.ToString("N")[..8];
+    public BrowserEngineType EngineType { get; }
+    public string EngineDisplayName { get; }
+    public string EngineShortLabel { get; }
+    public string EngineAccentHex { get; }
+    public string EngineIconPath { get; }
+    public Guid? GroupId { get; }
+    public string GroupName { get; }
+    public IReadOnlyList<Guid> TagIds { get; }
+    public IReadOnlyList<string> TagNames { get; }
+    public string TagsSummary { get; }
+    public string ProxyDisplay { get; }
+    public string ProxyCountryCode { get; }
+    public bool HasCountryCode => !string.IsNullOrEmpty(ProxyCountryCode);
+    public string UserDataDir { get; }
+
+    public IAsyncRelayCommand ToggleCommand { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRunning))]
+    [NotifyPropertyChangedFor(nameof(CanStart))]
+    [NotifyPropertyChangedFor(nameof(CanStop))]
+    [NotifyPropertyChangedFor(nameof(StatusLabel))]
+    [NotifyPropertyChangedFor(nameof(RamDisplay))]
+    [NotifyPropertyChangedFor(nameof(ActionButtonText))]
+    private ProfileStatus _status;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RamDisplay))]
+    private long _ramBytes;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStart))]
+    [NotifyPropertyChangedFor(nameof(CanStop))]
+    private bool _isBusy;
+
+    public bool IsRunning => Status == ProfileStatus.Running;
+    public bool CanStart => !IsBusy && Status is ProfileStatus.Stopped or ProfileStatus.Error;
+    public bool CanStop => !IsBusy && Status == ProfileStatus.Running;
+
+    public string StatusLabel => Status switch
+    {
+        ProfileStatus.Running => "Running",
+        ProfileStatus.Starting => "Starting...",
+        ProfileStatus.Stopping => "Stopping...",
+        ProfileStatus.Error => "Error",
+        _ => "Stopped",
+    };
+
+    public string RamDisplay =>
+        Status == ProfileStatus.Running
+            ? $"{Math.Max(0L, RamBytes) / (1024d * 1024d):0.0} MB"
+            : "—";
+
+    public string ActionButtonText => IsRunning ? "Stop" : "Start";
+
+    partial void OnIsSelectedChanged(bool value) => _selectionChanged?.Invoke(this);
+
+    partial void OnIsBusyChanged(bool value) => ToggleCommand.NotifyCanExecuteChanged();
+
+    private Task ExecuteToggleAsync() =>
+        _toggleAction is not null ? _toggleAction(this) : Task.CompletedTask;
+}

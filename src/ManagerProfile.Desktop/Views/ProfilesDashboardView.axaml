@@ -1,0 +1,370 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:conv="using:ManagerProfile.Desktop.Converters"
+             x:Class="ManagerProfile.Desktop.Views.ProfilesDashboardView"
+             x:DataType="vm:ProfilesDashboardViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.kpi-card">
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,10" />
+        </Style>
+        <Style Selector="Border.status-pill">
+            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,3" />
+        </Style>
+        <Style Selector="Border.status-pill.running">
+            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+        </Style>
+        <Style Selector="TextBlock.status-label">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.status-label.running">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Button.row-action">
+            <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.row-action.running">
+            <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,16" RowSpacing="12">
+            <!-- Summary Strip -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                <Border Grid.Column="0" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Total Profiles" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding TotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Running" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding RunningCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Stopped" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding StoppedCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Active Browser RAM" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding TotalRamDisplay}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Filter Topbar -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,10">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="Select All"
+                              IsChecked="{Binding SelectAllVisible}"
+                              Margin="0,0,12,0"
+                              VerticalAlignment="Center"
+                              FontSize="12"
+                              Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <TextBox Text="{Binding SearchQuery}"
+                             Watermark="Search name, notes, group, proxy..."
+                             Width="230"
+                             Margin="0,0,10,0"
+                             FontSize="12" />
+
+                    <ComboBox ItemsSource="{Binding GroupFilters}"
+                              SelectedItem="{Binding SelectedGroupFilter}"
+                              Width="135"
+                              Margin="0,0,8,0"
+                              FontSize="12" />
+
+                    <ComboBox ItemsSource="{Binding TagFilters}"
+                              SelectedItem="{Binding SelectedTagFilter}"
+                              Width="125"
+                              Margin="0,0,8,0"
+                              FontSize="12" />
+
+                    <ComboBox ItemsSource="{Binding EngineFilters}"
+                              SelectedItem="{Binding SelectedEngineFilter}"
+                              Width="130"
+                              Margin="0,0,8,0"
+                              FontSize="12" />
+
+                    <ComboBox ItemsSource="{Binding StatusFilters}"
+                              SelectedItem="{Binding SelectedStatusFilter}"
+                              Width="115"
+                              Margin="0,0,10,0"
+                              FontSize="12" />
+
+                    <Button Content="Clear"
+                            Command="{Binding ClearFiltersCommand}"
+                            Padding="10,5"
+                            Margin="0,0,6,0"
+                            CornerRadius="6"
+                            FontSize="12" />
+
+                    <Button Content="Refresh"
+                            Command="{Binding LoadCommand}"
+                            Padding="10,5"
+                            CornerRadius="6"
+                            FontSize="12" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Contextual Bulk Action Bar -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding HasSelection}"
+                    Background="{DynamicResource AccentBgBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,8">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding SelectionSummary}"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Button Grid.Column="1"
+                            Content="Start Selected"
+                            Command="{Binding StartSelectedCommand}"
+                            Padding="12,5"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource SuccessBgBrush}"
+                            Foreground="{DynamicResource SuccessBrush}" />
+                    <Button Grid.Column="2"
+                            Content="Stop Selected"
+                            Command="{Binding StopSelectedCommand}"
+                            Padding="12,5"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource WarningBgBrush}"
+                            Foreground="{DynamicResource WarningBrush}" />
+                    <Button Grid.Column="3"
+                            Content="Delete Selected"
+                            Command="{Binding RequestDeleteSelectedCommand}"
+                            Padding="12,5"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource DangerBgBrush}"
+                            Foreground="{DynamicResource DangerBrush}" />
+                    <Button Grid.Column="4"
+                            Content="Cancel"
+                            Command="{Binding ClearSelectionCommand}"
+                            Padding="10,5"
+                            CornerRadius="6"
+                            FontSize="12" />
+                </Grid>
+            </Border>
+
+            <!-- Native DataGrid -->
+            <Border Grid.Row="3"
+                    Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    ClipToBounds="True">
+                <DataGrid ItemsSource="{Binding FilteredProfiles}"
+                          AutoGenerateColumns="False"
+                          GridLinesVisibility="Horizontal"
+                          HeadersVisibility="Column"
+                          CanUserResizeColumns="True"
+                          CanUserSortColumns="True"
+                          RowHeight="46"
+                          BorderThickness="0"
+                          Background="Transparent">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="46" CanUserResize="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Profile" Width="2*" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="1">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="13"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding ShortId}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Browser" Width="135" SortMemberPath="EngineDisplayName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <Border Background="{DynamicResource BadgeBgBrush}"
+                                            CornerRadius="6"
+                                            Padding="8,4"
+                                            Margin="6,0"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            ToolTip.Tip="{Binding EngineDisplayName}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Width="14" Height="14"
+                                                      Data="{Binding EngineIconPath, Converter={x:Static conv:StringToGeometryConverter.Instance}}"
+                                                      Foreground="{Binding EngineAccentHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                                            <TextBlock Text="{Binding EngineShortLabel}"
+                                                       FontSize="12"
+                                                       FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Group / Tags" Width="1.4*" SortMemberPath="GroupName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="1">
+                                        <TextBlock Text="{Binding GroupName}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding TagsSummary}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Proxy / Country" Width="1.3*" SortMemberPath="ProxyDisplay">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
+                                        <Border IsVisible="{Binding HasCountryCode}"
+                                                Background="{DynamicResource BadgeBgBrush}"
+                                                CornerRadius="4"
+                                                Padding="5,1"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ProxyCountryCode}"
+                                                       FontSize="10"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding ProxyDisplay}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Status / RAM" Width="155" SortMemberPath="StatusLabel">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0">
+                                        <Border Classes="status-pill" Classes.running="{Binding IsRunning}">
+                                            <TextBlock Classes="status-label" Classes.running="{Binding IsRunning}" Text="{Binding StatusLabel}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding RamDisplay}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Action" Width="96" CanUserResize="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <Button Classes="row-action"
+                                            Classes.running="{Binding IsRunning}"
+                                            Content="{Binding ActionButtonText}"
+                                            Command="{Binding ToggleCommand}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+
+            <!-- Dashboard Feedback -->
+            <TextBlock Grid.Row="4"
+                       Text="{Binding FeedbackMessage}"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Grid>
+
+        <!-- Delete Confirmation Overlay -->
+        <Border IsVisible="{Binding IsDeleteConfirmationOpen}"
+                Background="{DynamicResource OverlayBackdropBrush}"
+                ZIndex="20">
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="24"
+                    Width="440"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Confirm Bulk Delete"
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="{Binding PendingDeleteMessage}"
+                               TextWrapping="Wrap"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                        <Button Content="Cancel"
+                                Command="{Binding CancelDeleteCommand}"
+                                Padding="14,7"
+                                CornerRadius="6" />
+                        <Button Content="Delete Permanently"
+                                Command="{Binding ConfirmDeleteSelectedCommand}"
+                                Padding="14,7"
+                                CornerRadius="6"
+                                Background="{DynamicResource DangerBgBrush}"
+                                Foreground="{DynamicResource DangerBrush}"
+                                FontWeight="SemiBold" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>
