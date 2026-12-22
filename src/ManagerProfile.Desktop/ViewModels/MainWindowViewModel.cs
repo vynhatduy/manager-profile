@@ -1,65 +1,209 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using ManagerProfile.Core.Entities;
+using CommunityToolkit.Mvvm.Input;
+using ManagerProfile.Core.Interfaces;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
-public sealed partial class MainWindowViewModel : ViewModelBase
+public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
-    public MainWindowViewModel(string databasePath, string platformName)
+    public const string ThemeSettingKey = "ui.theme";
+
+    private readonly IAppSettingsRepository _settingsRepository;
+    private readonly Action<Action> _dispatchToUi;
+
+    public MainWindowViewModel(
+        string databasePath,
+        string platformName,
+        IAppSettingsRepository settingsRepository,
+        ProfilesDashboardViewModel dashboard,
+        Action<Action>? dispatchToUi = null)
     {
+        ArgumentNullException.ThrowIfNull(settingsRepository);
+        ArgumentNullException.ThrowIfNull(dashboard);
+
         DatabasePath = databasePath;
         PlatformName = platformName;
+        _settingsRepository = settingsRepository;
+        Dashboard = dashboard;
+        _dispatchToUi = dispatchToUi ?? (action => action());
+
+        ProxiesPlaceholder = new PlaceholderSectionViewModel(
+            NavigationSection.Proxies,
+            "Proxy Pool",
+            "Bulk import HTTP/HTTPS/SOCKS5 proxies, run live latency & GeoIP checks, and assign proxies to profile groups.",
+            BrowserIconCatalog.NavProxiesPath);
+
+        ExtensionsPlaceholder = new PlaceholderSectionViewModel(
+            NavigationSection.Extensions,
+            "Extensions",
+            "Manage unpacked Chromium extensions and bind extension bundles per profile.",
+            BrowserIconCatalog.NavExtensionsPath);
+
+        BrowserCoresPlaceholder = new PlaceholderSectionViewModel(
+            NavigationSection.BrowserCores,
+            "Browser Cores",
+            "Inspect detected system browsers (Chrome, Edge, Brave, Cốc Cốc) and download/manage Portable Chromium cores.",
+            BrowserIconCatalog.NavCoresPath);
+
+        SettingsPlaceholder = new PlaceholderSectionViewModel(
+            NavigationSection.Settings,
+            "Settings",
+            "Configure local API port, default browser paths, theme preference, and storage directories.",
+            BrowserIconCatalog.NavSettingsPath);
+
+        _currentPage = Dashboard;
     }
 
+    public event EventHandler<bool>? ThemeChanged;
+
     public string AppTitle => "ManagerProfile";
-    public string Subtitle => "Native Cross-Platform Antidetect Browser Manager (0% Web/WebView)";
     public string PlatformName { get; }
     public string DatabasePath { get; }
 
-    public ObservableCollection<Profile> Profiles { get; } = [];
+    public ProfilesDashboardViewModel Dashboard { get; }
+    public PlaceholderSectionViewModel ProxiesPlaceholder { get; }
+    public PlaceholderSectionViewModel ExtensionsPlaceholder { get; }
+    public PlaceholderSectionViewModel BrowserCoresPlaceholder { get; }
+    public PlaceholderSectionViewModel SettingsPlaceholder { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProfilesSelected))]
+    [NotifyPropertyChangedFor(nameof(IsProxiesSelected))]
+    [NotifyPropertyChangedFor(nameof(IsExtensionsSelected))]
+    [NotifyPropertyChangedFor(nameof(IsBrowserCoresSelected))]
+    [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
+    private NavigationSection _selectedSection = NavigationSection.Profiles;
+
+    [ObservableProperty]
+    private ViewModelBase _currentPage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentThemeName))]
+    [NotifyPropertyChangedFor(nameof(ThemeToggleLabel))]
+    private bool _isDarkTheme = true;
 
     [ObservableProperty]
     private int _schemaVersion;
 
     [ObservableProperty]
-    private int _profileCount;
+    private bool _isApiRunning;
 
     [ObservableProperty]
-    private int _groupCount;
+    private string _apiEndpointUrl = string.Empty;
 
     [ObservableProperty]
-    private int _proxyCount;
+    private string _apiStatusText = "API: Starting...";
 
     [ObservableProperty]
-    private int _browserCoreCount;
+    private string _statusMessage = "Initializing local database...";
 
-    [ObservableProperty]
-    private string _statusMessage = "Initializing local SQLite database...";
+    public bool IsProfilesSelected => SelectedSection == NavigationSection.Profiles;
+    public bool IsProxiesSelected => SelectedSection == NavigationSection.Proxies;
+    public bool IsExtensionsSelected => SelectedSection == NavigationSection.Extensions;
+    public bool IsBrowserCoresSelected => SelectedSection == NavigationSection.BrowserCores;
+    public bool IsSettingsSelected => SelectedSection == NavigationSection.Settings;
 
-    public void ApplyDatabaseSummary(
-        int schemaVersion,
-        IReadOnlyList<Profile> profiles,
-        int groupCount,
-        int proxyCount,
-        int browserCoreCount)
+    public string PageTitle => SelectedSection switch
     {
-        SchemaVersion = schemaVersion;
-        Profiles.Clear();
-        foreach (var profile in profiles)
+        NavigationSection.Profiles => "Profiles",
+        NavigationSection.Proxies => "Proxies",
+        NavigationSection.Extensions => "Extensions",
+        NavigationSection.BrowserCores => "Browser Cores",
+        NavigationSection.Settings => "Settings",
+        _ => "Profiles",
+    };
+
+    public string CurrentThemeName => IsDarkTheme ? "Dark" : "Light";
+    public string ThemeToggleLabel => IsDarkTheme ? "Light Mode" : "Dark Mode";
+
+    [RelayCommand]
+    public void NavigateProfiles() => NavigateTo(NavigationSection.Profiles);
+
+    [RelayCommand]
+    public void NavigateProxies() => NavigateTo(NavigationSection.Proxies);
+
+    [RelayCommand]
+    public void NavigateExtensions() => NavigateTo(NavigationSection.Extensions);
+
+    [RelayCommand]
+    public void NavigateBrowserCores() => NavigateTo(NavigationSection.BrowserCores);
+
+    [RelayCommand]
+    public void NavigateSettings() => NavigateTo(NavigationSection.Settings);
+
+    public void NavigateTo(NavigationSection section)
+    {
+        SelectedSection = section;
+        UpdatePlaceholderBadges();
+        CurrentPage = section switch
         {
-            Profiles.Add(profile);
-        }
-
-        ProfileCount = profiles.Count;
-        GroupCount = groupCount;
-        ProxyCount = proxyCount;
-        BrowserCoreCount = browserCoreCount;
-        StatusMessage = $"Ready • SQLite schema v{schemaVersion} • {PlatformName}";
+            NavigationSection.Profiles => Dashboard,
+            NavigationSection.Proxies => ProxiesPlaceholder,
+            NavigationSection.Extensions => ExtensionsPlaceholder,
+            NavigationSection.BrowserCores => BrowserCoresPlaceholder,
+            NavigationSection.Settings => SettingsPlaceholder,
+            _ => Dashboard,
+        };
     }
 
-    public void ApplyDatabaseError(string errorMessage)
+    public void ApplyTheme(bool isDark)
     {
-        StatusMessage = $"Database error: {errorMessage}";
+        IsDarkTheme = isDark;
+        ThemeChanged?.Invoke(this, isDark);
     }
+
+    [RelayCommand]
+    public async Task ToggleThemeAsync()
+    {
+        var nextIsDark = !IsDarkTheme;
+        var themeValue = nextIsDark ? "Dark" : "Light";
+        _dispatchToUi(() => ApplyTheme(nextIsDark));
+        await _settingsRepository.SetAsync(ThemeSettingKey, themeValue).ConfigureAwait(false);
+        _dispatchToUi(() => StatusMessage = $"Theme switched to {themeValue} • {PlatformName}");
+    }
+
+    public void ApplyStartupStatus(int schemaVersion, bool isDarkTheme, string? apiUrl, int? apiPort, string? apiError)
+    {
+        _dispatchToUi(() =>
+        {
+            SchemaVersion = schemaVersion;
+            ApplyTheme(isDarkTheme);
+
+            if (!string.IsNullOrWhiteSpace(apiUrl) && apiPort.HasValue)
+            {
+                IsApiRunning = true;
+                ApiEndpointUrl = apiUrl;
+                ApiStatusText = $"API: {new Uri(apiUrl).Host}:{apiPort.Value}";
+            }
+            else
+            {
+                IsApiRunning = false;
+                ApiEndpointUrl = string.Empty;
+                ApiStatusText = string.IsNullOrWhiteSpace(apiError) ? "API: Stopped" : "API: Unavailable";
+            }
+
+            StatusMessage = string.IsNullOrWhiteSpace(apiError)
+                ? $"Ready • SQLite v{schemaVersion} • {PlatformName}"
+                : $"Ready (API error: {apiError}) • SQLite v{schemaVersion}";
+        });
+    }
+
+    public void ApplyStartupError(string errorMessage) =>
+        _dispatchToUi(() =>
+        {
+            IsApiRunning = false;
+            ApiStatusText = "API: Error";
+            StatusMessage = $"Startup error: {errorMessage}";
+        });
+
+    public void UpdatePlaceholderBadges()
+    {
+        ProxiesPlaceholder.SummaryBadge = $"{Dashboard.ProxyCount} saved";
+        ExtensionsPlaceholder.SummaryBadge = $"{Dashboard.ExtensionCount} saved";
+        BrowserCoresPlaceholder.SummaryBadge = $"{Dashboard.BrowserCoreCount} detected / installed";
+        SettingsPlaceholder.SummaryBadge = $"Theme: {CurrentThemeName}";
+    }
+
+    public void Dispose() => Dashboard.Dispose();
 }
