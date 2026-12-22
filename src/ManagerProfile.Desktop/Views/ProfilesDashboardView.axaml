@@ -29,6 +29,34 @@
         <Style Selector="TextBlock.status-label.running">
             <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
         </Style>
+        <Style Selector="Border.cloud-pill">
+            <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="7,2" />
+        </Style>
+        <Style Selector="Border.cloud-pill.synced">
+            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+        </Style>
+        <Style Selector="Border.cloud-pill.locked">
+            <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+        </Style>
+        <Style Selector="Border.cloud-pill.error">
+            <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+        </Style>
+        <Style Selector="TextBlock.cloud-label">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.cloud-label.synced">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.cloud-label.locked">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.cloud-label.error">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
         <Style Selector="Button.row-action">
             <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -175,6 +203,13 @@
                             FontWeight="SemiBold"
                             Background="{DynamicResource AccentBgBrush}"
                             Foreground="{DynamicResource AccentBrush}" />
+                    <Button Content="Cloud Status"
+                            IsVisible="{Binding HasCloudSync}"
+                            Command="{Binding RefreshCloudStatusesCommand}"
+                            Padding="10,5"
+                            Margin="0,0,6,0"
+                            CornerRadius="6"
+                            FontSize="12" />
                     <Border IsVisible="{Binding IsSyncActive}"
                             Background="{DynamicResource SuccessBgBrush}"
                             CornerRadius="10"
@@ -193,7 +228,7 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="14,8">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                     <TextBlock Grid.Column="0"
                                Text="{Binding SelectionSummary}"
                                VerticalAlignment="Center"
@@ -217,6 +252,29 @@
                             Background="{DynamicResource WarningBgBrush}"
                             Foreground="{DynamicResource WarningBrush}" />
                     <Button Grid.Column="3"
+                            Content="Cloud Push"
+                            IsVisible="{Binding HasCloudSync}"
+                            Command="{Binding CloudPushSelectedCommand}"
+                            Padding="10,5"
+                            CornerRadius="6"
+                            FontSize="12" />
+                    <Button Grid.Column="4"
+                            Content="Cloud Pull"
+                            IsVisible="{Binding HasCloudSync}"
+                            Command="{Binding CloudPullSelectedCommand}"
+                            Padding="10,5"
+                            CornerRadius="6"
+                            FontSize="12" />
+                    <Button Grid.Column="5"
+                            Content="Force Unlock"
+                            IsVisible="{Binding HasCloudSync}"
+                            Command="{Binding ForceUnlockSelectedCommand}"
+                            Padding="10,5"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Background="{DynamicResource WarningBgBrush}"
+                            Foreground="{DynamicResource WarningBrush}" />
+                    <Button Grid.Column="6"
                             Content="Delete Selected"
                             Command="{Binding RequestDeleteSelectedCommand}"
                             Padding="12,5"
@@ -224,7 +282,7 @@
                             FontSize="12"
                             Background="{DynamicResource DangerBgBrush}"
                             Foreground="{DynamicResource DangerBrush}" />
-                    <Button Grid.Column="4"
+                    <Button Grid.Column="7"
                             Content="Cancel"
                             Command="{Binding ClearSelectionCommand}"
                             Padding="10,5"
@@ -365,6 +423,38 @@
                                                        FontWeight="Bold"
                                                        Foreground="{DynamicResource WarningBrush}" />
                                         </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Cloud" Width="148" SortMemberPath="CloudSyncLabel">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ProfileRowViewModel">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Border Classes="cloud-pill"
+                                                Classes.synced="{Binding IsCloudSynced}"
+                                                Classes.locked="{Binding IsCloudLockedByOther}"
+                                                Classes.error="{Binding IsCloudError}"
+                                                ToolTip.Tip="{Binding CloudSyncTooltip}">
+                                            <TextBlock Classes="cloud-label"
+                                                       Classes.synced="{Binding IsCloudSynced}"
+                                                       Classes.locked="{Binding IsCloudLockedByOther}"
+                                                       Classes.error="{Binding IsCloudError}"
+                                                       Text="{Binding CloudSyncLabel}" />
+                                        </Border>
+                                        <Button Content="↑"
+                                                Command="{Binding CloudPushCommand}"
+                                                ToolTip.Tip="Push profile to cloud"
+                                                Padding="5,2"
+                                                CornerRadius="4"
+                                                FontSize="11" />
+                                        <Button Content="↓"
+                                                Command="{Binding CloudPullCommand}"
+                                                ToolTip.Tip="Pull profile from cloud"
+                                                Padding="5,2"
+                                                CornerRadius="4"
+                                                FontSize="11" />
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
