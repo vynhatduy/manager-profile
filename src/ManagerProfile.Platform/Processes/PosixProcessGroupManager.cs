@@ -38,7 +38,8 @@ public sealed class PosixProcessGroupManager : IProcessManager
         Guid profileId,
         string executablePath,
         IReadOnlyList<string> arguments,
-        string? workingDirectory = null)
+        string? workingDirectory = null,
+        ProcessLaunchOptions? launchOptions = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (profileId == Guid.Empty)
@@ -105,8 +106,14 @@ public sealed class PosixProcessGroupManager : IProcessManager
                 isolatedPgid = pid;
             }
 
+            if (launchOptions is not null)
+            {
+                ProcessPriorityHelper.TryApplyPriority(process, launchOptions.CpuPriority);
+            }
+
             var startedAt = DateTimeOffset.UtcNow;
-            var entry = new ManagedEntry(this, profileId, process, isolatedPgid, startedAt);
+            var maxMemoryBytes = launchOptions is { MaxMemoryMb: > 0 } ? launchOptions.MaxMemoryMb * 1024L * 1024L : 0L;
+            var entry = new ManagedEntry(this, profileId, process, isolatedPgid, startedAt, maxMemoryBytes);
             if (!_entries.TryAdd(profileId, entry))
             {
                 TryForceKillRaw(process, isolatedPgid);
@@ -177,7 +184,9 @@ public sealed class PosixProcessGroupManager : IProcessManager
             ProcessCount: measurement.ProcessCount,
             StartedAt: entry.StartedAt,
             ExitedAt: entry.ExitedAt,
-            ExitCode: entry.ExitCode);
+            ExitCode: entry.ExitCode,
+            MaxMemoryBytes: entry.MaxMemoryBytes,
+            IsOverMemoryLimit: entry.MaxMemoryBytes > 0 && measurement.MemoryBytes > entry.MaxMemoryBytes);
     }
 
     private ProcessTreeMeasurement MeasureTree(int rootPid, int? targetPgid)
@@ -363,7 +372,8 @@ public sealed class PosixProcessGroupManager : IProcessManager
             Guid profileId,
             Process process,
             int? processGroupId,
-            DateTimeOffset startedAt)
+            DateTimeOffset startedAt,
+            long maxMemoryBytes)
         {
             _owner = owner;
             ProfileId = profileId;
@@ -371,6 +381,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
             ProcessId = process.Id;
             ProcessGroupId = processGroupId;
             StartedAt = startedAt;
+            MaxMemoryBytes = maxMemoryBytes;
             Handle = new PosixProcessHandle(this);
         }
 
@@ -378,6 +389,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
         public Process Process { get; }
         public int ProcessId { get; }
         public int? ProcessGroupId { get; }
+        public long MaxMemoryBytes { get; }
         public DateTimeOffset StartedAt { get; }
         public PosixProcessHandle Handle { get; }
         public bool WasStopRequested => Volatile.Read(ref _wasStopRequested) != 0;

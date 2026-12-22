@@ -372,6 +372,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     var isRunning = activeSessions.Contains(profile.Id);
                     var status = isRunning ? ProfileStatus.Running : profile.Status == ProfileStatus.Running ? ProfileStatus.Stopped : profile.Status;
                     var ram = isRunning && snapshots.TryGetValue(profile.Id, out var snap) ? snap.MemoryBytes : 0L;
+                    var overLimit = isRunning && snapshots.TryGetValue(profile.Id, out var overSnap) && overSnap.IsOverMemoryLimit;
 
                     var row = new ProfileRowViewModel(
                         id: profile.Id,
@@ -393,6 +394,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         cloneAction: CloneProfileAsync)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
+                        IsOverMemoryLimit = overLimit,
                     };
 
                     _allRows.Add(row);
@@ -447,11 +449,13 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     }
 
                     row.RamBytes = snapshots.TryGetValue(row.Id, out var snap) ? snap.MemoryBytes : 0L;
+                    row.IsOverMemoryLimit = snap?.IsOverMemoryLimit ?? false;
                 }
                 else if (row.Status == ProfileStatus.Running)
                 {
                     row.Status = ProfileStatus.Stopped;
                     row.RamBytes = 0L;
+                    row.IsOverMemoryLimit = false;
                     statusChanged = true;
                 }
             }
@@ -563,6 +567,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.Status = ProfileStatus.Running;
                 row.RamBytes = snap?.MemoryBytes ?? 0L;
+                row.IsOverMemoryLimit = snap?.IsOverMemoryLimit ?? false;
                 FeedbackMessage = $"Started '{row.Name}'.";
                 RecalculateCounts();
                 if (SelectedStatusFilter?.Value is not null)
@@ -607,6 +612,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.Status = ProfileStatus.Stopped;
                 row.RamBytes = 0L;
+                row.IsOverMemoryLimit = false;
                 FeedbackMessage = $"Stopped '{row.Name}'.";
                 RecalculateCounts();
                 if (SelectedStatusFilter?.Value is not null)
@@ -852,6 +858,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             {
                 row.Status = ProfileStatus.Stopped;
                 row.RamBytes = 0L;
+                row.IsOverMemoryLimit = false;
                 row.IsBusy = false;
                 RecalculateCounts();
                 if (SelectedStatusFilter?.Value is not null)

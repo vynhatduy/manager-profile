@@ -326,10 +326,10 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <DataGridTemplateColumn Header="Status / RAM" Width="155" SortMemberPath="StatusLabel">
+                        <DataGridTemplateColumn Header="Status / RAM" Width="190" SortMemberPath="StatusLabel">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
                                         <Border Classes="status-pill" Classes.running="{Binding IsRunning}">
                                             <TextBlock Classes="status-label" Classes.running="{Binding IsRunning}" Text="{Binding StatusLabel}" />
                                         </Border>
@@ -337,6 +337,17 @@
                                                    FontSize="11"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    VerticalAlignment="Center" />
+                                        <Border IsVisible="{Binding IsOverMemoryLimit}"
+                                                Background="{DynamicResource WarningBgBrush}"
+                                                CornerRadius="6"
+                                                Padding="5,1"
+                                                VerticalAlignment="Center"
+                                                ToolTip.Tip="Process memory exceeded configured Max Memory limit.">
+                                            <TextBlock Text="RAM !"
+                                                       FontSize="10"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource WarningBrush}" />
+                                        </Border>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

@@ -246,6 +246,13 @@ internal static class ProfileEndpoints
             fingerprintJson = generated.ToJson();
         }
 
+        var resourceLimits = req.ResourceLimits ?? new ResourceLimitConfig();
+        var limitErrors = resourceLimits.Validate();
+        if (limitErrors.Count > 0)
+        {
+            return BadRequest("invalid_resource_limits", "Invalid resource_limits configuration.", limitErrors);
+        }
+
         var profileId = Guid.NewGuid();
         var userDataDir = await deps.ProfileStorage
             .CreateUserDataDirectoryAsync(profileId, engine, ct)
@@ -262,6 +269,7 @@ internal static class ProfileEndpoints
             UserDataDir = userDataDir,
             FingerprintSeed = seed,
             FingerprintJson = fingerprintJson,
+            ResourceLimitJson = resourceLimits.ToJson(),
             ExtensionIdsJson = SerializeGuidList(req.ExtensionIds),
             StartupUrl = NormalizeOptionalText(req.StartupUrl),
             Notes = NormalizeOptionalText(req.Notes),
@@ -403,6 +411,17 @@ internal static class ProfileEndpoints
         if (req.FingerprintSeed is not null)
         {
             profile.FingerprintSeed = req.FingerprintSeed.Trim();
+        }
+
+        if (req.ResourceLimits is not null)
+        {
+            var limitErrors = req.ResourceLimits.Validate();
+            if (limitErrors.Count > 0)
+            {
+                return BadRequest("invalid_resource_limits", "Invalid resource_limits configuration.", limitErrors);
+            }
+
+            profile.ResourceLimitJson = req.ResourceLimits.ToJson();
         }
 
         if (req.ExtensionIds is not null)
@@ -617,7 +636,8 @@ internal static class ProfileEndpoints
                 WsEndpoint: session.WebSocketDebuggerUrl,
                 ProxyLocalPort: session.LocalProxyPort,
                 StartedAt: session.StartedAt,
-                LastStoppedAt: profile.LastStoppedAt));
+                LastStoppedAt: profile.LastStoppedAt,
+                OverMemoryLimit: snap?.IsOverMemoryLimit ?? false));
         }
 
         return Results.Ok(new ProfileStatusResponse(
@@ -725,6 +745,7 @@ internal static class ProfileEndpoints
             UserDataDir: profile.UserDataDir,
             FingerprintSeed: profile.FingerprintSeed,
             FingerprintJson: profile.FingerprintJson,
+            ResourceLimits: ResourceLimitConfig.FromJson(profile.ResourceLimitJson),
             ExtensionIds: ParseGuidList(profile.ExtensionIdsJson),
             TagIds: tagIds,
             StartupUrl: profile.StartupUrl,

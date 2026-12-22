@@ -99,10 +99,18 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             new("Netscape (cookies.txt)", CookieFormat.Netscape),
         ];
 
+        CpuPriorityOptions =
+        [
+            new("Normal", ProcessCpuPriority.Normal),
+            new("Below Normal", ProcessCpuPriority.BelowNormal),
+            new("Idle", ProcessCpuPriority.Idle),
+        ];
+
         _selectedEngineOption = EngineOptions[0];
         _selectedOsOption = OsOptions[0];
         _selectedWebRtcOption = WebRtcPolicyOptions[0];
         _selectedCookieFormatOption = CookieFormatOptions[0];
+        _selectedCpuPriorityOption = CpuPriorityOptions[0];
     }
 
     public static string GetBraveShieldsSettingKey(Guid profileId) => $"{BraveShieldsSettingPrefix}{profileId:D}";
@@ -112,6 +120,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     public IReadOnlyList<FilterOption<WebRtcPolicy>> WebRtcPolicyOptions { get; }
     public IReadOnlyList<int> DeviceMemoryOptions { get; }
     public IReadOnlyList<FilterOption<CookieFormat>> CookieFormatOptions { get; }
+    public IReadOnlyList<FilterOption<ProcessCpuPriority>> CpuPriorityOptions { get; }
 
     public ObservableCollection<FilterOption<Guid?>> GroupOptions { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> ProxyOptions { get; } = [];
@@ -215,6 +224,27 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isSaving;
 
+    [ObservableProperty]
+    private bool _blockImages;
+
+    [ObservableProperty]
+    private bool _blockMedia;
+
+    [ObservableProperty]
+    private bool _blockFonts;
+
+    [ObservableProperty]
+    private bool _disableGpu;
+
+    [ObservableProperty]
+    private string _blockedUrlPatternsText = string.Empty;
+
+    [ObservableProperty]
+    private FilterOption<ProcessCpuPriority> _selectedCpuPriorityOption;
+
+    [ObservableProperty]
+    private int _maxMemoryMb;
+
     public BrowserEngineType SelectedEngine => SelectedEngineOption.Value;
     public bool IsPortableCoreSelected => SelectedEngine == BrowserEngineType.PortableChromium;
     public bool IsBraveSelected => SelectedEngine == BrowserEngineType.Brave;
@@ -255,6 +285,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 CookieFilePath = string.Empty;
                 CookieStatusMessage = string.Empty;
                 ValidationError = string.Empty;
+                ApplyResourceLimitsToFields(new ResourceLimitConfig());
                 RebuildPortableCoreOptions(null);
             }
             finally
@@ -388,6 +419,21 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             return;
         }
 
+        if (MaxMemoryMb < 0)
+        {
+            ValidationError = "Max Memory (MB) cannot be negative (use 0 for unlimited).";
+            return;
+        }
+
+        var resourceLimits = BuildResourceLimitsFromFields();
+        var limitErrors = resourceLimits.Validate();
+        if (limitErrors.Count > 0)
+        {
+            ValidationError = string.Join("; ", limitErrors);
+            return;
+        }
+        var resourceLimitJson = resourceLimits.ToJson();
+
         IsSaving = true;
         try
         {
@@ -410,6 +456,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 profile.ProxyId = SelectedProxyOption?.Value;
                 profile.FingerprintSeed = seed;
                 profile.FingerprintJson = fpJson;
+                profile.ResourceLimitJson = resourceLimitJson;
                 profile.ExtensionIdsJson = extJson;
                 profile.StartupUrl = NullIfWhiteSpace(StartupUrl);
                 profile.Notes = NullIfWhiteSpace(Notes);
@@ -465,6 +512,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                     UserDataDir = userDataDir,
                     FingerprintSeed = seed,
                     FingerprintJson = fpJson,
+                    ResourceLimitJson = resourceLimitJson,
                     ExtensionIdsJson = extJson,
                     StartupUrl = NullIfWhiteSpace(StartupUrl),
                     Notes = NullIfWhiteSpace(Notes),
@@ -536,6 +584,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             CookieFilePath = string.Empty;
             CookieStatusMessage = string.Empty;
             ValidationError = string.Empty;
+            ApplyResourceLimitsToFields(ResourceLimitConfig.FromJson(profile.ResourceLimitJson));
 
             if (!string.IsNullOrWhiteSpace(profile.FingerprintJson) &&
                 !string.Equals(profile.FingerprintJson.Trim(), "{}", StringComparison.Ordinal))
@@ -754,6 +803,39 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         {
             return [];
         }
+    }
+
+    private void ApplyResourceLimitsToFields(ResourceLimitConfig limits)
+    {
+        BlockImages = limits.BlockImages;
+        BlockMedia = limits.BlockMedia;
+        BlockFonts = limits.BlockFonts;
+        DisableGpu = limits.DisableGpu;
+        BlockedUrlPatternsText = limits.BlockedUrlPatterns.Count > 0
+            ? string.Join(Environment.NewLine, limits.BlockedUrlPatterns)
+            : string.Empty;
+        SelectedCpuPriorityOption = CpuPriorityOptions.FirstOrDefault(o => o.Value == limits.CpuPriority)
+            ?? CpuPriorityOptions[0];
+        MaxMemoryMb = Math.Max(0, limits.MaxMemoryMb);
+    }
+
+    private ResourceLimitConfig BuildResourceLimitsFromFields()
+    {
+        var patterns = (BlockedUrlPatternsText ?? string.Empty)
+            .Split(["\r\n", "\n", "\r"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return new ResourceLimitConfig
+        {
+            BlockImages = BlockImages,
+            BlockMedia = BlockMedia,
+            BlockFonts = BlockFonts,
+            DisableGpu = DisableGpu,
+            BlockedUrlPatterns = patterns,
+            CpuPriority = SelectedCpuPriorityOption.Value,
+            MaxMemoryMb = MaxMemoryMb,
+        };
     }
 
     private static string? NullIfWhiteSpace(string? value) =>

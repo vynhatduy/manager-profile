@@ -24,6 +24,7 @@ public sealed class DatabaseMigrator : IDatabaseInitializer
     public static IReadOnlyList<IDatabaseMigration> DefaultMigrations() =>
     [
         new V001InitialSchema(),
+        new V002AddResourceLimits(),
     ];
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

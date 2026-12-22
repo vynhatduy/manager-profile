@@ -29,6 +29,7 @@ public sealed class ChromiumArgumentContext
     public int RemoteDebuggingPort { get; init; }
     public int? LocalProxyPort { get; init; }
     public FingerprintProfile? Fingerprint { get; init; }
+    public ResourceLimitConfig? ResourceLimits { get; init; }
     public IReadOnlyList<string> ExtensionPaths { get; init; } = [];
     public WindowBounds? WindowBounds { get; init; }
     public bool Headless { get; init; }
@@ -43,6 +44,7 @@ public sealed class BrowserLaunchRequest
     public required BrowserCore BrowserCore { get; init; }
     public ProxyServer? Proxy { get; init; }
     public FingerprintProfile? Fingerprint { get; init; }
+    public ResourceLimitConfig? ResourceLimits { get; init; }
     public IReadOnlyList<string> ExtensionPaths { get; init; } = [];
     public string? UserDataDirOverride { get; init; }
     public WindowBounds? WindowBounds { get; init; }

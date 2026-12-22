@@ -215,6 +215,26 @@ public sealed class CdpClient : ICdpClient
         }
     }
 
+    public async Task ApplyBlockedUrlsAsync(
+        IReadOnlyList<string> urlPatterns,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(urlPatterns);
+        var cleaned = urlPatterns
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (cleaned.Length == 0)
+        {
+            return;
+        }
+
+        await SendCommandAsync("Network.enable", new { }, cancellationToken).ConfigureAwait(false);
+        await SendCommandAsync("Network.setBlockedURLs", new { urls = cleaned }, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task CloseAsync(CancellationToken cancellationToken = default)
     {
         if (Interlocked.Exchange(ref _closed, 1) != 0)

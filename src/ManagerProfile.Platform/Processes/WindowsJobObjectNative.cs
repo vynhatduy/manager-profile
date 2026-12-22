@@ -7,6 +7,7 @@ namespace ManagerProfile.Platform.Processes;
 internal static class WindowsJobObjectNative
 {
     internal const string Kernel32 = "kernel32.dll";
+    internal const uint JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200u;
     internal const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000u;
     internal const int ERROR_MORE_DATA = 234;
 
@@ -60,13 +61,28 @@ internal static class WindowsJobObjectNative
         public UIntPtr ProcessIdList;
     }
 
-    internal static JOBOBJECT_EXTENDED_LIMIT_INFORMATION CreateKillOnCloseLimitInfo() => new()
+    internal static JOBOBJECT_EXTENDED_LIMIT_INFORMATION CreateKillOnCloseLimitInfo() =>
+        CreateLimitInfo(killOnClose: true, maxMemoryMb: 0);
+
+    internal static JOBOBJECT_EXTENDED_LIMIT_INFORMATION CreateLimitInfo(bool killOnClose, int maxMemoryMb)
     {
-        BasicLimitInformation = new JOBOBJECT_BASIC_LIMIT_INFORMATION
+        var flags = killOnClose ? JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE : 0u;
+        var jobMemoryLimit = UIntPtr.Zero;
+        if (maxMemoryMb > 0)
         {
-            LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        },
-    };
+            flags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+            jobMemoryLimit = (UIntPtr)((ulong)maxMemoryMb * 1024UL * 1024UL);
+        }
+
+        return new JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        {
+            BasicLimitInformation = new JOBOBJECT_BASIC_LIMIT_INFORMATION
+            {
+                LimitFlags = flags,
+            },
+            JobMemoryLimit = jobMemoryLimit,
+        };
+    }
 
     [SupportedOSPlatform("windows")]
     [DllImport(Kernel32, CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
