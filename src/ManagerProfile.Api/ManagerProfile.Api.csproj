@@ -7,6 +7,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ManagerProfile.Infra.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ManagerProfile.Core\ManagerProfile.Core.csproj" />
     <ProjectReference Include="..\ManagerProfile.Infrastructure\ManagerProfile.Infrastructure.csproj" />
   </ItemGroup>

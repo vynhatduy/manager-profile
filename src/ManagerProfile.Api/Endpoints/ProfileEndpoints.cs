@@ -1,0 +1,871 @@
+using System.Reflection;
+using System.Text.Json;
+using ManagerProfile.Api.Models;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Models;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace ManagerProfile.Api.Endpoints;
+
+internal static class ProfileEndpoints
+{
+    private static readonly string AppVersion =
+        Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.1.0";
+
+    public static void Map(IEndpointRouteBuilder app, LocalApiDependencies deps, ILocalApiServer server)
+    {
+        var api = app.MapGroup("/api/v1");
+
+        api.MapGet("/health", () => Results.Ok(new HealthResponse(
+            Status: "ok",
+            Version: AppVersion,
+            ActiveSessions: deps.BrowserLauncher.ActiveSessions.Count,
+            ListeningUrl: server.ListeningUrl ?? string.Empty,
+            Timestamp: DateTimeOffset.UtcNow)));
+
+        api.MapGet("/profiles", (HttpContext context, CancellationToken ct) =>
+            ListProfilesAsync(context, deps, ct));
+
+        api.MapGet("/profiles/{id}", (string id, CancellationToken ct) =>
+            GetProfileAsync(id, deps, ct));
+
+        api.MapPost("/profiles", (HttpContext context, CancellationToken ct) =>
+            CreateProfileAsync(context, deps, ct));
+
+        api.MapPut("/profiles/{id}", (string id, HttpContext context, CancellationToken ct) =>
+            UpdateProfileAsync(id, context, deps, ct));
+
+        api.MapDelete("/profiles/{id}", (string id, HttpContext context, CancellationToken ct) =>
+            DeleteProfileAsync(id, context, deps, ct));
+
+        api.MapPost("/profiles/{id}/start", (string id, HttpContext context, CancellationToken ct) =>
+            StartProfileAsync(id, context, deps, ct));
+
+        api.MapPost("/profiles/{id}/stop", (string id, CancellationToken ct) =>
+            StopProfileAsync(id, deps, ct));
+
+        api.MapGet("/profiles/{id}/status", (string id, CancellationToken ct) =>
+            GetProfileStatusAsync(id, deps, ct));
+    }
+
+    private static async Task<IResult> ListProfilesAsync(
+        HttpContext context,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        var query = context.Request.Query;
+        var rawGroupId = FirstQueryValue(query, "groupId", "group_id");
+        Guid? groupIdFilter = null;
+        if (!string.IsNullOrWhiteSpace(rawGroupId))
+        {
+            if (!Guid.TryParse(rawGroupId, out var parsedGroupId))
+            {
+                return BadRequest("invalid_group_id", $"Invalid groupId GUID: '{rawGroupId}'.");
+            }
+
+            groupIdFilter = parsedGroupId;
+        }
+
+        var rawStatus = FirstQueryValue(query, "status");
+        ProfileStatus? statusFilter = null;
+        if (!string.IsNullOrWhiteSpace(rawStatus))
+        {
+            if (!Enum.TryParse<ProfileStatus>(rawStatus, ignoreCase: true, out var parsedStatus) ||
+                !Enum.IsDefined(parsedStatus))
+            {
+                return BadRequest("invalid_status", $"Invalid status value: '{rawStatus}'.");
+            }
+
+            statusFilter = parsedStatus;
+        }
+
+        var rawTag = FirstQueryValue(query, "tag");
+        var search = FirstQueryValue(query, "search");
+
+        IReadOnlyList<Profile> profiles;
+        if (!string.IsNullOrWhiteSpace(rawTag))
+        {
+            Guid? tagId = Guid.TryParse(rawTag, out var parsedTagId)
+                ? parsedTagId
+                : (await deps.Tags.GetByNameAsync(rawTag.Trim(), ct).ConfigureAwait(false))?.Id;
+
+            if (tagId is null)
+            {
+                return Results.Ok(Array.Empty<ProfileResponse>());
+            }
+
+            profiles = await deps.Profiles.GetByTagAsync(tagId.Value, ct).ConfigureAwait(false);
+        }
+        else if (!string.IsNullOrWhiteSpace(search))
+        {
+            profiles = await deps.Profiles.SearchAsync(search, ct).ConfigureAwait(false);
+        }
+        else if (groupIdFilter.HasValue)
+        {
+            profiles = await deps.Profiles.GetByGroupAsync(groupIdFilter.Value, ct).ConfigureAwait(false);
+        }
+        else if (statusFilter.HasValue)
+        {
+            profiles = await deps.Profiles.GetByStatusAsync(statusFilter.Value, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            profiles = await deps.Profiles.GetAllAsync(ct).ConfigureAwait(false);
+        }
+
+        var filtered = profiles.AsEnumerable();
+        if (groupIdFilter.HasValue)
+        {
+            filtered = filtered.Where(p => p.GroupId == groupIdFilter.Value);
+        }
+
+        if (statusFilter.HasValue)
+        {
+            filtered = filtered.Where(p => p.Status == statusFilter.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            filtered = filtered.Where(p =>
+                p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(p.Notes) && p.Notes.Contains(term, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        var result = new List<ProfileResponse>();
+        foreach (var profile in filtered)
+        {
+            result.Add(await MapProfileResponseAsync(profile, deps, ct).ConfigureAwait(false));
+        }
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetProfileAsync(
+        string id,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var error))
+        {
+            return error!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        return Results.Ok(await MapProfileResponseAsync(profile, deps, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CreateProfileAsync(
+        HttpContext context,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        var (req, readError) = await TryReadJsonAsync<CreateProfileRequest>(context, allowEmpty: false, ct)
+            .ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        if (req is null || string.IsNullOrWhiteSpace(req.Name))
+        {
+            return BadRequest("validation_error", "Profile name is required.");
+        }
+
+        var engine = req.BrowserEngine ?? BrowserEngineType.Chrome;
+        if (!Enum.IsDefined(engine))
+        {
+            return BadRequest("validation_error", $"Unsupported browser_engine value: '{engine}'.");
+        }
+
+        if (req.TargetOs.HasValue && !Enum.IsDefined(req.TargetOs.Value))
+        {
+            return BadRequest("validation_error", $"Unsupported target_os value: '{req.TargetOs.Value}'.");
+        }
+
+        var fkError = await ValidateReferencesAsync(
+            deps,
+            req.GroupId,
+            req.ProxyId,
+            req.BrowserCoreId,
+            req.TagIds,
+            req.ExtensionIds,
+            ct).ConfigureAwait(false);
+        if (fkError is not null)
+        {
+            return fkError;
+        }
+
+        var seed = string.IsNullOrWhiteSpace(req.FingerprintSeed)
+            ? Guid.NewGuid().ToString("N")[..16]
+            : req.FingerprintSeed.Trim();
+
+        string fingerprintJson;
+        if (!string.IsNullOrWhiteSpace(req.FingerprintJson) &&
+            !string.Equals(req.FingerprintJson.Trim(), "{}", StringComparison.Ordinal))
+        {
+            var (fp, fpError) = ParseAndValidateFingerprint(req.FingerprintJson);
+            if (fpError is not null)
+            {
+                return fpError;
+            }
+
+            fingerprintJson = fp!.ToJson();
+            if (string.IsNullOrWhiteSpace(req.FingerprintSeed) && !string.IsNullOrWhiteSpace(fp.Seed))
+            {
+                seed = fp.Seed;
+            }
+        }
+        else
+        {
+            string? proxyTimezone = null;
+            string? proxyLocale = null;
+            if (req.ProxyId.HasValue)
+            {
+                var proxy = await deps.Proxies.GetByIdAsync(req.ProxyId.Value, ct).ConfigureAwait(false);
+                proxyTimezone = proxy?.Timezone;
+                proxyLocale = proxy?.Locale;
+            }
+
+            var targetOs = req.TargetOs ?? GetDefaultFingerprintOs();
+            var generated = deps.FingerprintGenerator.Generate(new FingerprintGenerationOptions(
+                Seed: seed,
+                TargetOs: targetOs,
+                EngineType: engine,
+                Timezone: req.Timezone ?? proxyTimezone,
+                Locale: req.Locale ?? proxyLocale));
+            fingerprintJson = generated.ToJson();
+        }
+
+        var profileId = Guid.NewGuid();
+        var userDataDir = await deps.ProfileStorage
+            .CreateUserDataDirectoryAsync(profileId, engine, ct)
+            .ConfigureAwait(false);
+
+        var profile = new Profile
+        {
+            Id = profileId,
+            Name = req.Name.Trim(),
+            GroupId = req.GroupId,
+            ProxyId = req.ProxyId,
+            BrowserCoreId = req.BrowserCoreId,
+            BrowserEngine = engine,
+            UserDataDir = userDataDir,
+            FingerprintSeed = seed,
+            FingerprintJson = fingerprintJson,
+            ExtensionIdsJson = SerializeGuidList(req.ExtensionIds),
+            StartupUrl = NormalizeOptionalText(req.StartupUrl),
+            Notes = NormalizeOptionalText(req.Notes),
+            Status = ProfileStatus.Stopped,
+        };
+
+        try
+        {
+            await deps.Profiles.CreateAsync(profile, ct).ConfigureAwait(false);
+            if (req.TagIds is { Count: > 0 })
+            {
+                await deps.Profiles.SetTagsAsync(profile.Id, req.TagIds, ct).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            try
+            {
+                await deps.ProfileStorage.DeleteUserDataDirectoryAsync(profileId, engine, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            throw;
+        }
+
+        var response = await MapProfileResponseAsync(profile, deps, ct).ConfigureAwait(false);
+        return Results.Created($"/api/v1/profiles/{profile.Id:D}", response);
+    }
+
+    private static async Task<IResult> UpdateProfileAsync(
+        string id,
+        HttpContext context,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        var (req, readError) = await TryReadJsonAsync<UpdateProfileRequest>(context, allowEmpty: false, ct)
+            .ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        if (req is null)
+        {
+            return BadRequest("validation_error", "Request body is required.");
+        }
+
+        if (req.Name is not null && string.IsNullOrWhiteSpace(req.Name))
+        {
+            return BadRequest("validation_error", "Profile name cannot be empty.");
+        }
+
+        if (req.BrowserEngine.HasValue && !Enum.IsDefined(req.BrowserEngine.Value))
+        {
+            return BadRequest("validation_error", $"Unsupported browser_engine value: '{req.BrowserEngine.Value}'.");
+        }
+
+        if (req.BrowserEngine.HasValue &&
+            req.BrowserEngine.Value != profile.BrowserEngine &&
+            deps.BrowserLauncher.GetSession(profileId) is not null)
+        {
+            return Conflict("profile_running", "Cannot change browser_engine while the profile is running.");
+        }
+
+        var fkError = await ValidateReferencesAsync(
+            deps,
+            req.GroupId,
+            req.ProxyId,
+            req.BrowserCoreId,
+            req.TagIds,
+            req.ExtensionIds,
+            ct).ConfigureAwait(false);
+        if (fkError is not null)
+        {
+            return fkError;
+        }
+
+        if (req.FingerprintJson is not null)
+        {
+            if (string.IsNullOrWhiteSpace(req.FingerprintJson) ||
+                string.Equals(req.FingerprintJson.Trim(), "{}", StringComparison.Ordinal))
+            {
+                profile.FingerprintJson = "{}";
+            }
+            else
+            {
+                var (fp, fpError) = ParseAndValidateFingerprint(req.FingerprintJson);
+                if (fpError is not null)
+                {
+                    return fpError;
+                }
+
+                profile.FingerprintJson = fp!.ToJson();
+            }
+        }
+
+        if (req.Name is not null)
+        {
+            profile.Name = req.Name.Trim();
+        }
+
+        if (req.GroupId.HasValue)
+        {
+            profile.GroupId = req.GroupId.Value == Guid.Empty ? null : req.GroupId;
+        }
+
+        if (req.ProxyId.HasValue)
+        {
+            profile.ProxyId = req.ProxyId.Value == Guid.Empty ? null : req.ProxyId;
+        }
+
+        if (req.BrowserCoreId.HasValue)
+        {
+            profile.BrowserCoreId = req.BrowserCoreId.Value == Guid.Empty ? null : req.BrowserCoreId;
+        }
+
+        if (req.BrowserEngine.HasValue && req.BrowserEngine.Value != profile.BrowserEngine)
+        {
+            profile.BrowserEngine = req.BrowserEngine.Value;
+            profile.UserDataDir = await deps.ProfileStorage
+                .CreateUserDataDirectoryAsync(profile.Id, profile.BrowserEngine, ct)
+                .ConfigureAwait(false);
+        }
+
+        if (req.FingerprintSeed is not null)
+        {
+            profile.FingerprintSeed = req.FingerprintSeed.Trim();
+        }
+
+        if (req.ExtensionIds is not null)
+        {
+            profile.ExtensionIdsJson = SerializeGuidList(req.ExtensionIds);
+        }
+
+        if (req.StartupUrl is not null)
+        {
+            profile.StartupUrl = NormalizeOptionalText(req.StartupUrl);
+        }
+
+        if (req.Notes is not null)
+        {
+            profile.Notes = NormalizeOptionalText(req.Notes);
+        }
+
+        await deps.Profiles.UpdateAsync(profile, ct).ConfigureAwait(false);
+        if (req.TagIds is not null)
+        {
+            await deps.Profiles.SetTagsAsync(profile.Id, req.TagIds, ct).ConfigureAwait(false);
+        }
+
+        return Results.Ok(await MapProfileResponseAsync(profile, deps, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> DeleteProfileAsync(
+        string id,
+        HttpContext context,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        var force = ParseBoolQuery(context.Request.Query, "force");
+        var isActive = deps.BrowserLauncher.GetSession(profileId) is not null;
+        if (isActive)
+        {
+            if (!force)
+            {
+                return Conflict("profile_running", $"Profile '{profileId}' is currently running. Stop it first or pass ?force=true.");
+            }
+
+            await deps.BrowserLauncher.StopAsync(profileId, ct).ConfigureAwait(false);
+        }
+
+        await deps.Profiles.DeleteAsync(profileId, ct).ConfigureAwait(false);
+        await deps.ProfileStorage.DeleteUserDataDirectoryAsync(profileId, profile.BrowserEngine, ct).ConfigureAwait(false);
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> StartProfileAsync(
+        string id,
+        HttpContext context,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        if (deps.BrowserLauncher.GetSession(profileId) is not null)
+        {
+            return Conflict("profile_already_running", $"Profile '{profileId}' is already running.");
+        }
+
+        var (req, readError) = await TryReadJsonAsync<StartProfileRequest>(context, allowEmpty: true, ct)
+            .ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        BrowserCore? core;
+        if (profile.BrowserCoreId.HasValue)
+        {
+            core = await deps.BrowserCores.GetByIdAsync(profile.BrowserCoreId.Value, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            core = await deps.BrowserCores.GetDefaultAsync(profile.BrowserEngine, ct).ConfigureAwait(false);
+            if (core is null)
+            {
+                var candidates = await deps.BrowserCores.GetByEngineAsync(profile.BrowserEngine, ct).ConfigureAwait(false);
+                core = candidates.FirstOrDefault(c => c.IsInstalled);
+            }
+        }
+
+        if (core is null)
+        {
+            return BadRequest("browser_core_not_found", $"No browser core configured for engine '{profile.BrowserEngine}'.");
+        }
+
+        ProxyServer? proxy = null;
+        if (profile.ProxyId.HasValue)
+        {
+            proxy = await deps.Proxies.GetByIdAsync(profile.ProxyId.Value, ct).ConfigureAwait(false);
+        }
+
+        var extensionPaths = await ResolveExtensionPathsAsync(profile, deps, ct).ConfigureAwait(false);
+
+        try
+        {
+            var session = await deps.BrowserLauncher.LaunchAsync(new BrowserLaunchRequest
+            {
+                Profile = profile,
+                BrowserCore = core,
+                Proxy = proxy,
+                ExtensionPaths = extensionPaths,
+                Headless = req?.Headless ?? false,
+                StartUrl = req?.StartUrl,
+                DisableBraveShieldsAndRewards = req?.DisableBraveShieldsAndRewards ?? true,
+                TimezoneOverride = req?.TimezoneOverride,
+                LocaleOverride = req?.LocaleOverride,
+                WindowBounds = req?.WindowBounds,
+                ExtraArguments = req?.ExtraArguments ?? [],
+            }, ct).ConfigureAwait(false);
+
+            return Results.Ok(new StartProfileResponse(
+                ProfileId: session.ProfileId,
+                Pid: session.ProcessId,
+                RemoteDebuggingPort: session.RemoteDebuggingPort,
+                WsEndpoint: session.WebSocketDebuggerUrl,
+                ProxyLocalPort: session.LocalProxyPort,
+                Status: ProfileStatus.Running));
+        }
+        catch (InvalidOperationException ex) when (deps.BrowserLauncher.GetSession(profileId) is not null)
+        {
+            return Conflict("profile_already_running", ex.Message);
+        }
+        catch (FileNotFoundException ex)
+        {
+            return BadRequest("browser_executable_not_found", ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest("validation_error", ex.Message);
+        }
+    }
+
+    private static async Task<IResult> StopProfileAsync(
+        string id,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        var stopped = await deps.BrowserLauncher.StopAsync(profileId, ct).ConfigureAwait(false);
+        if (!stopped && profile.Status != ProfileStatus.Stopped)
+        {
+            profile.Status = ProfileStatus.Stopped;
+            profile.LastStoppedAt = DateTimeOffset.UtcNow;
+            await deps.Profiles.UpdateAsync(profile, ct).ConfigureAwait(false);
+        }
+
+        return Results.Ok(new StopProfileResponse(profileId, stopped, ProfileStatus.Stopped));
+    }
+
+    private static async Task<IResult> GetProfileStatusAsync(
+        string id,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        var session = deps.BrowserLauncher.GetSession(profileId);
+        if (session is not null)
+        {
+            var snap = deps.BrowserLauncher.GetProcessSnapshot(profileId);
+            return Results.Ok(new ProfileStatusResponse(
+                ProfileId: profileId,
+                Status: ProfileStatus.Running,
+                Pid: session.ProcessId,
+                RamBytes: snap?.MemoryBytes ?? 0L,
+                ProcessCount: snap?.ProcessCount ?? (session.IsRunning ? 1 : 0),
+                RemoteDebuggingPort: session.RemoteDebuggingPort,
+                WsEndpoint: session.WebSocketDebuggerUrl,
+                ProxyLocalPort: session.LocalProxyPort,
+                StartedAt: session.StartedAt,
+                LastStoppedAt: profile.LastStoppedAt));
+        }
+
+        return Results.Ok(new ProfileStatusResponse(
+            ProfileId: profileId,
+            Status: ProfileStatus.Stopped,
+            Pid: null,
+            RamBytes: 0L,
+            ProcessCount: 0,
+            RemoteDebuggingPort: null,
+            WsEndpoint: null,
+            ProxyLocalPort: null,
+            StartedAt: profile.LastStartedAt,
+            LastStoppedAt: profile.LastStoppedAt));
+    }
+
+    private static async Task<IResult?> ValidateReferencesAsync(
+        LocalApiDependencies deps,
+        Guid? groupId,
+        Guid? proxyId,
+        Guid? browserCoreId,
+        IReadOnlyList<Guid>? tagIds,
+        IReadOnlyList<Guid>? extensionIds,
+        CancellationToken ct)
+    {
+        if (groupId.HasValue && groupId.Value != Guid.Empty &&
+            await deps.Groups.GetByIdAsync(groupId.Value, ct).ConfigureAwait(false) is null)
+        {
+            return BadRequest("invalid_group_id", $"Group '{groupId.Value}' does not exist.");
+        }
+
+        if (proxyId.HasValue && proxyId.Value != Guid.Empty &&
+            await deps.Proxies.GetByIdAsync(proxyId.Value, ct).ConfigureAwait(false) is null)
+        {
+            return BadRequest("invalid_proxy_id", $"Proxy '{proxyId.Value}' does not exist.");
+        }
+
+        if (browserCoreId.HasValue && browserCoreId.Value != Guid.Empty &&
+            await deps.BrowserCores.GetByIdAsync(browserCoreId.Value, ct).ConfigureAwait(false) is null)
+        {
+            return BadRequest("invalid_browser_core_id", $"BrowserCore '{browserCoreId.Value}' does not exist.");
+        }
+
+        if (tagIds is not null)
+        {
+            foreach (var tagId in tagIds.Distinct())
+            {
+                if (await deps.Tags.GetByIdAsync(tagId, ct).ConfigureAwait(false) is null)
+                {
+                    return BadRequest("invalid_tag_id", $"Tag '{tagId}' does not exist.");
+                }
+            }
+        }
+
+        if (extensionIds is not null)
+        {
+            foreach (var extId in extensionIds.Distinct())
+            {
+                if (await deps.Extensions.GetByIdAsync(extId, ct).ConfigureAwait(false) is null)
+                {
+                    return BadRequest("invalid_extension_id", $"Extension '{extId}' does not exist.");
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<IReadOnlyList<string>> ResolveExtensionPathsAsync(
+        Profile profile,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        var ids = ParseGuidList(profile.ExtensionIdsJson);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var paths = new List<string>(ids.Count);
+        foreach (var extId in ids)
+        {
+            var ext = await deps.Extensions.GetByIdAsync(extId, ct).ConfigureAwait(false);
+            if (ext is not null && !string.IsNullOrWhiteSpace(ext.Path))
+            {
+                paths.Add(ext.Path);
+            }
+        }
+
+        return paths;
+    }
+
+    private static async Task<ProfileResponse> MapProfileResponseAsync(
+        Profile profile,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        var tagIds = await deps.Profiles.GetTagIdsAsync(profile.Id, ct).ConfigureAwait(false);
+        return new ProfileResponse(
+            Id: profile.Id,
+            Name: profile.Name,
+            GroupId: profile.GroupId,
+            ProxyId: profile.ProxyId,
+            BrowserCoreId: profile.BrowserCoreId,
+            BrowserEngine: profile.BrowserEngine,
+            UserDataDir: profile.UserDataDir,
+            FingerprintSeed: profile.FingerprintSeed,
+            FingerprintJson: profile.FingerprintJson,
+            ExtensionIds: ParseGuidList(profile.ExtensionIdsJson),
+            TagIds: tagIds,
+            StartupUrl: profile.StartupUrl,
+            Notes: profile.Notes,
+            Status: profile.Status,
+            LastStartedAt: profile.LastStartedAt,
+            LastStoppedAt: profile.LastStoppedAt,
+            CreatedAt: profile.CreatedAt,
+            UpdatedAt: profile.UpdatedAt);
+    }
+
+    private static (FingerprintProfile? Profile, IResult? Error) ParseAndValidateFingerprint(string json)
+    {
+        FingerprintProfile fp;
+        try
+        {
+            fp = FingerprintProfile.FromJson(json);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
+        {
+            return (null, BadRequest("invalid_fingerprint", $"Invalid fingerprint_json: {ex.Message}"));
+        }
+
+        var violations = FingerprintConsistencyValidator.Validate(fp);
+        if (violations.Count > 0)
+        {
+            return (null, BadRequest(
+                "inconsistent_fingerprint",
+                "Fingerprint violates consistency rules.",
+                violations));
+        }
+
+        return (fp, null);
+    }
+
+    private static async Task<(T? Value, IResult? Error)> TryReadJsonAsync<T>(
+        HttpContext context,
+        bool allowEmpty,
+        CancellationToken ct)
+    {
+        if (context.Request.ContentLength is 0)
+        {
+            return allowEmpty
+                ? (default, null)
+                : (default, BadRequest("validation_error", "Request body cannot be empty."));
+        }
+
+        using var reader = new StreamReader(context.Request.Body);
+        var raw = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return allowEmpty
+                ? (default, null)
+                : (default, BadRequest("validation_error", "Request body cannot be empty."));
+        }
+
+        try
+        {
+            var value = JsonSerializer.Deserialize<T>(raw, LocalApiServer.JsonOptions);
+            if (value is null && !allowEmpty)
+            {
+                return (default, BadRequest("validation_error", "Request body deserialized to null."));
+            }
+
+            return (value, null);
+        }
+        catch (JsonException ex)
+        {
+            return (default, BadRequest("invalid_json", $"Malformed JSON payload: {ex.Message}"));
+        }
+    }
+
+    private static bool TryParseProfileId(string raw, out Guid profileId, out IResult? error)
+    {
+        if (Guid.TryParse(raw, out profileId) && profileId != Guid.Empty)
+        {
+            error = null;
+            return true;
+        }
+
+        error = BadRequest("invalid_profile_id", $"Invalid profile GUID: '{raw}'.");
+        return false;
+    }
+
+    private static IReadOnlyList<Guid> ParseGuidList(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Guid[]>(json) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static string SerializeGuidList(IReadOnlyList<Guid>? ids) =>
+        ids is { Count: > 0 }
+            ? JsonSerializer.Serialize(ids.Distinct().ToArray())
+            : "[]";
+
+    private static string? NormalizeOptionalText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? FirstQueryValue(IQueryCollection query, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            if (query.TryGetValue(key, out var values) && !string.IsNullOrWhiteSpace(values.ToString()))
+            {
+                return values.ToString();
+            }
+        }
+
+        return null;
+    }
+
+    private static bool ParseBoolQuery(IQueryCollection query, string key) =>
+        query.TryGetValue(key, out var values) &&
+        bool.TryParse(values.ToString(), out var parsed) &&
+        parsed;
+
+    private static FingerprintOs GetDefaultFingerprintOs() =>
+        OperatingSystem.IsWindows() ? FingerprintOs.Windows :
+        OperatingSystem.IsMacOS() ? FingerprintOs.MacOS :
+        FingerprintOs.Linux;
+
+    private static IResult BadRequest(string error, string message, IReadOnlyList<string>? details = null) =>
+        Results.Json(new ApiErrorResponse(error, message, details), LocalApiServer.JsonOptions, statusCode: StatusCodes.Status400BadRequest);
+
+    private static IResult NotFound(Guid profileId) =>
+        Results.Json(
+            new ApiErrorResponse("not_found", $"Profile '{profileId}' was not found."),
+            LocalApiServer.JsonOptions,
+            statusCode: StatusCodes.Status404NotFound);
+
+    private static IResult Conflict(string error, string message) =>
+        Results.Json(new ApiErrorResponse(error, message), LocalApiServer.JsonOptions, statusCode: StatusCodes.Status409Conflict);
+}
