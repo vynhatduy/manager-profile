@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ProxiesViewModel? proxiesViewModel = null,
         ExtensionsViewModel? extensionsViewModel = null,
         BrowserCoresViewModel? browserCoresViewModel = null,
+        SettingsViewModel? settingsViewModel = null,
         Action<Action>? dispatchToUi = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
@@ -31,6 +32,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ProxiesPage = proxiesViewModel;
         ExtensionsPage = extensionsViewModel;
         BrowserCoresPage = browserCoresViewModel;
+        SettingsPage = settingsViewModel;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
         ProxiesPlaceholder = new PlaceholderSectionViewModel(
@@ -71,6 +73,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public ProxiesViewModel? ProxiesPage { get; }
     public ExtensionsViewModel? ExtensionsPage { get; }
     public BrowserCoresViewModel? BrowserCoresPage { get; }
+    public SettingsViewModel? SettingsPage { get; }
     public PlaceholderSectionViewModel ProxiesPlaceholder { get; }
     public PlaceholderSectionViewModel ExtensionsPlaceholder { get; }
     public PlaceholderSectionViewModel BrowserCoresPlaceholder { get; }
@@ -153,7 +156,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             NavigationSection.Proxies => ProxiesPage is not null ? ProxiesPage : ProxiesPlaceholder,
             NavigationSection.Extensions => ExtensionsPage is not null ? ExtensionsPage : ExtensionsPlaceholder,
             NavigationSection.BrowserCores => BrowserCoresPage is not null ? BrowserCoresPage : BrowserCoresPlaceholder,
-            NavigationSection.Settings => SettingsPlaceholder,
+            NavigationSection.Settings => SettingsPage is not null ? SettingsPage : SettingsPlaceholder,
             _ => Dashboard,
         };
 
@@ -170,6 +173,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
                 break;
             case NavigationSection.BrowserCores when BrowserCoresPage is not null:
                 _ = BrowserCoresPage.LoadAsync();
+                break;
+            case NavigationSection.Settings when SettingsPage is not null:
+                _ = SettingsPage.LoadAsync();
                 break;
         }
     }

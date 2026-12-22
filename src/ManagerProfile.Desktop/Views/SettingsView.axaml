@@ -1,0 +1,129 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             x:Class="ManagerProfile.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <ScrollViewer Padding="20,16">
+        <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
+            <!-- Validation Banner -->
+            <Border IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Background="{DynamicResource DangerBgBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,8">
+                <TextBlock Text="{Binding ValidationError}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- General & Local API -->
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="General &amp; Local REST API" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="Appearance Theme" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox ItemsSource="{Binding ThemeOptions}"
+                                      SelectedItem="{Binding SelectedTheme}"
+                                      HorizontalAlignment="Stretch"
+                                      FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Local API Port (127.0.0.1)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding ApiPort}" Minimum="1" Maximum="65535" Increment="1" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Changing the API port takes effect after restarting ManagerProfile."
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Storage Directories -->
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Storage Directories" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Profiles Directory (user-data-dir root)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBox Text="{Binding ProfilesDirectory}" FontSize="12" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Portable Cores Directory" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBox Text="{Binding CoresDirectory}" FontSize="12" />
+                    </StackPanel>
+                    <TextBlock Text="Storage directory changes take effect after restarting ManagerProfile."
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Window Tiling Defaults -->
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Window Tiling Defaults" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="10">
+                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                            <TextBlock Text="Default Mode" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox ItemsSource="{Binding TilingModeOptions}"
+                                      SelectedItem="{Binding SelectedTilingModeOption}"
+                                      HorizontalAlignment="Stretch"
+                                      FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Custom Grid Rows (N)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding TilingRows}" Minimum="1" Maximum="10" Increment="1" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
+                            <TextBlock Text="Custom Grid Columns (M)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding TilingColumns}" Minimum="1" Maximum="10" Increment="1" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                            <TextBlock Text="Outer Padding (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding TilingPadding}" Minimum="0" Maximum="200" Increment="2" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Grid Gap (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding TilingGap}" Minimum="0" Maximum="200" Increment="2" FormatString="0" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
+                            <TextBlock Text="Cascade Offset X / Y (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                <NumericUpDown Grid.Column="0" Value="{Binding CascadeOffsetX}" Minimum="0" Maximum="300" Increment="4" FormatString="0" FontSize="11" />
+                                <NumericUpDown Grid.Column="1" Value="{Binding CascadeOffsetY}" Minimum="0" Maximum="300" Increment="4" FormatString="0" FontSize="11" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Save Action -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="Save Settings"
+                        Command="{Binding SaveCommand}"
+                        Padding="18,8"
+                        CornerRadius="6"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        Background="{DynamicResource AccentBrush}"
+                        Foreground="White" />
+                <TextBlock Text="{Binding FeedbackMessage}"
+                           VerticalAlignment="Center"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           MaxWidth="520" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

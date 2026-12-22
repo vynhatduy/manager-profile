@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using ManagerProfile.Core.Models;
 using ManagerProfile.Desktop.Services;
 using ManagerProfile.Desktop.ViewModels;
 using ManagerProfile.Desktop.Views;
@@ -27,6 +28,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var services = new AppServices();
+            MainWindow? mainWindow = null;
             var dashboard = new ProfilesDashboardViewModel(
                 services.Profiles,
                 services.Groups,
@@ -38,7 +40,16 @@ public partial class App : Application
                 services.BrowserLauncher,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 settingsRepository: services.AppSettings,
-                fingerprintGenerator: services.FingerprintGenerator);
+                fingerprintGenerator: services.FingerprintGenerator,
+                windowManager: services.WindowManager,
+                screenWorkAreaProvider: () =>
+                {
+                    var area = mainWindow?.Screens.ScreenFromVisual(mainWindow)?.WorkingArea
+                        ?? mainWindow?.Screens.Primary?.WorkingArea;
+                    return area is { Width: > 0, Height: > 0 } rect
+                        ? new ScreenWorkArea(rect.X, rect.Y, rect.Width, rect.Height)
+                        : new ScreenWorkArea(0, 0, 1920, 1080);
+                });
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -57,7 +68,16 @@ public partial class App : Application
                 services.CoreManager,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action));
 
-            var viewModel = new MainWindowViewModel(
+            MainWindowViewModel? viewModel = null;
+            var settingsVm = new SettingsViewModel(
+                services.AppSettings,
+                services.ProfileStorageOptions.ProfilesRootDirectory,
+                services.CoreManagerOptions.CoresDirectory,
+                onThemeChanged: isDark => viewModel?.ApplyTheme(isDark),
+                onTilingOptionsChanged: dashboard.ApplyTilingOptions,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+
+            viewModel = new MainWindowViewModel(
                 services.SqliteOptions.DatabasePath,
                 services.PlatformName,
                 services.AppSettings,
@@ -65,6 +85,7 @@ public partial class App : Application
                 proxiesVm,
                 extensionsVm,
                 browserCoresVm,
+                settingsVm,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action));
 
             viewModel.ThemeChanged += OnThemeChanged;
@@ -72,10 +93,11 @@ public partial class App : Application
             _services = services;
             _viewModel = viewModel;
 
-            desktop.MainWindow = new MainWindow
+            mainWindow = new MainWindow
             {
                 DataContext = viewModel,
             };
+            desktop.MainWindow = mainWindow;
 
             desktop.ShutdownRequested += (_, e) => HandleShutdownRequested(desktop, e);
 
@@ -101,6 +123,10 @@ public partial class App : Application
         {
             var (schemaVersion, isDarkTheme, apiError) = await services.InitializeAsync().ConfigureAwait(false);
             await viewModel.Dashboard.LoadAsync().ConfigureAwait(false);
+            if (viewModel.SettingsPage is not null)
+            {
+                await viewModel.SettingsPage.LoadAsync().ConfigureAwait(false);
+            }
 
             viewModel.ApplyStartupStatus(
                 schemaVersion,
@@ -114,6 +140,10 @@ public partial class App : Application
             {
                 await services.BrowserDetector.SyncSystemBrowsersAsync().ConfigureAwait(false);
                 await viewModel.Dashboard.LoadAsync().ConfigureAwait(false);
+            if (viewModel.SettingsPage is not null)
+            {
+                await viewModel.SettingsPage.LoadAsync().ConfigureAwait(false);
+            }
                 viewModel.UpdatePlaceholderBadges();
             }
             catch
