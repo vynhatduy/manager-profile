@@ -1,0 +1,67 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+        xmlns:core="using:ManagerProfile.Core.Entities"
+        x:Class="ManagerProfile.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding AppTitle}"
+        Width="1120"
+        Height="700"
+        MinWidth="840"
+        MinHeight="520"
+        WindowStartupLocation="CenterScreen">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{Binding AppTitle}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Subtitle}" FontSize="13" Opacity="0.72" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+            <Border Grid.Column="0" Padding="14" CornerRadius="8" Background="#1E232A">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Profiles" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="{Binding ProfileCount}" FontSize="22" FontWeight="Bold" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Padding="14" CornerRadius="8" Background="#1E232A">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Groups" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="{Binding GroupCount}" FontSize="22" FontWeight="Bold" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Padding="14" CornerRadius="8" Background="#1E232A">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Proxies" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="{Binding ProxyCount}" FontSize="22" FontWeight="Bold" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Padding="14" CornerRadius="8" Background="#1E232A">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Browser Cores" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="{Binding BrowserCoreCount}" FontSize="22" FontWeight="Bold" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" CornerRadius="8" BorderBrush="#2D343E" BorderThickness="1" Padding="1">
+            <DataGrid ItemsSource="{Binding Profiles}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      GridLinesVisibility="Horizontal"
+                      HeadersVisibility="Column"
+                      CanUserResizeColumns="True">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" x:DataType="core:Profile" Width="2*" />
+                    <DataGridTextColumn Header="Engine" Binding="{Binding BrowserEngine}" x:DataType="core:Profile" Width="*" />
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" x:DataType="core:Profile" Width="*" />
+                    <DataGridTextColumn Header="User Data Dir" Binding="{Binding UserDataDir}" x:DataType="core:Profile" Width="2*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" FontSize="12" Opacity="0.8" />
+            <TextBlock Grid.Column="1" Text="{Binding DatabasePath}" FontSize="12" Opacity="0.6" />
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ManagerProfile.Core</RootNamespace>
+    <AssemblyName>ManagerProfile.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

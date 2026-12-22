@@ -1,0 +1,143 @@
+using ManagerProfile.Infrastructure.Data;
+using ManagerProfile.Infrastructure.Data.Migrations;
+using Microsoft.Data.Sqlite;
+
+namespace ManagerProfile.Infra.Tests;
+
+public sealed class DatabaseMigrationTests : IAsyncLifetime
+{
+    private readonly SqliteTestDatabase _db = new();
+
+    public Task InitializeAsync() => _db.InitializeAsync();
+    public Task DisposeAsync() => _db.DisposeAsync();
+
+    [Fact]
+    public async Task InitializeAsync_CreatesAllEightRequiredTablesAndMigrationTable()
+    {
+        var expectedTables = new[]
+        {
+            "AppSettings",
+            "BrowserCores",
+            "Extensions",
+            "Groups",
+            "Profiles",
+            "ProfileTags",
+            "Proxies",
+            "SchemaMigrations",
+            "Tags",
+        }.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+        await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;";
+
+        var actualTables = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            actualTables.Add(reader.GetString(0));
+        }
+
+        Assert.Equal(expectedTables, actualTables);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_IsIdempotentAndRecordsVersionOnce()
+    {
+        await _db.Migrator.InitializeAsync();
+        await _db.Migrator.InitializeAsync();
+
+        var version = await _db.Migrator.GetCurrentSchemaVersionAsync();
+        Assert.Equal(1, version);
+
+        await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM SchemaMigrations;";
+        var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task OpenConnectionAsync_EnablesForeignKeysAndWalMode()
+    {
+        await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
+
+        await using var fkCmd = connection.CreateCommand();
+        fkCmd.CommandText = "PRAGMA foreign_keys;";
+        Assert.Equal(1L, Convert.ToInt64(await fkCmd.ExecuteScalarAsync()));
+
+        await using var journalCmd = connection.CreateCommand();
+        journalCmd.CommandText = "PRAGMA journal_mode;";
+        var journalMode = Convert.ToString(await journalCmd.ExecuteScalarAsync());
+        Assert.Equal("wal", journalMode, ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_SeedsDefaultAppSettings()
+    {
+        Assert.Equal("19995", await _db.Settings.GetAsync("api.port"));
+        Assert.Equal("Dark", await _db.Settings.GetAsync("ui.theme"));
+        Assert.Equal("1", await _db.Settings.GetAsync("app.schema_version"));
+    }
+
+    [Fact]
+    public void DatabaseMigrator_RejectsDuplicateMigrationVersions()
+    {
+        IDatabaseMigration[] duplicateMigrations =
+        [
+            new StubMigration(1, "First", (_, _) => Task.CompletedTask),
+            new StubMigration(1, "Duplicate", (_, _) => Task.CompletedTask),
+        ];
+
+        Assert.Throws<InvalidOperationException>(() => new DatabaseMigrator(_db.ConnectionFactory, duplicateMigrations));
+    }
+
+    [Fact]
+    public async Task InitializeAsync_RollsBackFailedMigrationAtomically()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", Guid.NewGuid().ToString("N"));
+        var dbPath = Path.Combine(tempDir, "rollback.db");
+        var factory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        try
+        {
+            IDatabaseMigration[] migrations =
+            [
+                new V001InitialSchema(),
+                new StubMigration(2, "BrokenMigration", async (conn, tx) =>
+                {
+                    await using var createCmd = conn.CreateCommand();
+                    createCmd.Transaction = tx;
+                    createCmd.CommandText = "CREATE TABLE ShouldRollback (Id INTEGER PRIMARY KEY);";
+                    await createCmd.ExecuteNonQueryAsync();
+                    throw new InvalidOperationException("Simulated failure");
+                }),
+            ];
+
+            var migrator = new DatabaseMigrator(factory, migrations);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => migrator.InitializeAsync());
+
+            Assert.Equal(1, await migrator.GetCurrentSchemaVersionAsync());
+            await using var conn = await factory.OpenConnectionAsync();
+            await using var checkCmd = conn.CreateCommand();
+            checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'ShouldRollback';";
+            Assert.Equal(0L, Convert.ToInt64(await checkCmd.ExecuteScalarAsync()));
+        }
+        finally
+        {
+            factory.ClearPools();
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private sealed class StubMigration(int version, string name, Func<SqliteConnection, SqliteTransaction, Task> action) : IDatabaseMigration
+    {
+        public int Version => version;
+        public string Name => name;
+
+        public Task ApplyAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken)
+            => action(connection, transaction);
+    }
+}
