@@ -127,6 +127,38 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
         return map.Values.ToArray();
     }
 
+    public static string GetUnsupportedPlatformMessage(BrowserEngineType engineType, string runtimeId)
+    {
+        if (engineType == BrowserEngineType.CocCoc &&
+            runtimeId.StartsWith("linux", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Cốc Cốc hiện chưa có bản chính thức cho Linux. Vui lòng chọn Lõi Chromium nhẹ, Chrome, Brave hoặc Edge.";
+        }
+
+        var displayName = BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType);
+        return $"Chưa có gói tài nguyên tải tự động cho {displayName} trên nền tảng '{runtimeId}'. Hãy cài {displayName} trên máy rồi mở lại hồ sơ, hoặc chọn trình duyệt khác.";
+    }
+
+    public static string GetUnsupportedPlatformBadge(string runtimeId)
+    {
+        if (runtimeId.StartsWith("linux", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Không hỗ trợ Linux";
+        }
+
+        if (runtimeId.StartsWith("osx", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Không hỗ trợ macOS";
+        }
+
+        if (runtimeId.StartsWith("win", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Không hỗ trợ Windows";
+        }
+
+        return $"Không hỗ trợ {runtimeId}";
+    }
+
     public static IReadOnlyList<BrowserDependencyEntry> CreateBuiltInDefaults() =>
     [
         // Google Chrome official installers

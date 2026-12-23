@@ -397,6 +397,69 @@ public sealed class Task48UiRedesignTests : IDisposable
         connFactory.ClearPools();
     }
 
+    [Fact]
+    public async Task UnsupportedEngine_CocCocOnLinux_DoesNotOpenDownloadDialog_AndShowsUnsupportedBadgeInEditor()
+    {
+        var dbPath = Path.Combine(_tempRoot, "coccoc-ui.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-cc-ui");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var launcher = new RecordingLauncher();
+        const string unsupportedMsg = "Cốc Cốc hiện chưa có bản chính thức cho Linux. Vui lòng chọn Lõi Chromium nhẹ, Chrome, Brave hoặc Edge.";
+        var deps = new FakeDependencyService();
+        deps.UnsupportedEngines[BrowserEngineType.CocCoc] = unsupportedMsg;
+
+        var profile = await profiles.CreateAsync(new Profile
+        {
+            Name = "CocCoc Profile",
+            BrowserEngine = BrowserEngineType.CocCoc,
+            UserDataDir = Path.Combine(profilesDir, "cc-one"),
+        });
+
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, launcher,
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator(),
+            browserDependencyService: deps);
+
+        await dashboard.LoadAsync();
+        var row = dashboard.FilteredProfiles.Single(r => r.Id == profile.Id);
+        Assert.False(row.NeedsResourcePackage);
+
+        await dashboard.StartProfileAsync(row);
+        Assert.False(dashboard.DependencyDownload.IsOpen);
+        Assert.Empty(deps.EnsureReadyEngines);
+        Assert.Equal(0, launcher.LaunchCount);
+        Assert.Equal(ProfileStatus.Error, row.Status);
+        Assert.True(dashboard.HasLaunchError);
+        Assert.Equal(unsupportedMsg, dashboard.LaunchErrorDetails);
+
+        // Editor exposes unsupported status + OS badge without throwing.
+        var editor = new ProfileEditorViewModel(
+            profiles, groups, tags, proxies, cores, extensions, settings, storage,
+            new FingerprintGenerator(),
+            browserDependencyService: deps);
+        await editor.OpenForEditAsync(profile.Id);
+        await Task.Delay(50);
+        Assert.False(editor.IsEngineReady);
+        Assert.False(editor.IsEngineSupportedOnCurrentOs);
+        Assert.Contains("Không hỗ trợ", editor.EngineUnsupportedBadge, StringComparison.Ordinal);
+        Assert.Equal(unsupportedMsg, editor.EngineReadinessHint);
+
+        connFactory.ClearPools();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
@@ -408,6 +471,7 @@ public sealed class Task48UiRedesignTests : IDisposable
     private sealed class FakeDependencyService : IBrowserDependencyService
     {
         public HashSet<BrowserEngineType> ReadyEngines { get; } = [];
+        public Dictionary<BrowserEngineType, string> UnsupportedEngines { get; } = [];
         public List<BrowserEngineType> EnsureReadyEngines { get; } = [];
         public string? FailMessage { get; init; }
 
@@ -417,6 +481,12 @@ public sealed class Task48UiRedesignTests : IDisposable
         public Task<BrowserDependencyStatus> IsEngineReadyAsync(
             BrowserEngineType engineType, Guid? preferredCoreId = null, CancellationToken ct = default)
         {
+            if (UnsupportedEngines.TryGetValue(engineType, out var unsupportedMsg))
+            {
+                return Task.FromResult(new BrowserDependencyStatus(
+                    false, engineType, null, false, unsupportedMsg));
+            }
+
             var ready = ReadyEngines.Contains(engineType);
             return Task.FromResult(new BrowserDependencyStatus(
                 ready,
