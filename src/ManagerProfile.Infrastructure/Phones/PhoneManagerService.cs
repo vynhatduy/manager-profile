@@ -18,6 +18,7 @@ public sealed class PhoneManagerService : IPhoneManagerService
     private readonly IProfileStoragePathProvider _storagePathProvider;
     private readonly IMobileDeviceSpecGenerator _specGenerator;
     private readonly IScrcpyLauncher? _scrcpyLauncher;
+    private readonly IPhoneAppPackageManager? _appPackageManager;
     private readonly Dictionary<PhoneProviderType, IPhoneProvider> _providers;
     private readonly ConcurrentDictionary<Guid, (PhoneProviderType ProviderType, PhoneRuntimeSession Session)> _activeSessions = new();
 
@@ -30,7 +31,8 @@ public sealed class PhoneManagerService : IPhoneManagerService
         IProfileStoragePathProvider storagePathProvider,
         IMobileDeviceSpecGenerator specGenerator,
         IEnumerable<IPhoneProvider> providers,
-        IScrcpyLauncher? scrcpyLauncher = null)
+        IScrcpyLauncher? scrcpyLauncher = null,
+        IPhoneAppPackageManager? appPackageManager = null)
     {
         ArgumentNullException.ThrowIfNull(providerRepository);
         ArgumentNullException.ThrowIfNull(phoneRepository);
@@ -49,8 +51,11 @@ public sealed class PhoneManagerService : IPhoneManagerService
         _storagePathProvider = storagePathProvider;
         _specGenerator = specGenerator;
         _scrcpyLauncher = scrcpyLauncher;
+        _appPackageManager = appPackageManager;
         _providers = providers.ToDictionary(p => p.ProviderType);
     }
+
+    public event EventHandler<PhoneBootstrapProgressEventArgs>? BootstrapProgressChanged;
 
     public async Task<IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)>> GetProvidersAsync(
         CancellationToken cancellationToken = default)
@@ -164,6 +169,9 @@ public sealed class PhoneManagerService : IPhoneManagerService
             Notes = NormalizeOptional(request.Notes),
             DataDirectory = dataDir,
             DeviceSpec = spec,
+            RamMode = request.RamMode,
+            BootstrapApps = request.BootstrapApps?.ToList() ?? [],
+            InstalledBootstrapApps = [],
             Status = PhoneStatus.Stopped,
         };
 
@@ -285,6 +293,16 @@ public sealed class PhoneManagerService : IPhoneManagerService
             phone.DeviceSpec = request.DeviceSpec;
         }
 
+        if (request.RamMode.HasValue)
+        {
+            phone.RamMode = request.RamMode.Value;
+        }
+
+        if (request.BootstrapApps is not null)
+        {
+            phone.BootstrapApps = request.BootstrapApps.ToList();
+        }
+
         if (request.TagIds is not null)
         {
             await ValidateGroupAndTagsAsync(null, request.TagIds, cancellationToken).ConfigureAwait(false);
@@ -320,6 +338,8 @@ public sealed class PhoneManagerService : IPhoneManagerService
             Notes = source.Notes,
             Timezone = source.DeviceSpec.Timezone,
             Locale = source.DeviceSpec.Locale,
+            RamMode = source.RamMode,
+            BootstrapApps = source.BootstrapApps.ToList(),
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -381,7 +401,96 @@ public sealed class PhoneManagerService : IPhoneManagerService
         phone.Status = session.Status;
         phone.LastStartedAtUtc = session.StartedAtUtc;
         await _phoneRepository.UpdateAsync(phone, cancellationToken).ConfigureAwait(false);
+
+        await InstallPendingBootstrapAppsAsync(phone, provider, cancellationToken).ConfigureAwait(false);
         return session;
+    }
+
+    private async Task InstallPendingBootstrapAppsAsync(
+        PhoneProfile phone,
+        IPhoneProvider provider,
+        CancellationToken cancellationToken)
+    {
+        if (phone.BootstrapApps.Count == 0)
+        {
+            return;
+        }
+
+        var pending = phone.BootstrapApps
+            .Where(app => !phone.InstalledBootstrapApps.Any(rec =>
+                string.Equals(rec.PackageId, app.PackageId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(rec.VersionName, app.VersionName, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+
+        if (pending.Length == 0)
+        {
+            return;
+        }
+
+        var updated = false;
+        for (var i = 0; i < pending.Length; i++)
+        {
+            var app = pending[i];
+            BootstrapProgressChanged?.Invoke(
+                this,
+                new PhoneBootstrapProgressEventArgs(
+                    phone.Id,
+                    $"Đang cài ứng dụng lần đầu: {app.DisplayName} v{app.VersionName} ({i + 1}/{pending.Length})",
+                    i + 1,
+                    pending.Length,
+                    app.PackageId));
+
+            try
+            {
+                if (provider.ProviderType == PhoneProviderType.RedroidDocker)
+                {
+                    if (_appPackageManager is null)
+                    {
+                        throw new InvalidOperationException("Chưa cấu hình IPhoneAppPackageManager.");
+                    }
+
+                    var apkPath = await _appPackageManager.EnsureApkAvailableAsync(app, progress: null, cancellationToken)
+                        .ConfigureAwait(false);
+                    await provider.InstallAppAsync(
+                        phone.Id,
+                        new PhoneInstallAppRequest(app.PackageId, app.DisplayName, app.VersionName, apkPath),
+                        cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await provider.InstallAppAsync(
+                        phone.Id,
+                        new PhoneInstallAppRequest(app.PackageId, $"{app.DisplayName} ({app.VersionName})", app.VersionName),
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                phone.InstalledBootstrapApps.Add(new PhoneBootstrapInstallRecord(
+                    app.PackageId,
+                    app.VersionName,
+                    DateTimeOffset.UtcNow));
+                updated = true;
+            }
+            catch (Exception ex)
+            {
+                var hint = ex.Message.Contains("INSTALL_FAILED_NO_MATCHING_ABIS", StringComparison.OrdinalIgnoreCase)
+                    ? " (Gợi ý: dựng image Redroid có libndk_translation bằng scripts/build-redroid-arm.sh hoặc chọn file .apk tương thích x86_64)."
+                    : " (Gợi ý: có thể gắn file .apk cục bộ trong màn hình Sửa thiết bị).";
+
+                BootstrapProgressChanged?.Invoke(
+                    this,
+                    new PhoneBootstrapProgressEventArgs(
+                        phone.Id,
+                        $"Cảnh báo: không thể cài {app.DisplayName} v{app.VersionName}: {ex.Message}{hint}",
+                        i + 1,
+                        pending.Length,
+                        app.PackageId));
+            }
+        }
+
+        if (updated)
+        {
+            await _phoneRepository.UpdateAsync(phone, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async Task<bool> StopAsync(Guid id, CancellationToken cancellationToken = default)

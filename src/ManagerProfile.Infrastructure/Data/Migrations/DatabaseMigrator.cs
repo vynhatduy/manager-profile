@@ -29,6 +29,7 @@ public sealed class DatabaseMigrator : IDatabaseInitializer
         new V004AddStartupUrls(),
         new V005AddCloudPhones(),
         new V006AddRedroidProvider(),
+        new V007AddPhoneRamModeAndBootstrapApps(),
     ];
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

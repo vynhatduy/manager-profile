@@ -36,6 +36,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     private readonly IProxyRepository _proxyRepository;
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
+    private readonly IPhoneAppCatalogService? _appCatalogService;
+    private readonly Func<Task<string?>>? _apkFilePicker;
     private readonly Action<Action> _dispatchToUi;
 
     private IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)> _allProviders = [];
@@ -49,7 +51,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         IProxyRepository proxyRepository,
         IGroupRepository groupRepository,
         ITagRepository tagRepository,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IPhoneAppCatalogService? appCatalogService = null,
+        Func<Task<string?>>? apkFilePicker = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -62,6 +66,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         _proxyRepository = proxyRepository;
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
+        _appCatalogService = appCatalogService;
+        _apkFilePicker = apkFilePicker;
         _dispatchToUi = dispatchToUi ?? (action => action());
     }
 
@@ -72,6 +78,18 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     public ObservableCollection<FilterOption<ProxyServer?>> AvailableProxies { get; } = [];
     public ObservableCollection<PhoneTagOptionViewModel> AvailableTags { get; } = [];
     public ObservableCollection<MobileDevicePresetSummary> AvailablePresets { get; } = [];
+    public ObservableCollection<PhoneBootstrapAppItemViewModel> BootstrapAppItems { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRamStandard))]
+    [NotifyPropertyChangedFor(nameof(IsRamBalanced))]
+    [NotifyPropertyChangedFor(nameof(IsRamUltraLow))]
+    private PhoneRamOptimizationMode _selectedRamMode = PhoneRamOptimizationMode.Balanced;
+
+    public bool IsRamStandard => SelectedRamMode == PhoneRamOptimizationMode.Standard;
+    public bool IsRamBalanced => SelectedRamMode == PhoneRamOptimizationMode.Balanced;
+    public bool IsRamUltraLow => SelectedRamMode == PhoneRamOptimizationMode.UltraLowRam;
+    public bool HasBootstrapCatalog => BootstrapAppItems.Count > 0;
 
     [ObservableProperty]
     private bool _isOpen;
@@ -299,6 +317,13 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                 ProxyGeoInfoText = string.Empty;
                 foreach (var t in AvailableTags) t.IsChecked = false;
                 SeedText = seed.ToString(CultureInfo.InvariantCulture);
+                SelectedRamMode = PhoneRamOptimizationMode.Balanced;
+                foreach (var app in BootstrapAppItems)
+                {
+                    app.IsSelected = false;
+                    app.SelectedVersion = app.Versions.FirstOrDefault();
+                    app.LocalApkPath = string.Empty;
+                }
                 ApplySpecToFields(freshSpec);
                 ValidationError = string.Empty;
                 ValidateAll();
@@ -338,6 +363,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                 var tagSet = phone.Tags.ToHashSet();
                 foreach (var t in AvailableTags) t.IsChecked = tagSet.Contains(t.Id);
                 SeedText = phone.DeviceSpec.Seed > 0 ? phone.DeviceSpec.Seed.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                SelectedRamMode = phone.RamMode;
+                ApplySavedBootstrapSelections(phone.BootstrapApps);
                 ApplySpecToFields(phone.DeviceSpec);
                 ValidationError = string.Empty;
                 ValidateAll();
@@ -369,6 +396,49 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
 
     [RelayCommand]
     public void SelectOsIos() => SwitchOs(PhoneOsType.iOS);
+
+    [RelayCommand]
+    public void SelectRamStandard() => SelectedRamMode = PhoneRamOptimizationMode.Standard;
+
+    [RelayCommand]
+    public void SelectRamBalanced() => SelectedRamMode = PhoneRamOptimizationMode.Balanced;
+
+    [RelayCommand]
+    public void SelectRamUltraLow() => SelectedRamMode = PhoneRamOptimizationMode.UltraLowRam;
+
+    [RelayCommand]
+    public void SelectBasicBootstrapApps()
+    {
+        foreach (var item in BootstrapAppItems)
+        {
+            item.IsSelected = item.AppId is "chrome" or "apkpure";
+        }
+    }
+
+    [RelayCommand]
+    public void ClearBootstrapApps()
+    {
+        foreach (var item in BootstrapAppItems)
+        {
+            item.IsSelected = false;
+            item.LocalApkPath = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    public async Task BrowseBootstrapApkAsync(PhoneBootstrapAppItemViewModel? item)
+    {
+        if (item is null || _apkFilePicker is null) return;
+        var selected = await _apkFilePicker().ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(selected))
+        {
+            _dispatchToUi(() =>
+            {
+                item.LocalApkPath = selected;
+                item.IsSelected = true;
+            });
+        }
+    }
 
     [RelayCommand]
     public void RandomizeSpec()
@@ -431,6 +501,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                     TagIds = tagIds,
                     Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
                     DeviceSpec = spec,
+                    RamMode = SelectedRamMode,
+                    BootstrapApps = CollectBootstrapSelections(),
                 }).ConfigureAwait(false);
             }
             else
@@ -445,6 +517,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                     TagIds = tagIds,
                     Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
                     DeviceSpec = spec,
+                    RamMode = SelectedRamMode,
+                    BootstrapApps = CollectBootstrapSelections(),
                 }).ConfigureAwait(false);
             }
 
@@ -684,6 +758,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
         var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
         var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
+        IReadOnlyList<PhoneAppCatalogItem> catalog = _appCatalogService is not null
+            ? await _appCatalogService.GetCatalogAsync().ConfigureAwait(false)
+            : [];
 
         _dispatchToUi(() =>
         {
@@ -701,7 +778,39 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
 
             AvailableTags.Clear();
             foreach (var t in tags) AvailableTags.Add(new PhoneTagOptionViewModel(t));
+
+            BootstrapAppItems.Clear();
+            foreach (var item in catalog) BootstrapAppItems.Add(new PhoneBootstrapAppItemViewModel(item));
+            OnPropertyChanged(nameof(HasBootstrapCatalog));
         });
+    }
+
+    private IReadOnlyList<PhoneBootstrapAppSelection> CollectBootstrapSelections() =>
+        BootstrapAppItems
+            .Where(i => i.IsSelected)
+            .Select(i => i.ToSelection())
+            .ToArray();
+
+    private void ApplySavedBootstrapSelections(IReadOnlyList<PhoneBootstrapAppSelection> saved)
+    {
+        var map = saved.ToDictionary(s => s.PackageId, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in BootstrapAppItems)
+        {
+            if (map.TryGetValue(item.PackageId, out var sel))
+            {
+                item.IsSelected = true;
+                item.SelectedVersion = item.Versions.FirstOrDefault(v =>
+                    string.Equals(v.VersionName, sel.VersionName, StringComparison.OrdinalIgnoreCase))
+                    ?? item.Versions.FirstOrDefault();
+                item.LocalApkPath = sel.LocalApkPath ?? string.Empty;
+            }
+            else
+            {
+                item.IsSelected = false;
+                item.SelectedVersion = item.Versions.FirstOrDefault();
+                item.LocalApkPath = string.Empty;
+            }
+        }
     }
 
     private void RebuildProvidersForOs(PhoneOsType osType, Guid? preferredId)

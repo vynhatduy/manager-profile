@@ -56,3 +56,10 @@ public enum PhoneScreenOrientation
     Portrait = 0,
     Landscape = 1,
 }
+
+public enum PhoneRamOptimizationMode
+{
+    Standard = 0,
+    Balanced = 1,
+    UltraLowRam = 2,
+}

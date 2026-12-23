@@ -18,6 +18,9 @@ internal static class PhoneEndpoints
         phones.MapGet("/providers", (CancellationToken ct) =>
             ListProvidersAsync(deps, ct));
 
+        phones.MapGet("/app-catalog", (CancellationToken ct) =>
+            GetAppCatalogAsync(deps, ct));
+
         phones.MapGet("/", (HttpContext context, CancellationToken ct) =>
             ListPhonesAsync(context, deps, ct));
 
@@ -56,6 +59,17 @@ internal static class PhoneEndpoints
 
         phones.MapGet("/{id}/screenshot", (string id, CancellationToken ct) =>
             CaptureScreenAsync(id, deps, ct));
+    }
+
+    private static async Task<IResult> GetAppCatalogAsync(LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.PhoneAppCatalog is null)
+        {
+            return ServiceUnavailable();
+        }
+
+        var catalog = await deps.PhoneAppCatalog.GetCatalogAsync(ct).ConfigureAwait(false);
+        return Results.Ok(catalog);
     }
 
     private static async Task<IResult> ListProvidersAsync(LocalApiDependencies deps, CancellationToken ct)
@@ -200,6 +214,8 @@ internal static class PhoneEndpoints
                 Timezone = req.Timezone,
                 Locale = req.Locale,
                 DeviceSpec = req.DeviceSpec,
+                RamMode = req.RamMode ?? PhoneRamOptimizationMode.Balanced,
+                BootstrapApps = req.BootstrapApps,
             }, ct).ConfigureAwait(false);
 
             return Results.Created($"/api/v1/phones/{created.Id:D}", MapResponse(created));
@@ -250,6 +266,8 @@ internal static class PhoneEndpoints
                 TagIds = req.TagIds,
                 Notes = req.Notes,
                 DeviceSpec = req.DeviceSpec,
+                RamMode = req.RamMode,
+                BootstrapApps = req.BootstrapApps,
             }, ct).ConfigureAwait(false);
 
             return Results.Ok(MapResponse(updated));
@@ -627,7 +645,10 @@ internal static class PhoneEndpoints
         Status: phone.Status,
         CreatedAtUtc: phone.CreatedAtUtc,
         UpdatedAtUtc: phone.UpdatedAtUtc,
-        LastStartedAtUtc: phone.LastStartedAtUtc);
+        LastStartedAtUtc: phone.LastStartedAtUtc,
+        RamMode: phone.RamMode,
+        BootstrapApps: phone.BootstrapApps,
+        InstalledBootstrapApps: phone.InstalledBootstrapApps);
 
     private static async Task<(T? Value, IResult? Error)> TryReadJsonAsync<T>(
         HttpContext context,

@@ -107,7 +107,8 @@ public sealed partial class Task51CloudPhoneUiTests
             env.SpecGenerator,
             env.Proxies,
             env.Groups,
-            env.Tags);
+            env.Tags,
+            appCatalogService: new PhoneAppCatalogService());
 
         await editor.OpenForCreateAsync(PhoneOsType.Android);
         Assert.True(editor.IsOpen);
@@ -116,6 +117,23 @@ public sealed partial class Task51CloudPhoneUiTests
         Assert.True(LuhnHelper.IsValidImei(editor.Imei));
         Assert.True(string.IsNullOrEmpty(editor.Udid));
         Assert.True(editor.CanSave);
+        Assert.True(editor.IsRamBalanced);
+        Assert.True(editor.BootstrapAppItems.Count >= 9);
+
+        // Select RAM mode UltraLowRam & pick Chrome + APKPure + Facebook + TikTok with specific versions.
+        editor.SelectRamUltraLowCommand.Execute(null);
+        Assert.True(editor.IsRamUltraLow);
+        editor.SelectRamStandardCommand.Execute(null);
+        Assert.True(editor.IsRamStandard);
+        editor.SelectRamBalancedCommand.Execute(null);
+        Assert.True(editor.IsRamBalanced);
+
+        var chromeItem = editor.BootstrapAppItems.First(i => i.AppId == "chrome");
+        var fbItem = editor.BootstrapAppItems.First(i => i.AppId == "facebook");
+        chromeItem.IsSelected = true;
+        chromeItem.SelectedVersion = chromeItem.Versions[1]; // 2nd latest version
+        fbItem.IsSelected = true;
+        fbItem.SelectedVersion = fbItem.Versions[2]; // 3rd latest version
 
         // Switch Android -> iOS regenerates spec cleanly without cross-OS leaks.
         editor.SelectOsIosCommand.Execute(null);
@@ -157,6 +175,18 @@ public sealed partial class Task51CloudPhoneUiTests
         Assert.Equal(PhoneOsType.iOS, saved.OsType);
         Assert.Null(saved.DeviceSpec.Imei);
         Assert.Equal("iPhone16,2", saved.DeviceSpec.ModelIdentifier);
+        Assert.Equal(PhoneRamOptimizationMode.Balanced, saved.RamMode);
+        Assert.Equal(2, saved.BootstrapApps.Count);
+        Assert.Equal(chromeItem.Versions[1].VersionName, saved.BootstrapApps.First(a => a.AppId == "chrome").VersionName);
+        Assert.Equal(fbItem.Versions[2].VersionName, saved.BootstrapApps.First(a => a.AppId == "facebook").VersionName);
+
+        // Re-open in Edit mode restores RAM mode & selected app versions cleanly.
+        await editor.OpenForEditAsync(saved);
+        Assert.True(editor.IsRamBalanced);
+        Assert.True(editor.BootstrapAppItems.First(i => i.AppId == "chrome").IsSelected);
+        Assert.Equal(chromeItem.Versions[1].VersionName, editor.BootstrapAppItems.First(i => i.AppId == "chrome").SelectedVersion!.VersionName);
+        Assert.True(editor.BootstrapAppItems.First(i => i.AppId == "facebook").IsSelected);
+        Assert.Equal(fbItem.Versions[2].VersionName, editor.BootstrapAppItems.First(i => i.AppId == "facebook").SelectedVersion!.VersionName);
 
         // Edit mode validates Android IMEI Luhn check cleanly.
         await editor.OpenForCreateAsync(PhoneOsType.Android);
@@ -436,6 +466,7 @@ public sealed partial class Task51CloudPhoneUiTests
         public PhoneRuntimeSession? GetSession(Guid id) =>
             new(id, PhoneProviderType.RedroidDocker, PhoneStatus.Running, "adb://127.0.0.1:15555", null, DateTimeOffset.UtcNow);
 
+        public event EventHandler<PhoneBootstrapProgressEventArgs>? BootstrapProgressChanged { add { } remove { } }
         public Task<IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)>> GetProvidersAsync(CancellationToken ct = default) => inner.GetProvidersAsync(ct);
         public Task<PhoneProviderTestResult> TestProviderConnectionAsync(Guid providerId, CancellationToken ct = default) => inner.TestProviderConnectionAsync(providerId, ct);
         public Task<IReadOnlyList<PhoneProfile>> ListAsync(PhoneQueryFilter? filter = null, CancellationToken ct = default) => inner.ListAsync(filter, ct);

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
@@ -10,10 +11,17 @@ namespace ManagerProfile.Infrastructure.Data.Repositories;
 
 public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
 {
+    private static readonly JsonSerializerOptions BootstrapJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
     private const string SelectColumns = """
         p.Id, p.Name, p.OsType, p.ProviderId, p.RemoteDeviceId, p.GroupId, p.ProxyId,
         p.Notes, p.DataDirectory, p.DeviceSpecJson, p.Status,
-        p.CreatedAtUtc, p.UpdatedAtUtc, p.LastStartedAtUtc
+        p.CreatedAtUtc, p.UpdatedAtUtc, p.LastStartedAtUtc,
+        p.RamMode, p.BootstrapAppsJson, p.InstalledBootstrapAppsJson
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -47,11 +55,13 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
                     INSERT INTO PhoneProfiles (
                         Id, Name, OsType, ProviderId, RemoteDeviceId, GroupId, ProxyId,
                         Notes, DataDirectory, DeviceSpecJson, Status,
-                        CreatedAtUtc, UpdatedAtUtc, LastStartedAtUtc
+                        CreatedAtUtc, UpdatedAtUtc, LastStartedAtUtc,
+                        RamMode, BootstrapAppsJson, InstalledBootstrapAppsJson
                     ) VALUES (
                         $id, $name, $osType, $providerId, $remoteDeviceId, $groupId, $proxyId,
                         $notes, $dataDirectory, $deviceSpecJson, $status,
-                        $createdAtUtc, $updatedAtUtc, $lastStartedAtUtc
+                        $createdAtUtc, $updatedAtUtc, $lastStartedAtUtc,
+                        $ramMode, $bootstrapAppsJson, $installedBootstrapAppsJson
                     );
                     """;
                 BindCommon(cmd, phone);
@@ -188,7 +198,10 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
                 DeviceSpecJson = $deviceSpecJson,
                 Status = $status,
                 UpdatedAtUtc = $updatedAtUtc,
-                LastStartedAtUtc = $lastStartedAtUtc
+                LastStartedAtUtc = $lastStartedAtUtc,
+                RamMode = $ramMode,
+                BootstrapAppsJson = $bootstrapAppsJson,
+                InstalledBootstrapAppsJson = $installedBootstrapAppsJson
             WHERE Id = $id;
             """;
         BindCommon(cmd, phone);
@@ -374,6 +387,9 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
         cmd.Parameters.AddWithValue("$status", phone.Status.ToString());
         cmd.Parameters.AddWithValue("$updatedAtUtc", SqliteValueHelper.ToIsoUtc(phone.UpdatedAtUtc));
         cmd.Parameters.AddWithValue("$lastStartedAtUtc", SqliteValueHelper.ToNullableIsoUtcParam(phone.LastStartedAtUtc));
+        cmd.Parameters.AddWithValue("$ramMode", (int)phone.RamMode);
+        cmd.Parameters.AddWithValue("$bootstrapAppsJson", JsonSerializer.Serialize(phone.BootstrapApps ?? [], BootstrapJsonOptions));
+        cmd.Parameters.AddWithValue("$installedBootstrapAppsJson", JsonSerializer.Serialize(phone.InstalledBootstrapApps ?? [], BootstrapJsonOptions));
     }
 
     private static PhoneProfile Map(SqliteDataReader reader)
@@ -407,6 +423,28 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
             CreatedAtUtc = SqliteValueHelper.ParseIsoUtc(reader.GetString(11)),
             UpdatedAtUtc = SqliteValueHelper.ParseIsoUtc(reader.GetString(12)),
             LastStartedAtUtc = SqliteValueHelper.GetNullableIsoUtc(reader, 13),
+            RamMode = Enum.IsDefined((PhoneRamOptimizationMode)reader.GetInt32(14))
+                ? (PhoneRamOptimizationMode)reader.GetInt32(14)
+                : PhoneRamOptimizationMode.Balanced,
+            BootstrapApps = DeserializeList<PhoneBootstrapAppSelection>(reader.GetString(15)),
+            InstalledBootstrapApps = DeserializeList<PhoneBootstrapInstallRecord>(reader.GetString(16)),
         };
+    }
+
+    private static List<T> DeserializeList<T>(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || string.Equals(json.Trim(), "[]", StringComparison.Ordinal))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<T>>(json, BootstrapJsonOptions) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
     }
 }

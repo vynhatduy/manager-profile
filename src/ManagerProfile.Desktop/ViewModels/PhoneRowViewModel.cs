@@ -40,6 +40,13 @@ public sealed partial class PhoneRowViewModel : ObservableObject
         ? Model.DeviceSpec.Model
         : $"{Model.DeviceSpec.Brand} {Model.DeviceSpec.DeviceName}";
     public string ResolutionSummary => $"{Model.DeviceSpec.ScreenWidth}×{Model.DeviceSpec.ScreenHeight} • {Model.DeviceSpec.RamGb}GB RAM";
+    public PhoneRamOptimizationMode RamMode => Model.RamMode;
+    public string RamModeBadge => Model.RamMode switch
+    {
+        PhoneRamOptimizationMode.Standard => "Chuẩn",
+        PhoneRamOptimizationMode.UltraLowRam => "Tiết kiệm",
+        _ => "Cân bằng",
+    };
     public string ProviderName { get; }
     public bool SupportsScreenStream { get; }
     public string GroupName { get; }

@@ -55,6 +55,9 @@ var storage = new ProfileStorageService(storagePathProvider, profiles, extension
 var fingerprint = new FingerprintGenerator();
 await using var proxyBridge = new LocalProxyBridge();
 var phoneSpecGenerator = new MobileDeviceSpecGenerator();
+var phoneAppCatalog = new PhoneAppCatalogService(settings);
+using var phoneHttpClient = new HttpClient();
+var phoneAppPackageManager = new PhoneAppPackageManager(storagePathProvider, phoneHttpClient);
 var commandRunner = new ProcessCommandRunner();
 var scrcpyLauncher = new ScrcpyLauncher(commandRunner);
 var simulatedPhoneProvider = new SimulatedPhoneProvider(storagePathProvider);
@@ -74,7 +77,8 @@ var phoneManager = new PhoneManagerService(
     storagePathProvider,
     phoneSpecGenerator,
     phoneProviderAdapters,
-    scrcpyLauncher);
+    scrcpyLauncher,
+    phoneAppPackageManager);
 await using var processManager = ProcessManagerFactory.Create();
 await using var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
@@ -110,6 +114,7 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     PhoneProfiles = phoneProfiles,
     PhoneManager = phoneManager,
     MobileDeviceSpecGenerator = phoneSpecGenerator,
+    PhoneAppCatalog = phoneAppCatalog,
 }, apiOptions);
 
 string url;

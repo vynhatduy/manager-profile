@@ -34,22 +34,31 @@ public sealed class RedroidDockerPhoneProviderTests
             await v5Migrator.InitializeAsync();
             Assert.Equal(5, await v5Migrator.GetCurrentSchemaVersionAsync());
 
-            var phoneRepo = new SqlitePhoneProfileRepository(factory);
-            var spec = new MobileDeviceSpecGenerator().Generate(PhoneOsType.Android, seed: 42);
-            var existingPhone = await phoneRepo.CreateAsync(new PhoneProfile
+            var existingPhoneId = Guid.NewGuid();
+            await using (var conn = await factory.OpenConnectionAsync())
             {
-                Name = "Existing V5 Phone",
-                OsType = PhoneOsType.Android,
-                ProviderId = BuiltInPhoneProviders.SimulatedId,
-                DataDirectory = "/tmp/v5-phone",
-                DeviceSpec = spec,
-            });
+                await using var insertCmd = conn.CreateCommand();
+                insertCmd.CommandText = """
+                    INSERT INTO PhoneProfiles (
+                        Id, Name, OsType, ProviderId, DataDirectory, DeviceSpecJson, Status, CreatedAtUtc, UpdatedAtUtc
+                    ) VALUES (
+                        $id, 'Existing V5 Phone', 'Android', $prov, '/tmp/v5-phone', $spec, 'Stopped', $now, $now
+                    );
+                    """;
+                insertCmd.Parameters.AddWithValue("$id", existingPhoneId.ToString("D"));
+                insertCmd.Parameters.AddWithValue("$prov", BuiltInPhoneProviders.SimulatedId.ToString("D"));
+                insertCmd.Parameters.AddWithValue("$spec", new MobileDeviceSpecGenerator().Generate(PhoneOsType.Android, seed: 42).ToJson());
+                insertCmd.Parameters.AddWithValue("$now", SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow));
+                await insertCmd.ExecuteNonQueryAsync();
+            }
+
+            var phoneRepo = new SqlitePhoneProfileRepository(factory);
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(6, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(7, await fullMigrator.GetCurrentSchemaVersionAsync());
 
-            Assert.NotNull(await phoneRepo.GetByIdAsync(existingPhone.Id));
+            Assert.NotNull(await phoneRepo.GetByIdAsync(existingPhoneId));
 
             var providerRepo = new SqlitePhoneProviderRepository(factory);
             var redroid = await providerRepo.GetByIdAsync(BuiltInPhoneProviders.RedroidDockerId);
@@ -190,6 +199,7 @@ public sealed class RedroidDockerPhoneProviderTests
                 ProviderId = BuiltInPhoneProviders.RedroidDockerId,
                 DataDirectory = Path.Combine(tempRoot, "phones", "p1"),
                 DeviceSpec = spec,
+                RamMode = PhoneRamOptimizationMode.Standard,
             };
 
             var proxy = new ProxyServer { ProxyType = ProxyType.Http, Host = "10.0.0.50", Port = 8080 };
