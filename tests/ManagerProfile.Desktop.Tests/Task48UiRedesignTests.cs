@@ -583,6 +583,98 @@ public sealed class Task48UiRedesignTests : IDisposable
         connFactory.ClearPools();
     }
 
+    [Fact]
+    public async Task RamOptimizationPresets_AndPurgeMemoryCommand_UpdateEditorAndDashboard()
+    {
+        var dbPath = Path.Combine(_tempRoot, "ram-presets.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-ram-presets");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+
+        var editor = new ProfileEditorViewModel(
+            profiles, groups, tags, proxies, cores, extensions, settings, storage, new FingerprintGenerator());
+        await editor.OpenForCreateAsync();
+
+        // Default is Balanced (90s auto purge).
+        Assert.Equal(RamOptimizationMode.Balanced, editor.SelectedRamOptimizationModeOption.Value);
+        Assert.Equal(90, editor.AutoPurgeIntervalSeconds);
+        Assert.True(editor.AutoPurgeEnabled);
+        Assert.Contains("350–550 MB", editor.RamModeDescription);
+
+        // Switching to UltraLowRam suggests 45s auto purge.
+        editor.SelectedRamOptimizationModeOption = editor.RamOptimizationModeOptions.Single(o => o.Value == RamOptimizationMode.UltraLowRam);
+        Assert.Equal(45, editor.AutoPurgeIntervalSeconds);
+        Assert.True(editor.AutoPurgeEnabled);
+        Assert.Contains("250–400 MB", editor.RamModeDescription);
+
+        // Switching to Standard turns default auto purge off (0s).
+        editor.SelectedRamOptimizationModeOption = editor.RamOptimizationModeOptions.Single(o => o.Value == RamOptimizationMode.Standard);
+        Assert.Equal(0, editor.AutoPurgeIntervalSeconds);
+        Assert.False(editor.AutoPurgeEnabled);
+
+        // Dashboard PurgeMemoryCommand invokes launcher PurgeMemoryAsync and refreshes RAM display.
+        var profile = await profiles.CreateAsync(new Profile
+        {
+            Name = "FB Heavy",
+            BrowserEngine = BrowserEngineType.Chrome,
+            UserDataDir = await storage.CreateUserDataDirectoryAsync(Guid.NewGuid(), BrowserEngineType.Chrome),
+            Status = ProfileStatus.Running,
+        });
+
+        var purgeLauncher = new PurgeRecordingLauncher(profile.Id);
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, purgeLauncher,
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator());
+        await dashboard.LoadAsync();
+        var row = dashboard.FilteredProfiles.Single(r => r.Id == profile.Id);
+        row.Status = ProfileStatus.Running;
+        row.RamBytes = 600L * 1024 * 1024;
+
+        await row.PurgeMemoryCommand.ExecuteAsync(null);
+        Assert.Equal(1, purgeLauncher.PurgeCalls);
+        Assert.Equal(380L * 1024 * 1024, row.RamBytes);
+        Assert.Contains("Đã giải phóng RAM", dashboard.FeedbackMessage);
+
+        connFactory.ClearPools();
+    }
+
+    private sealed class PurgeRecordingLauncher(Guid targetId) : IBrowserLauncher
+    {
+        public int PurgeCalls { get; private set; }
+        public event EventHandler<BrowserSessionStoppedEventArgs>? SessionStopped { add { } remove { } }
+        public IReadOnlyList<IBrowserLaunchSession> ActiveSessions => [];
+        public IBrowserLaunchSession? GetSession(Guid profileId) => null;
+        public IReadOnlyList<ManagedProcessSnapshot> GetProcessSnapshots() => [];
+        public Task<IBrowserLaunchSession> LaunchAsync(BrowserLaunchRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> StopAsync(Guid profileId, CancellationToken ct = default) => Task.FromResult(true);
+        public Task StopAllAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public ManagedProcessSnapshot? GetProcessSnapshot(Guid profileId) =>
+            profileId == targetId
+                ? new ManagedProcessSnapshot(profileId, 4321, 4321, true, 380L * 1024 * 1024, 2, DateTimeOffset.UtcNow)
+                : null;
+
+        public Task<bool> PurgeMemoryAsync(Guid profileId, CancellationToken ct = default)
+        {
+            if (profileId != targetId) return Task.FromResult(false);
+            PurgeCalls++;
+            return Task.FromResult(true);
+        }
+    }
+
     private sealed class CapturingLauncher(Action<BrowserLaunchRequest> onLaunch) : IBrowserLauncher
     {
         public event EventHandler<BrowserSessionStoppedEventArgs>? SessionStopped { add { } remove { } }

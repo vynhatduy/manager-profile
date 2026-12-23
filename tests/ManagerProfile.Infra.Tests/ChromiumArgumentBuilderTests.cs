@@ -279,8 +279,12 @@ public sealed class ChromiumArgumentBuilderTests
         Assert.Contains("--metrics-recording-only", args);
         Assert.Contains("--no-pings", args);
         Assert.Contains("--disable-breakpad", args);
-        Assert.Contains("--renderer-process-limit=3", args);
-        Assert.Contains("--disk-cache-size=52428800", args);
+        Assert.Contains("--js-flags=--max-old-space-size=384 --optimize-for-size", args);
+        Assert.Contains("--process-per-site", args);
+        Assert.Contains("--renderer-process-limit=2", args);
+        Assert.Contains("--disk-cache-size=33554432", args);
+        Assert.Contains("--media-cache-size=16777216", args);
+        Assert.Contains("--enable-features=HighEfficiencyModeAvailable", args);
 
         // Must emit a SINGLE merged --disable-features=... flag containing both base + Brave features.
         var disableFeatureFlags = args.Where(a => a.StartsWith("--disable-features=", StringComparison.Ordinal)).ToArray();
@@ -289,18 +293,73 @@ public sealed class ChromiumArgumentBuilderTests
         Assert.Contains("BackForwardCache", disableFeatureFlags[0]);
         Assert.Contains("BraveRewards", disableFeatureFlags[0]);
 
-        // Turning LowRamMode off omits renderer & disk cache limits.
-        var highRamArgs = _builder.Build(new ChromiumArgumentContext
+        // Standard preset omits renderer, process-per-site, disk/media cache limits.
+        var standardArgs = _builder.Build(new ChromiumArgumentContext
         {
             ProfileId = profileId,
             EngineType = BrowserEngineType.Chrome,
             UserDataDir = "/profiles/p2/chrome",
             RemoteDebuggingPort = 9261,
             IsLinuxOverride = false,
-            ResourceLimits = new ResourceLimitConfig { LowRamMode = false },
+            ResourceLimits = new ResourceLimitConfig { RamOptimizationMode = RamOptimizationMode.Standard },
         });
-        Assert.DoesNotContain(highRamArgs, a => a.StartsWith("--renderer-process-limit=", StringComparison.Ordinal));
-        Assert.DoesNotContain(highRamArgs, a => a.StartsWith("--disk-cache-size=", StringComparison.Ordinal));
-        Assert.DoesNotContain("--password-store=basic", highRamArgs);
+        Assert.DoesNotContain(standardArgs, a => a.StartsWith("--renderer-process-limit=", StringComparison.Ordinal));
+        Assert.DoesNotContain(standardArgs, a => a.StartsWith("--disk-cache-size=", StringComparison.Ordinal));
+        Assert.DoesNotContain(standardArgs, a => a.StartsWith("--media-cache-size=", StringComparison.Ordinal));
+        Assert.DoesNotContain("--process-per-site", standardArgs);
+        Assert.DoesNotContain("--password-store=basic", standardArgs);
+        Assert.DoesNotContain("--single-process", standardArgs);
+        Assert.DoesNotContain("--disable-gpu", standardArgs);
+    }
+
+    [Fact]
+    public void Build_RamOptimizationPresets_StandardBalancedUltraLowRam()
+    {
+        var balanced = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.Chrome,
+            UserDataDir = "/profiles/bal",
+            RemoteDebuggingPort = 9270,
+            ResourceLimits = new ResourceLimitConfig { RamOptimizationMode = RamOptimizationMode.Balanced },
+        });
+        Assert.Contains("--js-flags=--max-old-space-size=384 --optimize-for-size", balanced);
+        Assert.Contains("--process-per-site", balanced);
+        Assert.Contains("--renderer-process-limit=2", balanced);
+        Assert.Contains("--disk-cache-size=33554432", balanced);
+        Assert.Contains("--media-cache-size=16777216", balanced);
+        Assert.Contains("--enable-features=HighEfficiencyModeAvailable", balanced);
+        Assert.DoesNotContain("--single-process", balanced);
+        Assert.DoesNotContain("--disable-gpu", balanced);
+
+        // UltraLowRam with NO extensions adds --disable-extensions.
+        var ultraNoExt = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.CocCoc,
+            UserDataDir = "/profiles/ultra1",
+            RemoteDebuggingPort = 9271,
+            ResourceLimits = new ResourceLimitConfig { RamOptimizationMode = RamOptimizationMode.UltraLowRam },
+        });
+        Assert.Contains("--js-flags=--max-old-space-size=256 --optimize-for-size", ultraNoExt);
+        Assert.Contains("--process-per-site", ultraNoExt);
+        Assert.Contains("--renderer-process-limit=1", ultraNoExt);
+        Assert.Contains("--disable-site-isolation-trials", ultraNoExt);
+        Assert.Contains("--disk-cache-size=20971520", ultraNoExt);
+        Assert.Contains("--media-cache-size=10485760", ultraNoExt);
+        Assert.Contains("--disable-extensions-file-access-check", ultraNoExt);
+        Assert.Contains("--disable-extensions", ultraNoExt);
+        Assert.DoesNotContain("--single-process", ultraNoExt);
+        Assert.DoesNotContain("--disable-gpu", ultraNoExt);
+
+        // UltraLowRam WITH extensions must NOT emit --disable-extensions.
+        var ultraWithExt = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.CocCoc,
+            UserDataDir = "/profiles/ultra2",
+            RemoteDebuggingPort = 9272,
+            ExtensionPaths = ["/ext/ublock"],
+            ResourceLimits = new ResourceLimitConfig { RamOptimizationMode = RamOptimizationMode.UltraLowRam },
+        });
+        Assert.DoesNotContain("--disable-extensions", ultraWithExt);
+        Assert.Contains("--load-extension=/ext/ublock", ultraWithExt);
     }
 }

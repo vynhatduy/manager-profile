@@ -29,4 +29,8 @@ public interface IProcessManager : IAsyncDisposable
     Task StopAllAsync(
         TimeSpan? gracefulTimeout = null,
         CancellationToken cancellationToken = default);
+
+    Task<int> TrimWorkingSetAsync(
+        int pid,
+        CancellationToken cancellationToken = default) => Task.FromResult(0);
 }

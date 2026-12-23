@@ -269,6 +269,12 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
             await TryMarkProfileRunningAsync(session).ConfigureAwait(false);
             session.AttachExitMonitor();
+            if (resourceLimits.AutoPurgeEnabled && resourceLimits.AutoPurgeIntervalSeconds > 0)
+            {
+                session.StartAutoPurgeTimer(
+                    TimeSpan.FromSeconds(resourceLimits.AutoPurgeIntervalSeconds),
+                    ct => PurgeSessionMemoryAsync(session, ct));
+            }
             return session;
         }
         catch
@@ -302,6 +308,44 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
         await session.StopAsync(cancellationToken).ConfigureAwait(false);
         return true;
+    }
+
+    public async Task<bool> PurgeMemoryAsync(Guid profileId, CancellationToken cancellationToken = default)
+    {
+        if (!_sessions.TryGetValue(profileId, out var session) || !session.IsRunning)
+        {
+            return false;
+        }
+
+        await PurgeSessionMemoryAsync(session, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task PurgeSessionMemoryAsync(BrowserLaunchSession session, CancellationToken cancellationToken)
+    {
+        if (session.IsStopped || !session.IsRunning)
+        {
+            return;
+        }
+
+        try
+        {
+            await session.PurgeCdpMemoryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+
+        if (_processManager is not null && session.ProcessId > 0)
+        {
+            try
+            {
+                await _processManager.TrimWorkingSetAsync(session.ProcessId, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
     }
 
     public async Task StopAllAsync(CancellationToken cancellationToken = default)
@@ -680,6 +724,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         private readonly IProxyBridgeSession? _proxySession;
         private readonly ICdpClient _cdpClient;
         private readonly Func<BrowserLaunchSession, int?, DateTimeOffset, bool, Task> _onCleanupAsync;
+        private CancellationTokenSource? _autoPurgeCts;
         private int _stopped;
         private int _exitAttached;
 
@@ -718,6 +763,49 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         public DateTimeOffset StartedAt { get; }
         public bool IsStopped => Volatile.Read(ref _stopped) != 0;
         public bool IsRunning => !IsStopped && !_processHandle.HasExited;
+
+        public Task<int> PurgeCdpMemoryAsync(CancellationToken cancellationToken) =>
+            IsRunning ? _cdpClient.PurgeMemoryAsync(cancellationToken) : Task.FromResult(0);
+
+        public void StartAutoPurgeTimer(TimeSpan interval, Func<CancellationToken, Task> purgeAction)
+        {
+            if (interval <= TimeSpan.Zero || IsStopped)
+            {
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            var prev = Interlocked.Exchange(ref _autoPurgeCts, cts);
+            prev?.Cancel();
+            prev?.Dispose();
+
+            _ = Task.Run(async () =>
+            {
+                using var timer = new PeriodicTimer(interval);
+                try
+                {
+                    while (!cts.IsCancellationRequested &&
+                           await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                    {
+                        if (IsStopped || !IsRunning)
+                        {
+                            break;
+                        }
+
+                        try
+                        {
+                            await purgeAction(cts.Token).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }, CancellationToken.None);
+        }
 
         public void AttachExitMonitor()
         {
@@ -767,6 +855,13 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             if (Interlocked.Exchange(ref _stopped, 1) != 0)
             {
                 return;
+            }
+
+            var purgeCts = Interlocked.Exchange(ref _autoPurgeCts, null);
+            if (purgeCts is not null)
+            {
+                try { purgeCts.Cancel(); } catch { }
+                purgeCts.Dispose();
             }
 
             if (_processHandle is IManagedProcessHandle managed)

@@ -444,6 +444,45 @@ public sealed class ChromiumLauncherTests
         }
     }
 
+    [Fact]
+    public async Task CdpClient_PurgeMemoryAsync_SendsPurgeCommand_FallsBackToCollectGarbage_AndHandlesClosedGracefully()
+    {
+        var portAllocator = new DebugPortAllocator();
+        var port1 = portAllocator.Allocate();
+        var port2 = portAllocator.Allocate();
+        try
+        {
+            // 1. Primary path: Memory.forciblyPurgeJavaScriptMemory sent to page session.
+            await using var server1 = MockCdpServer.Start(port1);
+            await using var client1 = new CdpClient();
+            var info1 = await client1.WaitForEndpointAsync(port1, TimeSpan.FromSeconds(5));
+            await client1.ConnectAsync(info1.WebSocketDebuggerUrl);
+
+            var purged1 = await client1.PurgeMemoryAsync();
+            Assert.Equal(1, purged1);
+            Assert.Contains(server1.ReceivedCommands, c => c.Method == "Memory.forciblyPurgeJavaScriptMemory" && !string.IsNullOrWhiteSpace(c.SessionId));
+
+            // 2. Fallback path: when Memory.forciblyPurgeJavaScriptMemory fails, falls back to HeapProfiler.collectGarbage.
+            await using var server2 = MockCdpServer.Start(port2, failMethod: "Memory.forciblyPurgeJavaScriptMemory");
+            await using var client2 = new CdpClient();
+            var info2 = await client2.WaitForEndpointAsync(port2, TimeSpan.FromSeconds(5));
+            await client2.ConnectAsync(info2.WebSocketDebuggerUrl);
+
+            var purged2 = await client2.PurgeMemoryAsync();
+            Assert.Equal(1, purged2);
+            Assert.Contains(server2.ReceivedCommands, c => c.Method == "HeapProfiler.collectGarbage" && !string.IsNullOrWhiteSpace(c.SessionId));
+
+            // 3. Disconnected/closed client returns 0 without throwing.
+            await client1.CloseAsync();
+            Assert.Equal(0, await client1.PurgeMemoryAsync());
+        }
+        finally
+        {
+            portAllocator.Release(port1);
+            portAllocator.Release(port2);
+        }
+    }
+
     private static int ExtractPortArg(IReadOnlyList<string> args, string prefix)
     {
         var match = args.Single(a => a.StartsWith(prefix, StringComparison.Ordinal));

@@ -15,6 +15,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private readonly Func<ProfileRowViewModel, Task>? _cloudPullAction;
     private readonly Action<ProfileRowViewModel>? _deleteAction;
     private readonly Func<ProfileRowViewModel, Task>? _copyUuidAction;
+    private readonly Func<ProfileRowViewModel, Task>? _purgeMemoryAction;
 
     public ProfileRowViewModel(
         Guid id,
@@ -41,7 +42,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         Action<ProfileRowViewModel>? deleteAction = null,
         DateTimeOffset? lastStartedAt = null,
         bool needsResourcePackage = false,
-        Func<ProfileRowViewModel, Task>? copyUuidAction = null)
+        Func<ProfileRowViewModel, Task>? copyUuidAction = null,
+        Func<ProfileRowViewModel, Task>? purgeMemoryAction = null)
     {
         Id = id;
         Name = name;
@@ -91,6 +93,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _cloudPullAction = cloudPullAction;
         _deleteAction = deleteAction;
         _copyUuidAction = copyUuidAction;
+        _purgeMemoryAction = purgeMemoryAction;
 
         ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
         EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
@@ -99,6 +102,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         CloudPullCommand = new AsyncRelayCommand(ExecuteCloudPullAsync, () => !IsBusy && !IsCloudBusy);
         DeleteCommand = new RelayCommand(ExecuteDelete, () => !IsBusy);
         CopyUuidCommand = new AsyncRelayCommand(ExecuteCopyUuidAsync);
+        PurgeMemoryCommand = new AsyncRelayCommand(ExecutePurgeMemoryAsync, () => IsRunning && !IsBusy);
     }
 
     public Guid Id { get; }
@@ -147,6 +151,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public IAsyncRelayCommand CloudPullCommand { get; }
     public IRelayCommand DeleteCommand { get; }
     public IAsyncRelayCommand CopyUuidCommand { get; }
+    public IAsyncRelayCommand PurgeMemoryCommand { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResourcePackageHint))]
@@ -261,6 +266,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     partial void OnIsSelectedChanged(bool value) => _selectionChanged?.Invoke(this);
 
+    partial void OnStatusChanged(ProfileStatus value) => PurgeMemoryCommand.NotifyCanExecuteChanged();
+
     partial void OnIsBusyChanged(bool value)
     {
         ToggleCommand.NotifyCanExecuteChanged();
@@ -269,6 +276,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         CloudPushCommand.NotifyCanExecuteChanged();
         CloudPullCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        PurgeMemoryCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsCloudBusyChanged(bool value)
@@ -296,4 +304,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     private Task ExecuteCopyUuidAsync() =>
         _copyUuidAction is not null ? _copyUuidAction(this) : Task.CompletedTask;
+
+    private Task ExecutePurgeMemoryAsync() =>
+        _purgeMemoryAction is not null ? _purgeMemoryAction(this) : Task.CompletedTask;
 }

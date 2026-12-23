@@ -11,5 +11,6 @@ public interface ICdpClient : IAsyncDisposable
     Task<JsonElement> SendCommandAsync(string method, object? parameters = null, CancellationToken cancellationToken = default);
     Task ApplyEmulationOverridesAsync(CdpEmulationOverrides overrides, CancellationToken cancellationToken = default);
     Task ApplyBlockedUrlsAsync(IReadOnlyList<string> urlPatterns, CancellationToken cancellationToken = default);
+    Task<int> PurgeMemoryAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
     Task CloseAsync(CancellationToken cancellationToken = default);
 }
