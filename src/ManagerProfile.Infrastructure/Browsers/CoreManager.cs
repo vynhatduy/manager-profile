@@ -14,6 +14,12 @@ public sealed class CoreManager : ICoreManager
     [
         "chrome",
         "chromium",
+        "brave",
+        "brave-browser",
+        "opt/microsoft/msedge/msedge",
+        "opt/microsoft/msedge/microsoft-edge",
+        "opt/coccoc/browser/coccoc-browser",
+        "opt/coccoc/browser/coccoc",
         "chrome-wrapper",
         "chrome.exe",
         "Chromium.app/Contents/MacOS/Chromium",

@@ -128,17 +128,20 @@ public static class DefaultBrowserPaths
                 [
                     "/usr/bin/brave-browser",
                     "/usr/bin/brave-browser-stable",
+                    "/opt/brave.com/brave/brave",
                     "/opt/brave.com/brave/brave-browser",
                     "/snap/bin/brave",
                 ],
-                ["brave-browser", "brave-browser-stable"]),
+                ["brave-browser", "brave-browser-stable", "brave"]),
             BrowserEngineType.CocCoc => (
                 [
+                    "/usr/bin/coccoc-browser-stable",
                     "/usr/bin/coccoc-browser",
+                    "/opt/coccoc/browser/coccoc-browser",
                     "/usr/bin/coccoc",
                     "/opt/coccoc/browser/coccoc",
                 ],
-                ["coccoc-browser", "coccoc"]),
+                ["coccoc-browser-stable", "coccoc-browser", "coccoc"]),
             _ => ([], []),
         };
 

@@ -338,12 +338,6 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private bool _isEngineReady = true;
 
     [ObservableProperty]
-    private bool _isEngineSupportedOnCurrentOs = true;
-
-    [ObservableProperty]
-    private string _engineUnsupportedBadge = string.Empty;
-
-    [ObservableProperty]
     private bool _blockImages;
 
     [ObservableProperty]
@@ -636,15 +630,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             var status = await _browserDependencyService
                 .IsEngineReadyAsync(SelectedEngine, SelectedPortableCoreOption?.Value)
                 .ConfigureAwait(false);
-            var supported = status.IsReady || status.RequiresDownload;
-            var badge = supported
-                ? string.Empty
-                : GetCurrentOsUnsupportedBadge();
             _dispatchToUi(() =>
             {
                 IsEngineReady = status.IsReady;
-                IsEngineSupportedOnCurrentOs = supported;
-                EngineUnsupportedBadge = badge;
                 EngineReadinessHint = status.Message;
             });
         }
@@ -653,13 +641,6 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             // Non-fatal UI hint.
         }
     }
-
-    private static string GetCurrentOsUnsupportedBadge() =>
-        OperatingSystem.IsLinux()
-            ? "Không hỗ trợ Linux"
-            : OperatingSystem.IsMacOS()
-                ? "Không hỗ trợ macOS"
-                : "Không hỗ trợ Windows";
 
     public async Task OpenForCreateAsync(CancellationToken cancellationToken = default)
     {

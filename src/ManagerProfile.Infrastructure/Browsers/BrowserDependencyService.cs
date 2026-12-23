@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using ManagerProfile.Core.Browsers;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
@@ -88,15 +90,12 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             var entry = await _catalog.ResolveAsync(engineType, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (entry is null || string.IsNullOrWhiteSpace(entry.DownloadUrl))
             {
-                var unsupportedMsg = DefaultBrowserDependencyCatalog.GetUnsupportedPlatformMessage(
-                    engineType,
-                    _catalog.GetCurrentRuntimeId());
                 return new BrowserDependencyStatus(
                     IsReady: false,
                     EngineType: engineType,
                     Core: null,
                     RequiresDownload: false,
-                    Message: unsupportedMsg);
+                    Message: $"Chưa có gói tài nguyên tải tự động cho {displayName} trên nền tảng '{_catalog.GetCurrentRuntimeId()}'. Bạn có thể cài {displayName} trên máy hoặc cấu hình mirror trong AppSettings.");
             }
 
             return new BrowserDependencyStatus(
@@ -181,17 +180,15 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             var entry = await _catalog.ResolveAsync(profile.BrowserEngine, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (entry is null || string.IsNullOrWhiteSpace(entry.DownloadUrl))
             {
-                var msg = DefaultBrowserDependencyCatalog.GetUnsupportedPlatformMessage(
-                    profile.BrowserEngine,
-                    _catalog.GetCurrentRuntimeId());
-                var unsupportedStatus = new BrowserDependencyStatus(
+                var msg = $"Chưa có gói tài nguyên tải tự động cho {displayName} trên nền tảng '{_catalog.GetCurrentRuntimeId()}'. Hãy cài {displayName} trên máy rồi mở lại hồ sơ, hoặc cấu hình mirror trong AppSettings.";
+                var missingStatus = new BrowserDependencyStatus(
                     IsReady: false,
                     EngineType: profile.BrowserEngine,
                     Core: null,
                     RequiresDownload: false,
                     Message: msg);
                 progress?.Report(new BrowserDependencyProgress(profile.BrowserEngine, BrowserDependencyStage.Failed, 0, null, null, msg));
-                return new BrowserDependencyResult(false, unsupportedStatus, Message: msg);
+                return new BrowserDependencyResult(false, missingStatus, Message: msg);
             }
 
             if (entry.PackageKind == BrowserDependencyPackageKind.PortableArchive)
@@ -252,18 +249,49 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
                     label));
             });
 
-            var installed = await _coreManager.InstallCoreAsync(new CorePackageDescriptor
+            BrowserCore installed;
+            try
             {
-                Name = entry.DisplayName,
-                Version = entry.Version,
-                DownloadUrl = entry.DownloadUrl,
-                ExpectedSha256 = entry.ExpectedSha256,
-                ArchiveFormat = entry.ArchiveFormat,
-                RelativeExecutablePath = entry.RelativeExecutablePath,
-                EngineType = entry.EngineType,
-                SetAsDefault = true,
-                OverwriteExisting = true,
-            }, coreProgress, cancellationToken).ConfigureAwait(false);
+                installed = await _coreManager.InstallCoreAsync(new CorePackageDescriptor
+                {
+                    Name = entry.DisplayName,
+                    Version = entry.Version,
+                    DownloadUrl = entry.DownloadUrl,
+                    ExpectedSha256 = entry.ExpectedSha256,
+                    ArchiveFormat = entry.ArchiveFormat,
+                    RelativeExecutablePath = entry.RelativeExecutablePath,
+                    EngineType = entry.EngineType,
+                    SetAsDefault = true,
+                    OverwriteExisting = true,
+                }, coreProgress, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                var fallbackEntry = await TryResolveLatestLinuxDebEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+                if (fallbackEntry is null)
+                {
+                    throw;
+                }
+
+                progress?.Report(new BrowserDependencyProgress(
+                    fallbackEntry.EngineType,
+                    BrowserDependencyStage.Downloading,
+                    0, null, 0,
+                    $"Đang thử bản {fallbackEntry.DisplayName} mới nhất ({fallbackEntry.Version})..."));
+
+                installed = await _coreManager.InstallCoreAsync(new CorePackageDescriptor
+                {
+                    Name = fallbackEntry.DisplayName,
+                    Version = fallbackEntry.Version,
+                    DownloadUrl = fallbackEntry.DownloadUrl,
+                    ExpectedSha256 = fallbackEntry.ExpectedSha256,
+                    ArchiveFormat = fallbackEntry.ArchiveFormat,
+                    RelativeExecutablePath = fallbackEntry.RelativeExecutablePath,
+                    EngineType = fallbackEntry.EngineType,
+                    SetAsDefault = true,
+                    OverwriteExisting = true,
+                }, coreProgress, cancellationToken).ConfigureAwait(false);
+            }
 
             if (string.IsNullOrWhiteSpace(installed.ExecutablePath) ||
                 !_fileSystemProbe.FileExists(installed.ExecutablePath))
@@ -533,10 +561,156 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         }
     }
 
+    private async Task<BrowserDependencyEntry?> TryResolveLatestLinuxDebEntryAsync(
+        BrowserDependencyEntry entry,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(entry.RuntimeId, "linux-x64", StringComparison.OrdinalIgnoreCase) ||
+            entry.ArchiveFormat != CoreArchiveFormat.Deb)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (entry.EngineType == BrowserEngineType.Edge)
+            {
+                const string indexUrl = "https://packages.microsoft.com/repos/edge/dists/stable/main/binary-amd64/Packages.gz";
+                await using var gz = await _httpClient.GetStreamAsync(indexUrl, cancellationToken).ConfigureAwait(false);
+                await using var decompressed = new GZipStream(gz, CompressionMode.Decompress);
+                using var reader = new StreamReader(decompressed);
+                var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                return ParseEdgePackagesIndex(entry, content);
+            }
+
+            if (entry.EngineType == BrowserEngineType.CocCoc)
+            {
+                const string poolUrl = "https://browser-linux.coccoc.com/deb/pool/main/";
+                var html = await _httpClient.GetStringAsync(poolUrl, cancellationToken).ConfigureAwait(false);
+                return ParseCocCocPoolIndex(entry, html);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Fall through to report the original download error cleanly.
+        }
+
+        return null;
+    }
+
+    internal static BrowserDependencyEntry? ParseEdgePackagesIndex(BrowserDependencyEntry baseEntry, string packagesText)
+    {
+        string? latestVersion = null;
+        string? latestFilename = null;
+        string? currentPackage = null;
+        string? currentVersion = null;
+        string? currentFilename = null;
+
+        void Flush()
+        {
+            if (string.Equals(currentPackage, "microsoft-edge-stable", StringComparison.Ordinal) &&
+                !string.IsNullOrWhiteSpace(currentVersion) &&
+                !string.IsNullOrWhiteSpace(currentFilename))
+            {
+                latestVersion = currentVersion;
+                latestFilename = currentFilename;
+            }
+        }
+
+        foreach (var rawLine in packagesText.Split('\n'))
+        {
+            var line = rawLine.TrimEnd('\r');
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                Flush();
+                currentPackage = null;
+                currentVersion = null;
+                currentFilename = null;
+                continue;
+            }
+
+            if (line.StartsWith("Package:", StringComparison.Ordinal))
+            {
+                currentPackage = line["Package:".Length..].Trim();
+            }
+            else if (line.StartsWith("Version:", StringComparison.Ordinal))
+            {
+                currentVersion = line["Version:".Length..].Trim();
+            }
+            else if (line.StartsWith("Filename:", StringComparison.Ordinal))
+            {
+                currentFilename = line["Filename:".Length..].Trim().TrimStart('/');
+            }
+        }
+
+        Flush();
+
+        if (string.IsNullOrWhiteSpace(latestVersion) || string.IsNullOrWhiteSpace(latestFilename))
+        {
+            return null;
+        }
+
+        return baseEntry with
+        {
+            Version = latestVersion,
+            DownloadUrl = $"https://packages.microsoft.com/repos/edge/{latestFilename}",
+            ExpectedSha256 = null,
+        };
+    }
+
+    internal static BrowserDependencyEntry? ParseCocCocPoolIndex(BrowserDependencyEntry baseEntry, string poolHtml)
+    {
+        var matches = Regex.Matches(poolHtml, @"coccoc-browser-stable_([0-9][0-9A-Za-z.\-+~]*)_amd64\.deb");
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        var best = matches
+            .Select(m => (FileName: m.Value, Version: m.Groups[1].Value))
+            .DistinctBy(x => x.FileName, StringComparer.Ordinal)
+            .OrderByDescending(x => x.Version, Comparer<string>.Create(CompareDebianVersion))
+            .First();
+
+        return baseEntry with
+        {
+            Version = best.Version,
+            DownloadUrl = $"https://browser-linux.coccoc.com/deb/pool/main/{best.FileName}",
+            ExpectedSha256 = null,
+        };
+    }
+
+    private static int CompareDebianVersion(string a, string b)
+    {
+        var pa = a.Split('.', '-', '+');
+        var pb = b.Split('.', '-', '+');
+        var len = Math.Max(pa.Length, pb.Length);
+        for (var i = 0; i < len; i++)
+        {
+            var sa = i < pa.Length ? pa[i] : "0";
+            var sb = i < pb.Length ? pb[i] : "0";
+            if (int.TryParse(sa, out var na) && int.TryParse(sb, out var nb))
+            {
+                if (na != nb) return na.CompareTo(nb);
+            }
+            else
+            {
+                var cmp = string.CompareOrdinal(sa, sb);
+                if (cmp != 0) return cmp;
+            }
+        }
+
+        return 0;
+    }
+
     private static string FormatDownloadFailureMessage(string prefix, Exception ex) => ex switch
     {
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } =>
-            $"{prefix}: không tìm thấy gói trên máy chủ (HTTP 404). URL gói tài nguyên có thể đã lỗi thời hoặc đã bị gỡ.",
+            $"{prefix}: không tìm thấy gói trên máy chủ (HTTP 404). URL gói tài nguyên có thể đã lỗi thời hoặc đã bị gỡ; bạn có thể cài thủ công hoặc ghi đè URL qua AppSettings.",
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden } =>
             $"{prefix}: máy chủ từ chối truy cập (HTTP 403). Vui lòng kiểm tra mạng, proxy hoặc cấu hình mirror.",
         HttpRequestException { StatusCode: { } status } =>

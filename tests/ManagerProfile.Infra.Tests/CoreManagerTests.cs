@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using ManagerProfile.Core.Browsers;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Models;
@@ -287,6 +288,101 @@ public sealed class CoreManagerTests : IAsyncLifetime
         });
         await Assert.ThrowsAsync<InvalidOperationException>(() => manager.UninstallCoreAsync(tampered.Id, deleteFiles: true));
         Assert.True(Directory.Exists(outsideDir));
+    }
+
+    [Fact]
+    public async Task CoreArchiveExtractor_DebArchive_ExtractsDataTarGz_SkipsInternalAbsoluteSymlink_AndBlocksTraversal()
+    {
+        var extractor = new CoreArchiveExtractor();
+
+        // 1. Valid .deb containing debian-binary + control.tar.gz + data.tar.gz with internal absolute symlink & executable.
+        var validDataTarGz = CreateTarGzWithSymlink(
+            files: [("opt/coccoc/browser/coccoc-browser", "#!/bin/sh\necho coccoc\n", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute)],
+            symlinks: [("usr/bin/coccoc-browser-stable", "/opt/coccoc/browser/coccoc-browser")]);
+        var controlBytes = Encoding.UTF8.GetBytes("2.0\n");
+        var debBytes = CreateArArchive(
+            ("debian-binary", controlBytes),
+            ("control.tar.gz", CreateTarGz([("control", "Package: coccoc-browser-stable\n", UnixFileMode.UserRead | UnixFileMode.UserWrite)])),
+            ("data.tar.gz/", validDataTarGz));
+        var debPath = WriteTempFile("coccoc.deb", debBytes);
+        var destDir = Path.Combine(_db.TempDirectory, "deb-out");
+
+        var root = await extractor.ExtractAsync(debPath, CoreArchiveFormat.Deb, destDir);
+        var exePath = Path.Combine(root, "opt", "coccoc", "browser", "coccoc-browser");
+        Assert.True(File.Exists(exePath));
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(exePath);
+            Assert.True(mode.HasFlag(UnixFileMode.UserExecute));
+        }
+
+        // Internal absolute symlink must NOT be created pointing to host /opt/...
+        Assert.False(File.Exists(Path.Combine(root, "usr", "bin", "coccoc-browser-stable")));
+
+        // 2. Invalid magic header is rejected cleanly.
+        var badMagicPath = WriteTempFile("bad.deb", Encoding.ASCII.GetBytes("NOT_AN_AR_ARCHIVE"));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            extractor.ExtractAsync(badMagicPath, CoreArchiveFormat.Deb, Path.Combine(_db.TempDirectory, "deb-bad")));
+
+        // 3. Relative symlink escape inside data.tar.gz is strictly blocked.
+        var evilDataTarGz = CreateTarGzWithSymlink(
+            files: [],
+            symlinks: [("opt/coccoc/evil", "../../../../etc/passwd")]);
+        var evilDebPath = WriteTempFile("evil.deb", CreateArArchive(("data.tar.gz", evilDataTarGz)));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            extractor.ExtractAsync(evilDebPath, CoreArchiveFormat.Deb, Path.Combine(_db.TempDirectory, "deb-evil")));
+
+        // 4. Format detector recognizes .deb extension.
+        Assert.Equal(CoreArchiveFormat.Deb, CoreArchiveFormatDetector.Detect("https://example.com/pkg.deb?v=1"));
+        Assert.Equal(".deb", CoreArchiveFormatDetector.GetFileExtension(CoreArchiveFormat.Deb));
+    }
+
+    private static byte[] CreateArArchive(params (string Name, byte[] Data)[] members)
+    {
+        using var ms = new MemoryStream();
+        ms.Write("!<arch>\n"u8);
+        foreach (var (name, data) in members)
+        {
+            var header = $"{name,-16}{"0",-12}{"0",-6}{"0",-6}{"100644",-8}{data.Length,-10}`\n";
+            ms.Write(Encoding.ASCII.GetBytes(header));
+            ms.Write(data);
+            if ((data.Length & 1) == 1)
+            {
+                ms.WriteByte((byte)'\n');
+            }
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] CreateTarGzWithSymlink(
+        (string Name, string Content, UnixFileMode Mode)[] files,
+        (string Name, string LinkTarget)[] symlinks)
+    {
+        using var ms = new MemoryStream();
+        using (var gzip = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+        using (var writer = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            foreach (var (name, content, mode) in files)
+            {
+                var bytes = Encoding.UTF8.GetBytes(content);
+                writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name)
+                {
+                    DataStream = new MemoryStream(bytes),
+                    Mode = mode,
+                });
+            }
+
+            foreach (var (name, target) in symlinks)
+            {
+                writer.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, name)
+                {
+                    LinkName = target,
+                });
+            }
+        }
+
+        return ms.ToArray();
     }
 
     private string WriteTempFile(string name, byte[] content)

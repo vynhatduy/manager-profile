@@ -42,7 +42,12 @@ public static class CoreArchiveFormatDetector
             return CoreArchiveFormat.Zip;
         }
 
-        throw new NotSupportedException($"Unsupported core archive format for '{urlOrFileName}'. Supported formats: .zip, .tar.gz, .tgz, .tar.xz, .txz.");
+        if (pathPart.EndsWith(".deb", StringComparison.OrdinalIgnoreCase))
+        {
+            return CoreArchiveFormat.Deb;
+        }
+
+        throw new NotSupportedException($"Unsupported core archive format for '{urlOrFileName}'. Supported formats: .zip, .tar.gz, .tgz, .tar.xz, .txz, .deb.");
     }
 
     public static string GetFileExtension(CoreArchiveFormat format) => format switch
@@ -50,6 +55,7 @@ public static class CoreArchiveFormatDetector
         CoreArchiveFormat.Zip => ".zip",
         CoreArchiveFormat.TarGz => ".tar.gz",
         CoreArchiveFormat.TarXz => ".tar.xz",
+        CoreArchiveFormat.Deb => ".deb",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported archive format."),
     };
 }
