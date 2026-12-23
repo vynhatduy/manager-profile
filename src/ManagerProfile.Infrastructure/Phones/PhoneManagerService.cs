@@ -21,6 +21,7 @@ public sealed class PhoneManagerService : IPhoneManagerService
     private readonly IPhoneAppPackageManager? _appPackageManager;
     private readonly Dictionary<PhoneProviderType, IPhoneProvider> _providers;
     private readonly ConcurrentDictionary<Guid, (PhoneProviderType ProviderType, PhoneRuntimeSession Session)> _activeSessions = new();
+    private readonly ConcurrentDictionary<Guid, PhoneBootstrapInstallSummary> _lastBootstrapSummaries = new();
 
     public PhoneManagerService(
         IPhoneProviderRepository providerRepository,
@@ -406,14 +407,33 @@ public sealed class PhoneManagerService : IPhoneManagerService
         return session;
     }
 
-    private async Task InstallPendingBootstrapAppsAsync(
+    public PhoneBootstrapInstallSummary? GetLastBootstrapSummary(Guid id) =>
+        _lastBootstrapSummaries.TryGetValue(id, out var summary) ? summary : null;
+
+    public async Task<PhoneBootstrapInstallSummary> RetryBootstrapAppsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var phone = await _phoneRepository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"Phone profile '{id}' was not found.");
+
+        if (!_activeSessions.ContainsKey(id))
+        {
+            throw new InvalidOperationException($"Thiết bị '{phone.Name}' chưa chạy. Vui lòng bấm Mở trước khi thử cài lại ứng dụng.");
+        }
+
+        var (_, provider) = await ResolveProviderAsync(phone, cancellationToken).ConfigureAwait(false);
+        return await InstallPendingBootstrapAppsAsync(phone, provider, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PhoneBootstrapInstallSummary> InstallPendingBootstrapAppsAsync(
         PhoneProfile phone,
         IPhoneProvider provider,
         CancellationToken cancellationToken)
     {
         if (phone.BootstrapApps.Count == 0)
         {
-            return;
+            var empty = new PhoneBootstrapInstallSummary(phone.Id, 0, 0, 0, []);
+            _lastBootstrapSummaries[phone.Id] = empty;
+            return empty;
         }
 
         var pending = phone.BootstrapApps
@@ -424,10 +444,16 @@ public sealed class PhoneManagerService : IPhoneManagerService
 
         if (pending.Length == 0)
         {
-            return;
+            var upToDate = new PhoneBootstrapInstallSummary(phone.Id, 0, 0, 0, []);
+            _lastBootstrapSummaries[phone.Id] = upToDate;
+            return upToDate;
         }
 
         var updated = false;
+        var results = new List<PhoneBootstrapInstallItemResult>(pending.Length);
+        var succeededCount = 0;
+        var failedCount = 0;
+
         for (var i = 0; i < pending.Length; i++)
         {
             var app = pending[i];
@@ -435,10 +461,14 @@ public sealed class PhoneManagerService : IPhoneManagerService
                 this,
                 new PhoneBootstrapProgressEventArgs(
                     phone.Id,
-                    $"Đang cài ứng dụng lần đầu: {app.DisplayName} v{app.VersionName} ({i + 1}/{pending.Length})",
+                    $"Đang cài ứng dụng lần đầu: {app.DisplayName} ({i + 1}/{pending.Length})...",
                     i + 1,
                     pending.Length,
-                    app.PackageId));
+                    app.PackageId,
+                    IsError: false,
+                    IsCompleted: false,
+                    SucceededCount: succeededCount,
+                    FailedCount: failedCount));
 
             try
             {
@@ -469,21 +499,38 @@ public sealed class PhoneManagerService : IPhoneManagerService
                     app.VersionName,
                     DateTimeOffset.UtcNow));
                 updated = true;
+                succeededCount++;
+                results.Add(new PhoneBootstrapInstallItemResult(
+                    app.AppId,
+                    app.PackageId,
+                    app.DisplayName,
+                    app.VersionName,
+                    Succeeded: true));
             }
             catch (Exception ex)
             {
-                var hint = ex.Message.Contains("INSTALL_FAILED_NO_MATCHING_ABIS", StringComparison.OrdinalIgnoreCase)
-                    ? " (Gợi ý: dựng image Redroid có libndk_translation bằng scripts/build-redroid-arm.sh hoặc chọn file .apk tương thích x86_64)."
-                    : " (Gợi ý: có thể gắn file .apk cục bộ trong màn hình Sửa thiết bị).";
+                failedCount++;
+                var errorMessage = FormatBootstrapErrorMessage(ex);
+                results.Add(new PhoneBootstrapInstallItemResult(
+                    app.AppId,
+                    app.PackageId,
+                    app.DisplayName,
+                    app.VersionName,
+                    Succeeded: false,
+                    ErrorMessage: errorMessage));
 
                 BootstrapProgressChanged?.Invoke(
                     this,
                     new PhoneBootstrapProgressEventArgs(
                         phone.Id,
-                        $"Cảnh báo: không thể cài {app.DisplayName} v{app.VersionName}: {ex.Message}{hint}",
+                        $"Lỗi cài {app.DisplayName}: {errorMessage}",
                         i + 1,
                         pending.Length,
-                        app.PackageId));
+                        app.PackageId,
+                        IsError: true,
+                        IsCompleted: false,
+                        SucceededCount: succeededCount,
+                        FailedCount: failedCount));
             }
         }
 
@@ -491,6 +538,41 @@ public sealed class PhoneManagerService : IPhoneManagerService
         {
             await _phoneRepository.UpdateAsync(phone, cancellationToken).ConfigureAwait(false);
         }
+
+        var summary = new PhoneBootstrapInstallSummary(
+            phone.Id,
+            pending.Length,
+            succeededCount,
+            failedCount,
+            results);
+        _lastBootstrapSummaries[phone.Id] = summary;
+
+        BootstrapProgressChanged?.Invoke(
+            this,
+            new PhoneBootstrapProgressEventArgs(
+                phone.Id,
+                summary.FormatSummaryMessage(),
+                pending.Length,
+                pending.Length,
+                string.Empty,
+                IsError: summary.HasFailures,
+                IsCompleted: true,
+                SucceededCount: succeededCount,
+                FailedCount: failedCount));
+
+        return summary;
+    }
+
+    private static string FormatBootstrapErrorMessage(Exception ex)
+    {
+        var raw = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message.Trim();
+        if (raw.Contains("INSTALL_FAILED_NO_MATCHING_ABIS", StringComparison.OrdinalIgnoreCase) &&
+            !raw.Contains("build-redroid-arm.sh", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{raw} (Gợi ý: dựng image Redroid có libndk_translation bằng scripts/build-redroid-arm.sh hoặc chọn file .apk x86_64).";
+        }
+
+        return raw;
     }
 
     public async Task<bool> StopAsync(Guid id, CancellationToken cancellationToken = default)

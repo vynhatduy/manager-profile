@@ -25,6 +25,7 @@ public sealed partial class PhoneRowViewModel : ObservableObject
         ProxySummary = proxySummary;
         _index = index;
         _status = model.Status;
+        _hasPendingBootstrapApps = ComputeHasPendingBootstrapApps(model);
     }
 
     public PhoneProfile Model { get; }
@@ -73,6 +74,9 @@ public sealed partial class PhoneRowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    [ObservableProperty]
+    private bool _hasPendingBootstrapApps;
+
     public bool IsRunning => Status == PhoneStatus.Running;
     public bool IsStopped => Status == PhoneStatus.Stopped;
     public string StatusText => Status switch
@@ -97,4 +101,15 @@ public sealed partial class PhoneRowViewModel : ObservableObject
 
         TelemetrySummary = $"Pin {telemetry.BatteryPercent}% • RAM {telemetry.RamUsedMb}/{telemetry.RamTotalMb} MB • {telemetry.NetworkType}";
     }
+
+    public void RefreshPendingBootstrapApps(PhoneProfile? refreshedModel = null)
+    {
+        var target = refreshedModel ?? Model;
+        HasPendingBootstrapApps = ComputeHasPendingBootstrapApps(target);
+    }
+
+    private static bool ComputeHasPendingBootstrapApps(PhoneProfile profile) =>
+        profile.BootstrapApps.Any(app => !profile.InstalledBootstrapApps.Any(rec =>
+            string.Equals(rec.PackageId, app.PackageId, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(rec.VersionName, app.VersionName, StringComparison.OrdinalIgnoreCase)));
 }

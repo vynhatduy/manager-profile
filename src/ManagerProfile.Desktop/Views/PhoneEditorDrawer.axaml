@@ -486,14 +486,28 @@
                             <!-- Section 5: Bootstrap Apps (First-Boot Install) -->
                             <Border Classes="section-card" IsVisible="{Binding HasBootstrapCatalog}">
                                 <StackPanel Spacing="10">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                                         <TextBlock Grid.Column="0"
-                                                   Text="5. Ứng dụng cài lần đầu (chọn 3 phiên bản mới nhất)"
+                                                   Text="5. Ứng dụng cài lần đầu"
                                                    FontSize="14"
                                                    FontWeight="Bold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                    VerticalAlignment="Center" />
                                         <Button Grid.Column="1"
+                                                Content="Mở kho APK"
+                                                IsVisible="{Binding CanOpenSharedApkFolder}"
+                                                Command="{Binding OpenSharedApkFolderCommand}"
+                                                Background="{DynamicResource ControlBgBrush}"
+                                                Foreground="{DynamicResource TextPrimaryBrush}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10,4"
+                                                MinHeight="30"
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                ToolTip.Tip="{Binding SharedApkDirectoryDisplay}" />
+                                        <Button Grid.Column="2"
                                                 Content="Bộ cơ bản"
                                                 Command="{Binding SelectBasicBootstrapAppsCommand}"
                                                 Background="{DynamicResource AccentBgBrush}"
@@ -504,8 +518,8 @@
                                                 MinHeight="30"
                                                 FontSize="11"
                                                 FontWeight="SemiBold"
-                                                ToolTip.Tip="Chọn nhanh Google Chrome + APKPure" />
-                                        <Button Grid.Column="2"
+                                                ToolTip.Tip="Chọn nhanh Cromite (x86_64) + Aurora Store + F-Droid (tải trực tiếp)" />
+                                        <Button Grid.Column="3"
                                                 Content="Bỏ chọn hết"
                                                 Command="{Binding ClearBootstrapAppsCommand}"
                                                 Background="{DynamicResource ControlBgBrush}"
@@ -516,6 +530,10 @@
                                                 MinHeight="30"
                                                 FontSize="11" />
                                     </Grid>
+                                    <TextBlock Text="Chép sẵn file .apk / .xapk / .apkm vào thư mục kho chung downloads/apks/&lt;packageId&gt;/ để mọi máy tạo sau tự động cài đặt."
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" />
 
                                     <ItemsControl ItemsSource="{Binding BootstrapAppItems}">
                                         <ItemsControl.ItemTemplate>
@@ -524,13 +542,36 @@
                                                         CornerRadius="8"
                                                         Padding="10,6"
                                                         Margin="0,0,0,6">
-                                                    <Grid ColumnDefinitions="Auto,*,Auto,210,Auto" ColumnSpacing="8">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,190,Auto" ColumnSpacing="6">
                                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding PackageId}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
-                                                        <Border Grid.Column="2"
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                            <Border IsVisible="{Binding HasLocalOrSharedPackage}"
+                                                                    Background="{DynamicResource SuccessBgBrush}"
+                                                                    CornerRadius="6"
+                                                                    Padding="6,2"
+                                                                    ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                                <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                                                            </Border>
+                                                            <Border IsVisible="{Binding IsDirectDownloadAvailable}"
+                                                                    Background="{DynamicResource AccentBgBrush}"
+                                                                    CornerRadius="6"
+                                                                    Padding="6,2"
+                                                                    ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                                <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                            </Border>
+                                                            <Border IsVisible="{Binding NeedsLocalApk}"
+                                                                    Background="{DynamicResource WarningBgBrush}"
+                                                                    CornerRadius="6"
+                                                                    Padding="6,2"
+                                                                    ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                                <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <Border Grid.Column="3"
                                                                 IsVisible="{Binding RequiresArmTranslation}"
                                                                 Background="{DynamicResource WarningBgBrush}"
                                                                 CornerRadius="6"
@@ -539,7 +580,7 @@
                                                                 ToolTip.Tip="{Binding ArmTooltip}">
                                                             <TextBlock Text="ARM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
                                                         </Border>
-                                                        <ComboBox Grid.Column="3"
+                                                        <ComboBox Grid.Column="4"
                                                                   ItemsSource="{Binding Versions}"
                                                                   SelectedItem="{Binding SelectedVersion}"
                                                                   HorizontalAlignment="Stretch"
@@ -550,7 +591,7 @@
                                                                 </DataTemplate>
                                                             </ComboBox.ItemTemplate>
                                                         </ComboBox>
-                                                        <Button Grid.Column="4"
+                                                        <Button Grid.Column="5"
                                                                 Content="{Binding LocalApkLabel}"
                                                                 Command="{Binding #RootPhoneEditor.((vm:PhoneEditorViewModel)DataContext).BrowseBootstrapApkCommand}"
                                                                 CommandParameter="{Binding}"
@@ -562,7 +603,7 @@
                                                                 Padding="10,4"
                                                                 MinHeight="30"
                                                                 FontSize="11"
-                                                                ToolTip.Tip="Gắn file .apk cục bộ (ưu tiên dùng offline)" />
+                                                                ToolTip.Tip="Gắn file .apk / .xapk / .apkm cục bộ (ưu tiên dùng offline)" />
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>

@@ -12,6 +12,12 @@ public interface IPhoneAppCatalogService
 
 public interface IPhoneAppPackageManager
 {
+    string SharedApkRootDirectory { get; }
+
+    string GetPackageApkDirectory(string packageId);
+
+    string? FindLocalSharedPackage(string packageId, string? preferredVersionName = null);
+
     Task<string> EnsureApkAvailableAsync(
         PhoneBootstrapAppSelection selection,
         IProgress<double>? progress = null,

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -443,6 +444,48 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         }
 
         var runtime = GetRequiredRuntime(phoneId);
+        var tempExtractDir = Path.Combine(Path.GetTempPath(), $"mp-split-{Guid.NewGuid():N}");
+        IReadOnlyList<string> splitFiles = [];
+        try
+        {
+            splitFiles = ExtractSplitApksIfArchive(apkPath, tempExtractDir);
+            if (splitFiles.Count > 0)
+            {
+                await InstallSplitApksAsync(runtime, splitFiles, apkPath, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await InstallSingleApkAsync(runtime, apkPath, cancellationToken).ConfigureAwait(false);
+            }
+
+            var displayName = string.IsNullOrWhiteSpace(request.DisplayName)
+                ? Path.GetFileNameWithoutExtension(apkPath)
+                : request.DisplayName.Trim();
+            var pkgId = string.IsNullOrWhiteSpace(request.PackageId)
+                ? Path.GetFileNameWithoutExtension(apkPath)
+                : request.PackageId.Trim();
+
+            var app = new InstalledPhoneApp(
+                PackageId: pkgId,
+                DisplayName: displayName,
+                Version: string.IsNullOrWhiteSpace(request.Version) ? "APK" : request.Version.Trim(),
+                IsSystemApp: false,
+                InstalledAtUtc: DateTimeOffset.UtcNow);
+            var modeTag = splitFiles.Count > 0 ? $" ({splitFiles.Count} split APK)" : string.Empty;
+            runtime.AddEvent("App", $"Đã cài đặt '{Path.GetFileName(apkPath)}'{modeTag} thành công.");
+            return app;
+        }
+        finally
+        {
+            TryDeleteHostDirectory(tempExtractDir);
+        }
+    }
+
+    private async Task InstallSingleApkAsync(
+        RedroidRuntime runtime,
+        string apkPath,
+        CancellationToken cancellationToken)
+    {
         const string remoteTmpApk = "/data/local/tmp/install.apk";
 
         var copyRes = await _commandRunner.RunAsync(
@@ -466,27 +509,9 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
 
             if (!installRes.IsSuccess || installRes.StandardOutputText.Contains("Failure", StringComparison.OrdinalIgnoreCase))
             {
-                var reason = !string.IsNullOrWhiteSpace(installRes.StandardError)
-                    ? installRes.StandardError
-                    : installRes.StandardOutputText;
-                throw new InvalidOperationException($"Cài đặt APK thất bại: {reason}");
+                var reason = FirstNonEmpty(installRes.StandardError, installRes.StandardOutputText);
+                throw new InvalidOperationException(TranslateAdbInstallError(reason));
             }
-
-            var displayName = string.IsNullOrWhiteSpace(request.DisplayName)
-                ? Path.GetFileNameWithoutExtension(apkPath)
-                : request.DisplayName.Trim();
-            var pkgId = string.IsNullOrWhiteSpace(request.PackageId)
-                ? Path.GetFileNameWithoutExtension(apkPath)
-                : request.PackageId.Trim();
-
-            var app = new InstalledPhoneApp(
-                PackageId: pkgId,
-                DisplayName: displayName,
-                Version: string.IsNullOrWhiteSpace(request.Version) ? "APK" : request.Version.Trim(),
-                IsSystemApp: false,
-                InstalledAtUtc: DateTimeOffset.UtcNow);
-            runtime.AddEvent("App", $"Đã cài đặt APK '{Path.GetFileName(apkPath)}' thành công.");
-            return app;
         }
         finally
         {
@@ -495,6 +520,254 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                 ["exec", runtime.ContainerName, "rm", "-f", remoteTmpApk],
                 TimeSpan.FromSeconds(10),
                 CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private async Task InstallSplitApksAsync(
+        RedroidRuntime runtime,
+        IReadOnlyList<string> splitFiles,
+        string originalPackagePath,
+        CancellationToken cancellationToken)
+    {
+        const string remoteSplitDir = "/data/local/tmp/split_install";
+        string? sessionId = null;
+
+        await _commandRunner.RunAsync(
+            runtime.DockerBinary,
+            ["exec", runtime.ContainerName, "rm", "-rf", remoteSplitDir],
+            TimeSpan.FromSeconds(10),
+            cancellationToken).ConfigureAwait(false);
+
+        var mkdirRes = await _commandRunner.RunAsync(
+            runtime.DockerBinary,
+            ["exec", runtime.ContainerName, "mkdir", "-p", remoteSplitDir],
+            TimeSpan.FromSeconds(10),
+            cancellationToken).ConfigureAwait(false);
+
+        if (!mkdirRes.IsSuccess)
+        {
+            throw new InvalidOperationException($"Không thể tạo thư mục tạm split APK trong container: {mkdirRes.StandardError}");
+        }
+
+        try
+        {
+            var remoteEntries = new List<(string Name, string RemotePath, long SizeBytes)>(splitFiles.Count);
+            for (var i = 0; i < splitFiles.Count; i++)
+            {
+                var hostFile = splitFiles[i];
+                var entryName = $"{i}.apk";
+                var remotePath = $"{remoteSplitDir}/{entryName}";
+                var copyRes = await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    ["cp", hostFile, $"{runtime.ContainerName}:{remotePath}"],
+                    TimeSpan.FromMinutes(2),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (!copyRes.IsSuccess)
+                {
+                    throw new InvalidOperationException(
+                        $"Không thể copy phần split APK '{Path.GetFileName(hostFile)}' từ '{Path.GetFileName(originalPackagePath)}': {copyRes.StandardError}");
+                }
+
+                remoteEntries.Add((entryName, remotePath, new FileInfo(hostFile).Length));
+            }
+
+            var createRes = await _commandRunner.RunAsync(
+                runtime.DockerBinary,
+                ["exec", runtime.ContainerName, "pm", "install-create", "-r"],
+                TimeSpan.FromSeconds(30),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!createRes.IsSuccess)
+            {
+                var reason = FirstNonEmpty(createRes.StandardError, createRes.StandardOutputText);
+                throw new InvalidOperationException(TranslateAdbInstallError(reason));
+            }
+
+            var sessionMatch = InstallSessionIdRegex().Match(createRes.StandardOutputText);
+            if (!sessionMatch.Success)
+            {
+                throw new InvalidOperationException(
+                    $"Không đọc được session id từ lệnh pm install-create: {createRes.StandardOutputText}");
+            }
+
+            sessionId = sessionMatch.Groups[1].Value;
+
+            foreach (var (name, remotePath, sizeBytes) in remoteEntries)
+            {
+                var writeRes = await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    [
+                        "exec", runtime.ContainerName,
+                        "pm", "install-write",
+                        "-S", sizeBytes.ToString(CultureInfo.InvariantCulture),
+                        sessionId,
+                        name,
+                        remotePath,
+                    ],
+                    TimeSpan.FromMinutes(2),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (!writeRes.IsSuccess || writeRes.StandardOutputText.Contains("Failure", StringComparison.OrdinalIgnoreCase))
+                {
+                    var reason = FirstNonEmpty(writeRes.StandardError, writeRes.StandardOutputText);
+                    throw new InvalidOperationException(TranslateAdbInstallError(reason));
+                }
+            }
+
+            var commitRes = await _commandRunner.RunAsync(
+                runtime.DockerBinary,
+                ["exec", runtime.ContainerName, "pm", "install-commit", sessionId],
+                TimeSpan.FromMinutes(3),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!commitRes.IsSuccess || commitRes.StandardOutputText.Contains("Failure", StringComparison.OrdinalIgnoreCase))
+            {
+                var reason = FirstNonEmpty(commitRes.StandardError, commitRes.StandardOutputText);
+                throw new InvalidOperationException(TranslateAdbInstallError(reason));
+            }
+
+            sessionId = null; // Committed cleanly; no need to abandon.
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    ["exec", runtime.ContainerName, "pm", "install-abandon", sessionId],
+                    TimeSpan.FromSeconds(10),
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await _commandRunner.RunAsync(
+                runtime.DockerBinary,
+                ["exec", runtime.ContainerName, "rm", "-rf", remoteSplitDir],
+                TimeSpan.FromSeconds(10),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    internal static IReadOnlyList<string> ExtractSplitApksIfArchive(string sourcePath, string extractDirectory)
+    {
+        var ext = Path.GetExtension(sourcePath);
+        var isExplicitBundle = string.Equals(ext, ".xapk", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(ext, ".apkm", StringComparison.OrdinalIgnoreCase);
+
+        ZipArchive archive;
+        try
+        {
+            archive = ZipFile.OpenRead(sourcePath);
+        }
+        catch (InvalidDataException) when (isExplicitBundle)
+        {
+            throw new InvalidOperationException(TranslateAdbInstallError("INSTALL_PARSE_FAILED_NOT_APK"));
+        }
+        catch (InvalidDataException)
+        {
+            // Non-ZIP single file — let pm install report the exact Android parser error.
+            return [];
+        }
+
+        using (archive)
+        {
+            var apkEntries = archive.Entries
+                .Where(e =>
+                    !string.IsNullOrEmpty(e.Name) &&
+                    e.Name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase) &&
+                    !e.FullName.Contains("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            var hasRootManifest = archive.Entries.Any(e =>
+                string.Equals(e.FullName, "AndroidManifest.xml", StringComparison.OrdinalIgnoreCase));
+
+            if (!isExplicitBundle && (hasRootManifest || apkEntries.Length == 0))
+            {
+                return [];
+            }
+
+            if (apkEntries.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Gói '{Path.GetFileName(sourcePath)}' không chứa file .apk con hợp lệ nào.");
+            }
+
+            Directory.CreateDirectory(extractDirectory);
+            var extracted = new List<string>(apkEntries.Length);
+            for (var i = 0; i < apkEntries.Length; i++)
+            {
+                var destPath = Path.Combine(extractDirectory, $"{i}.apk");
+                apkEntries[i].ExtractToFile(destPath, overwrite: true);
+                extracted.Add(destPath);
+            }
+
+            return extracted;
+        }
+    }
+
+    public static string TranslateAdbInstallError(string? rawError)
+    {
+        var raw = string.IsNullOrWhiteSpace(rawError) ? "Lỗi không xác định khi cài APK." : rawError.Trim();
+
+        if (raw.Contains("INSTALL_FAILED_NO_MATCHING_ABIS", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ứng dụng thiếu thư viện ARM (INSTALL_FAILED_NO_MATCHING_ABIS) — image Redroid cần libndk_translation (dùng scripts/build-redroid-arm.sh) hoặc file .apk hỗ trợ x86_64.";
+        }
+
+        if (raw.Contains("INSTALL_PARSE_FAILED_NOT_APK", StringComparison.OrdinalIgnoreCase) ||
+            raw.Contains("INSTALL_FAILED_INVALID_APK", StringComparison.OrdinalIgnoreCase))
+        {
+            return "File tải về không phải APK hợp lệ (INSTALL_PARSE_FAILED_NOT_APK — có thể bị trang HTML/Cloudflare chặn). Hãy chọn file .apk cục bộ.";
+        }
+
+        if (raw.Contains("INSTALL_FAILED_MISSING_SPLIT", StringComparison.OrdinalIgnoreCase))
+        {
+            return "File APK bị thiếu phần tách (INSTALL_FAILED_MISSING_SPLIT). Hãy dùng file .xapk / .apkm đầy đủ.";
+        }
+
+        if (raw.Contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Container Android không đủ dung lượng trống (INSTALL_FAILED_INSUFFICIENT_STORAGE).";
+        }
+
+        if (raw.Contains("INSTALL_FAILED_VERSION_DOWNGRADE", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Thiết bị đã cài sẵn phiên bản mới hơn (INSTALL_FAILED_VERSION_DOWNGRADE).";
+        }
+
+        if (raw.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Xung đột chữ ký với phiên bản đã cài sẵn (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Hãy gỡ bản cũ trước khi cài lại.";
+        }
+
+        if (raw.Contains("INSTALL_FAILED_OLDER_SDK", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Phiên bản Android của container cũ hơn mức yêu cầu của ứng dụng (INSTALL_FAILED_OLDER_SDK).";
+        }
+
+        if (raw.Contains("INSTALL_FAILED_ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ứng dụng đã tồn tại trên thiết bị (INSTALL_FAILED_ALREADY_EXISTS).";
+        }
+
+        return $"Cài đặt APK thất bại: {raw}";
+    }
+
+    private static string FirstNonEmpty(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) ? a : (b ?? string.Empty);
+
+    private static void TryDeleteHostDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -1152,6 +1425,9 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
 
     [GeneratedRegex(@"^([0-9]+(?:\.[0-9]+)?)\s*([A-Za-z]+)$")]
     private static partial Regex MemoryValueRegex();
+
+    [GeneratedRegex(@"\[(\d+)\]")]
+    private static partial Regex InstallSessionIdRegex();
 
     private sealed class RedroidRuntime(
         Guid phoneId,

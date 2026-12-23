@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
@@ -15,22 +16,56 @@ namespace ManagerProfile.Infra.Tests;
 
 public sealed class PhoneBootstrapAndRamModeTests
 {
+    private static byte[] CreateValidZipPayload(int totalSizeBytes = 64 * 1024)
+    {
+        var bytes = new byte[Math.Max(totalSizeBytes, 64 * 1024)];
+        bytes[0] = 0x50; // P
+        bytes[1] = 0x4B; // K
+        bytes[2] = 0x03;
+        bytes[3] = 0x04;
+        return bytes;
+    }
+
     [Fact]
-    public async Task PhoneAppCatalogService_ReturnsNineCoreAppsWithThreeLatestVersions_AndSupportsOverride()
+    public async Task PhoneAppCatalogService_ReturnsRealDirectLinks_NoLocalMirrorUrls_AndSupportsOverride()
     {
         await using var db = new SqliteTestDatabase();
         await db.InitializeAsync();
         var service = new PhoneAppCatalogService(db.Settings);
 
         var catalog = await service.GetCatalogAsync();
-        Assert.True(catalog.Count >= 9);
-        string[] expectedIds = ["chrome", "apkpure", "aurora-store", "facebook", "tiktok", "instagram", "telegram", "shopee", "zalo"];
+        Assert.True(catalog.Count >= 11);
+        string[] expectedIds = ["cromite", "fdroid", "aurora-store", "apkpure", "telegram", "chrome", "facebook", "tiktok", "instagram", "shopee", "zalo"];
         foreach (var id in expectedIds)
         {
             var app = catalog.Single(c => c.AppId == id);
             Assert.Equal(3, app.Versions.Count);
             Assert.True(app.Versions[0].VersionCode > app.Versions[1].VersionCode);
             Assert.True(app.Versions[1].VersionCode > app.Versions[2].VersionCode);
+
+            foreach (var v in app.Versions)
+            {
+                Assert.DoesNotContain("mirror.managerprofile.local", v.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // Direct-download apps have real HTTPS URLs.
+        string[] directIds = ["cromite", "fdroid", "aurora-store", "apkpure", "telegram"];
+        foreach (var id in directIds)
+        {
+            var app = catalog.Single(c => c.AppId == id);
+            Assert.True(app.SupportsDirectDownload, $"Expected {id} to support direct download.");
+            Assert.StartsWith("https://", app.Versions[0].DownloadUrl, StringComparison.OrdinalIgnoreCase);
+            Assert.True(app.Versions[0].HasDirectUrl);
+        }
+
+        // Closed-source / ARM apps honestly mark SupportsDirectDownload = false.
+        string[] localOnlyIds = ["chrome", "facebook", "tiktok", "instagram", "shopee", "zalo"];
+        foreach (var id in localOnlyIds)
+        {
+            var app = catalog.Single(c => c.AppId == id);
+            Assert.False(app.SupportsDirectDownload, $"Expected {id} to require local APK or store.");
+            Assert.All(app.Versions, v => Assert.False(v.HasDirectUrl));
         }
 
         // Override via AppSettings JSON.
@@ -92,7 +127,7 @@ public sealed class PhoneBootstrapAndRamModeTests
             Assert.Empty(migrated.InstalledBootstrapApps);
 
             migrated.RamMode = PhoneRamOptimizationMode.UltraLowRam;
-            migrated.BootstrapApps = [new PhoneBootstrapAppSelection("chrome", "com.android.chrome", "Google Chrome", "131.0.6778.200", 677820004, "https://example.com/chrome.apk")];
+            migrated.BootstrapApps = [new PhoneBootstrapAppSelection("chrome", "com.android.chrome", "Google Chrome", "131.0.6778.200", 677820004, "")];
             migrated.InstalledBootstrapApps = [new PhoneBootstrapInstallRecord("com.android.chrome", "131.0.6778.200", DateTimeOffset.UtcNow)];
             Assert.True(await repo.UpdateAsync(migrated));
 
@@ -141,22 +176,24 @@ public sealed class PhoneBootstrapAndRamModeTests
     }
 
     [Fact]
-    public async Task PhoneAppPackageManager_CachesDownloads_AndPrefersLocalApk()
+    public async Task PhoneAppPackageManager_CachesValidApks_PrefersLocalApk_AndSendsBrowserUserAgent()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"apk-cache-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
         try
         {
             var localApk = Path.Combine(tempRoot, "offline.apk");
-            await File.WriteAllBytesAsync(localApk, [1, 2, 3, 4]);
+            await File.WriteAllBytesAsync(localApk, CreateValidZipPayload());
 
             var httpCalls = 0;
-            var handler = new FakeHttpHandler(_ =>
+            string? capturedUserAgent = null;
+            var handler = new FakeHttpHandler(req =>
             {
                 httpCalls++;
+                capturedUserAgent = req.Headers.UserAgent.ToString();
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new ByteArrayContent([0x50, 0x4B, 0x03, 0x04, 0x99]),
+                    Content = new ByteArrayContent(CreateValidZipPayload()),
                 };
             });
             using var httpClient = new HttpClient(handler);
@@ -168,12 +205,13 @@ public sealed class PhoneBootstrapAndRamModeTests
             Assert.Equal(Path.GetFullPath(localApk), resolvedLocal);
             Assert.Equal(0, httpCalls);
 
-            // 2. First remote call downloads to downloads/apks/<pkg>/<ver>/app.apk; second reuses cache.
-            var remoteSel = new PhoneBootstrapAppSelection("chrome", "com.android.chrome", "Chrome", "131.0", 131, "https://example.com/chrome.apk");
+            // 2. First remote call downloads valid PK >50KB to cache; second reuses cache.
+            var remoteSel = new PhoneBootstrapAppSelection("fdroid", "org.fdroid.fdroid", "F-Droid", "latest", 1, "https://f-droid.org/F-Droid.apk");
             var first = await pkgMgr.EnsureApkAvailableAsync(remoteSel);
             Assert.True(File.Exists(first));
-            Assert.Contains(Path.Combine("downloads", "apks", "com.android.chrome", "131.0", "app.apk"), first, StringComparison.Ordinal);
+            Assert.Contains(Path.Combine("downloads", "apks", "org.fdroid.fdroid", "latest", "app.apk"), first, StringComparison.Ordinal);
             Assert.Equal(1, httpCalls);
+            Assert.Contains("Mozilla/5.0", capturedUserAgent ?? string.Empty, StringComparison.Ordinal);
 
             var second = await pkgMgr.EnsureApkAvailableAsync(remoteSel);
             Assert.Equal(first, second);
@@ -186,7 +224,108 @@ public sealed class PhoneBootstrapAndRamModeTests
     }
 
     [Fact]
-    public async Task PhoneManagerService_InstallsBootstrapAppsOnce_AndContinuesOnAbiMismatch()
+    public async Task PhoneAppPackageManager_RejectsHtmlCloudflare_Http403_AndUndersizedFile_WithoutCaching()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"apk-reject-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var pathProvider = new ProfileStoragePathProvider(tempRoot);
+
+            // Case 1: HTML response pretending to be 200 OK (Cloudflare challenge).
+            using (var htmlClient = new HttpClient(new FakeHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes("<html><title>Just a moment...</title>" + new string('x', 60_000) + "</html>")),
+            })))
+            {
+                var pkgMgr = new PhoneAppPackageManager(pathProvider, htmlClient);
+                var sel = new PhoneBootstrapAppSelection("apkpure", "com.apkpure.aegon", "APKPure", "latest", 1, "https://example.com/apkpure.apk");
+                var ex = await Assert.ThrowsAsync<InvalidDataException>(() => pkgMgr.EnsureApkAvailableAsync(sel));
+                Assert.Contains("Cloudflare", ex.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.False(File.Exists(pkgMgr.GetCacheApkPath(sel.PackageId, sel.VersionName)));
+                Assert.Empty(Directory.EnumerateFiles(tempRoot, "*.part", SearchOption.AllDirectories));
+            }
+
+            // Case 2: HTTP 403 Forbidden.
+            using (var forbiddenClient = new HttpClient(new FakeHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden))))
+            {
+                var pkgMgr = new PhoneAppPackageManager(pathProvider, forbiddenClient);
+                var sel = new PhoneBootstrapAppSelection("apkpure", "com.apkpure.aegon", "APKPure", "latest", 1, "https://example.com/apkpure.apk");
+                var ex = await Assert.ThrowsAsync<HttpRequestException>(() => pkgMgr.EnsureApkAvailableAsync(sel));
+                Assert.Contains("HTTP 403", ex.Message, StringComparison.Ordinal);
+                Assert.False(File.Exists(pkgMgr.GetCacheApkPath(sel.PackageId, sel.VersionName)));
+            }
+
+            // Case 3: Valid PK header but undersized (< 50 KB).
+            using (var tinyClient = new HttpClient(new FakeHttpHandler(_ =>
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent([0x50, 0x4B, 0x03, 0x04, 0x01, 0x02, 0x03, 0x04]),
+                };
+                resp.Content.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.android.package-archive");
+                return resp;
+            })))
+            {
+                var pkgMgr = new PhoneAppPackageManager(pathProvider, tinyClient);
+                var sel = new PhoneBootstrapAppSelection("tiny", "com.tiny.app", "Tiny", "1.0", 1, "https://example.com/tiny.apk");
+                var ex = await Assert.ThrowsAsync<InvalidDataException>(() => pkgMgr.EnsureApkAvailableAsync(sel));
+                Assert.Contains("50 KB", ex.Message, StringComparison.Ordinal);
+                Assert.False(File.Exists(pkgMgr.GetCacheApkPath(sel.PackageId, sel.VersionName)));
+            }
+
+            // Case 4: Blank DownloadUrl (no direct link) -> fails clearly without HTTP call.
+            var calls = 0;
+            using (var unusedClient = new HttpClient(new FakeHttpHandler(_ => { calls++; return new HttpResponseMessage(HttpStatusCode.OK); })))
+            {
+                var pkgMgr = new PhoneAppPackageManager(pathProvider, unusedClient);
+                var sel = new PhoneBootstrapAppSelection("chrome", "com.android.chrome", "Google Chrome", "131.0", 131, "");
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => pkgMgr.EnsureApkAvailableAsync(sel));
+                Assert.Contains("Google Chrome", ex.Message, StringComparison.Ordinal);
+                Assert.Equal(0, calls);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PhoneAppPackageManager_FindsSharedPackageInStoreFolder_AndPurgesCorruptedCache()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"apk-shared-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var pathProvider = new ProfileStoragePathProvider(tempRoot);
+            var httpCalls = 0;
+            using var httpClient = new HttpClient(new FakeHttpHandler(_ => { httpCalls++; return new HttpResponseMessage(HttpStatusCode.NotFound); }));
+            var pkgMgr = new PhoneAppPackageManager(pathProvider, httpClient);
+
+            // Seed corrupted HTML inside version cache so EnsureApkAvailableAsync purges it and falls back to shared store!
+            var corruptedCache = pkgMgr.GetCacheApkPath("com.android.chrome", "131.0");
+            Directory.CreateDirectory(Path.GetDirectoryName(corruptedCache)!);
+            await File.WriteAllTextAsync(corruptedCache, "<html>blocked</html>");
+
+            var sharedXapk = Path.Combine(pkgMgr.GetPackageApkDirectory("com.android.chrome"), "Chrome-131.xapk");
+            await File.WriteAllBytesAsync(sharedXapk, CreateValidZipPayload());
+
+            var sel = new PhoneBootstrapAppSelection("chrome", "com.android.chrome", "Google Chrome", "131.0", 131, "");
+            var resolved = await pkgMgr.EnsureApkAvailableAsync(sel);
+
+            Assert.Equal(sharedXapk, resolved);
+            Assert.False(File.Exists(corruptedCache));
+            Assert.Equal(0, httpCalls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PhoneManagerService_InstallsBootstrapAppsOnce_ReportsSummary_AndRetriesFailedApps()
     {
         await using var db = new SqliteTestDatabase();
         await db.InitializeAsync();
@@ -196,13 +335,14 @@ public sealed class PhoneBootstrapAndRamModeTests
         {
             var pathProvider = new ProfileStoragePathProvider(tempRoot);
             var fakeApk = Path.Combine(tempRoot, "app.apk");
-            await File.WriteAllBytesAsync(fakeApk, [0x50, 0x4B, 0x03, 0x04]);
+            await File.WriteAllBytesAsync(fakeApk, CreateValidZipPayload());
 
+            var failFacebook = true;
             var installCalls = new List<string>();
             var fakeProvider = new FakeBootstrapRedroidProvider(req =>
             {
                 installCalls.Add(req.PackageId);
-                if (req.PackageId == "com.facebook.katana")
+                if (req.PackageId == "com.facebook.katana" && failFacebook)
                 {
                     throw new InvalidOperationException("Failure [INSTALL_FAILED_NO_MATCHING_ABIS]");
                 }
@@ -221,8 +361,8 @@ public sealed class PhoneBootstrapAndRamModeTests
                 [new SimulatedPhoneProvider(pathProvider), fakeProvider, .. Stage2StubPhoneProvider.CreateAll()],
                 appPackageManager: pkgMgr);
 
-            var progressMessages = new List<string>();
-            manager.BootstrapProgressChanged += (_, e) => progressMessages.Add(e.Message);
+            var progressEvents = new List<PhoneBootstrapProgressEventArgs>();
+            manager.BootstrapProgressChanged += (_, e) => progressEvents.Add(e);
 
             var phone = await manager.CreateAsync(new CreatePhoneProfileRequest
             {
@@ -232,8 +372,8 @@ public sealed class PhoneBootstrapAndRamModeTests
                 RamMode = PhoneRamOptimizationMode.UltraLowRam,
                 BootstrapApps =
                 [
-                    new("facebook", "com.facebook.katana", "Facebook", "493.0", 493, "https://example.com/fb.apk", fakeApk),
-                    new("apkpure", "com.apkpure.aegon", "APKPure", "3.20.38", 320, "https://example.com/apk.apk", fakeApk),
+                    new("facebook", "com.facebook.katana", "Facebook", "493.0", 493, "", fakeApk),
+                    new("apkpure", "com.apkpure.aegon", "APKPure", "latest", 320, "", fakeApk),
                 ],
             });
 
@@ -241,17 +381,36 @@ public sealed class PhoneBootstrapAndRamModeTests
             var session = await manager.StartAsync(phone.Id);
             Assert.Equal(PhoneStatus.Running, session.Status);
             Assert.Equal(["com.facebook.katana", "com.apkpure.aegon"], installCalls);
-            Assert.Contains(progressMessages, m => m.Contains("build-redroid-arm.sh", StringComparison.Ordinal));
+
+            var summary1 = manager.GetLastBootstrapSummary(phone.Id);
+            Assert.NotNull(summary1);
+            Assert.Equal(2, summary1!.TotalCount);
+            Assert.Equal(1, summary1.SucceededCount);
+            Assert.Equal(1, summary1.FailedCount);
+            Assert.True(summary1.HasFailures);
+            Assert.Contains("Đã cài xong 1/2", summary1.FormatSummaryMessage(), StringComparison.Ordinal);
+            Assert.Contains("Facebook", summary1.FormatSummaryMessage(), StringComparison.Ordinal);
+            Assert.Contains("build-redroid-arm.sh", summary1.FormatSummaryMessage(), StringComparison.Ordinal);
+            Assert.Contains(progressEvents, e => e.IsCompleted && e.IsError && e.SucceededCount == 1 && e.FailedCount == 1);
 
             var reloaded = await manager.GetByIdAsync(phone.Id);
             Assert.Single(reloaded!.InstalledBootstrapApps);
             Assert.Equal("com.apkpure.aegon", reloaded.InstalledBootstrapApps[0].PackageId);
 
-            // Second start: skips APKPure (already installed), retries only Facebook.
+            // Retry while running: skips APKPure, retries only Facebook and succeeds!
+            installCalls.Clear();
+            failFacebook = false;
+            var retrySummary = await manager.RetryBootstrapAppsAsync(phone.Id);
+            Assert.Equal(["com.facebook.katana"], installCalls);
+            Assert.Equal(1, retrySummary.SucceededCount);
+            Assert.Equal(0, retrySummary.FailedCount);
+            Assert.False(retrySummary.HasFailures);
+
+            // Second start: all installed, nothing left to install.
             await manager.StopAsync(phone.Id);
             installCalls.Clear();
             await manager.StartAsync(phone.Id);
-            Assert.Equal(["com.facebook.katana"], installCalls);
+            Assert.Empty(installCalls);
         }
         finally
         {

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
@@ -414,6 +415,81 @@ public sealed class RedroidDockerPhoneProviderTests
         Assert.Contains("androidboot.redroid_width=720", overrideJoined, StringComparison.Ordinal);
         Assert.Contains("androidboot.redroid_height=1280", overrideJoined, StringComparison.Ordinal);
         Assert.Contains("androidboot.redroid_dpi=320", overrideJoined, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TranslateAdbInstallError_TranslatesCommonErrorsToVietnamese()
+    {
+        Assert.Contains("libndk_translation", RedroidDockerPhoneProvider.TranslateAdbInstallError("Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries]"), StringComparison.Ordinal);
+        Assert.Contains("INSTALL_PARSE_FAILED_NOT_APK", RedroidDockerPhoneProvider.TranslateAdbInstallError("Failure [INSTALL_PARSE_FAILED_NOT_APK]"), StringComparison.Ordinal);
+        Assert.Contains("dung lượng trống", RedroidDockerPhoneProvider.TranslateAdbInstallError("INSTALL_FAILED_INSUFFICIENT_STORAGE"), StringComparison.Ordinal);
+        Assert.Contains("phiên bản mới hơn", RedroidDockerPhoneProvider.TranslateAdbInstallError("INSTALL_FAILED_VERSION_DOWNGRADE"), StringComparison.Ordinal);
+        Assert.Contains(".xapk", RedroidDockerPhoneProvider.TranslateAdbInstallError("INSTALL_FAILED_MISSING_SPLIT"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InstallAppAsync_SupportsXapkSplitApks_UsingInstallSessionAndCleansTemp()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"redroid-xapk-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var xapkPath = Path.Combine(tempRoot, "bundle.xapk");
+            using (var zip = ZipFile.Open(xapkPath, ZipArchiveMode.Create))
+            {
+                foreach (var entryName in new[] { "base.apk", "split_config.x86_64.apk" })
+                {
+                    var entry = zip.CreateEntry(entryName);
+                    await using var s = entry.Open();
+                    await s.WriteAsync(new byte[] { 0x50, 0x4B, 0x03, 0x04, 0x10, 0x20 });
+                }
+            }
+
+            var recorded = new List<string>();
+            var runner = new FakeCommandRunner((_, args) =>
+            {
+                var line = string.Join(' ', args);
+                recorded.Add(line);
+                if (line.Contains("getprop sys.boot_completed", StringComparison.Ordinal)) return OkText("1");
+                if (line.Contains("pm install-create", StringComparison.Ordinal)) return OkText("Success: created install session [98765]");
+                if (line.Contains("pm install-write", StringComparison.Ordinal)) return OkText("Success: streamed 6 bytes");
+                if (line.Contains("pm install-commit", StringComparison.Ordinal)) return OkText("Success");
+                return OkText("ok");
+            });
+
+            var provider = new RedroidDockerPhoneProvider(
+                new ProfileStoragePathProvider(tempRoot),
+                runner,
+                isLinuxPredicate: () => true,
+                binderExistsPredicate: () => true,
+                isPortAvailablePredicate: _ => true,
+                bootPollInterval: TimeSpan.FromMilliseconds(1));
+
+            var phone = new PhoneProfile
+            {
+                Name = "XAPK Phone",
+                OsType = PhoneOsType.Android,
+                ProviderId = BuiltInPhoneProviders.RedroidDockerId,
+                DataDirectory = Path.Combine(tempRoot, "phones", "xapk"),
+                DeviceSpec = new MobileDeviceSpecGenerator().Generate(PhoneOsType.Android, seed: 44),
+            };
+            await provider.StartAsync(phone);
+
+            recorded.Clear();
+            var installed = await provider.InstallAppAsync(
+                phone.Id,
+                new PhoneInstallAppRequest("com.example.split", "Split App", "1.0", xapkPath));
+            Assert.Equal("com.example.split", installed.PackageId);
+            Assert.Contains(recorded, c => c.Contains("pm install-create -r", StringComparison.Ordinal));
+            Assert.Contains(recorded, c => c.Contains("pm install-write -S 6 98765 0.apk /data/local/tmp/split_install/0.apk", StringComparison.Ordinal));
+            Assert.Contains(recorded, c => c.Contains("pm install-write -S 6 98765 1.apk /data/local/tmp/split_install/1.apk", StringComparison.Ordinal));
+            Assert.Contains(recorded, c => c.Contains("pm install-commit 98765", StringComparison.Ordinal));
+            Assert.Contains(recorded, c => c.Contains("rm -rf /data/local/tmp/split_install", StringComparison.Ordinal));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
     }
 
     private static ExternalCommandResult OkText(string text) =>
