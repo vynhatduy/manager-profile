@@ -26,7 +26,7 @@ public sealed partial class Task51CloudPhoneUiTests
         var vm = env.CreateCloudPhonesViewModel();
         await vm.LoadAsync();
         Assert.True(vm.IsEmpty);
-        Assert.Equal(5, vm.Providers.Count);
+        Assert.Equal(6, vm.Providers.Count);
 
         // Quick create Android & iOS (auto UUID v4 names, Simulated provider).
         await vm.QuickCreateAndroidCommand.ExecuteAsync(null);
@@ -267,6 +267,53 @@ public sealed partial class Task51CloudPhoneUiTests
             Assert.Contains("x:DataType=", content, StringComparison.Ordinal);
         }
 
+        // Verify Editor lists RedroidDocker as ready for Android and hides it for iOS.
+        await env.PhoneManager.CreateAsync(new CreatePhoneProfileRequest { Name = "tmp", OsType = PhoneOsType.Android });
+        var editorCheck = new PhoneEditorViewModel(env.PhoneManager, env.SpecGenerator, env.Proxies, env.Groups, env.Tags);
+        await editorCheck.OpenForCreateAsync(PhoneOsType.Android);
+        Assert.Contains(editorCheck.AvailableProviders, p => p.Value == BuiltInPhoneProviders.RedroidDockerId && p.Label.Contains("Sẵn sàng", StringComparison.Ordinal));
+        editorCheck.SelectOsIosCommand.Execute(null);
+        Assert.DoesNotContain(editorCheck.AvailableProviders, p => p.Value == BuiltInPhoneProviders.RedroidDockerId);
+
+        // Save Redroid settings via CloudPhonesViewModel.
+        var redroidItem = cloudPhonesVm.Providers.First(p => p.ProviderType == PhoneProviderType.RedroidDocker);
+        Assert.True(redroidItem.IsRedroid);
+        Assert.True(redroidItem.IsReady);
+        redroidItem.RedroidImageName = "redroid/redroid:13.0.0-latest";
+        redroidItem.RedroidGpuMode = "host";
+        await cloudPhonesVm.SaveProviderSettingsCommand.ExecuteAsync(redroidItem);
+        Assert.True(redroidItem.HasSaveStatus);
+        var persistedRedroid = await env.PhoneProviders.GetByIdAsync(BuiltInPhoneProviders.RedroidDockerId);
+        var parsedRedroidSettings = RedroidProviderSettings.FromJson(persistedRedroid!.CredentialsJson);
+        Assert.Equal("redroid/redroid:13.0.0-latest", parsedRedroidSettings.ImageName);
+        Assert.Equal("host", parsedRedroidSettings.GpuMode);
+
+        // Validate polling interval & non-overlapping guard on VirtualPhoneScreenViewModel.
+        var slowCapture = new SlowCapturePhoneManager(env.PhoneManager);
+        var redroidPhone = new PhoneProfile
+        {
+            Id = Guid.NewGuid(),
+            Name = "Slow Redroid",
+            OsType = PhoneOsType.Android,
+            ProviderId = BuiltInPhoneProviders.RedroidDockerId,
+            DeviceSpec = env.SpecGenerator.Generate(PhoneOsType.Android, seed: 5),
+        };
+        using var redroidScreenVm = new VirtualPhoneScreenViewModel(
+            redroidPhone,
+            slowCapture,
+            enableAutoPolling: false,
+            apkFilePicker: () => Task.FromResult<string?>("/tmp/test-app.apk"));
+        Assert.True(redroidScreenVm.IsRedroidProvider);
+        Assert.Equal(TimeSpan.FromMilliseconds(400), redroidScreenVm.PollingInterval);
+
+        var t1 = redroidScreenVm.RefreshScreenAndStateAsync();
+        var t2 = redroidScreenVm.RefreshScreenAndStateAsync();
+        await Task.WhenAll(t1, t2);
+        Assert.Equal(1, slowCapture.MaxConcurrentCaptures);
+
+        await redroidScreenVm.BrowseApkCommand.ExecuteAsync(null);
+        Assert.Equal("/tmp/test-app.apk", redroidScreenVm.ApkFilePath);
+
         // Validate new InputValidationHelper validators.
         Assert.NotEmpty(InputValidationHelper.ValidateLatitude("91", out _));
         Assert.Empty(InputValidationHelper.ValidateLatitude("10.8231", out var lat));
@@ -300,6 +347,52 @@ public sealed partial class Task51CloudPhoneUiTests
     [GeneratedRegex(@"(?:Background|Foreground|BorderBrush|Fill|Stroke)\s*=\s*""#[0-9A-Fa-f]{3,8}""")]
     private static partial Regex HardcodedColorAttributeRegex();
 
+    private sealed class SlowCapturePhoneManager(IPhoneManagerService inner) : IPhoneManagerService
+    {
+        private int _inFlight;
+        public int MaxConcurrentCaptures { get; private set; }
+
+        public async Task<PhoneScreenCaptureResult> CaptureScreenAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var now = Interlocked.Increment(ref _inFlight);
+            if (now > MaxConcurrentCaptures) MaxConcurrentCaptures = now;
+            try
+            {
+                await Task.Delay(50, cancellationToken);
+                return new PhoneScreenCaptureResult(PngSignature, 1080, 2340, PhoneScreenOrientation.Portrait, DateTimeOffset.UtcNow);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _inFlight);
+            }
+        }
+
+        public Task<PhoneTelemetry?> GetTelemetryAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<PhoneTelemetry?>(new PhoneTelemetry(10, 1000, 4096, 90, true, "WiFi", 5, 10));
+        public Task<IReadOnlyList<InstalledPhoneApp>> ListAppsAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<InstalledPhoneApp>>([]);
+        public Task<IReadOnlyList<PhoneEventLogEntry>> GetEventLogAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PhoneEventLogEntry>>([]);
+        public PhoneRuntimeSession? GetSession(Guid id) =>
+            new(id, PhoneProviderType.RedroidDocker, PhoneStatus.Running, "adb://127.0.0.1:15555", null, DateTimeOffset.UtcNow);
+
+        public Task<IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)>> GetProvidersAsync(CancellationToken ct = default) => inner.GetProvidersAsync(ct);
+        public Task<PhoneProviderTestResult> TestProviderConnectionAsync(Guid providerId, CancellationToken ct = default) => inner.TestProviderConnectionAsync(providerId, ct);
+        public Task<IReadOnlyList<PhoneProfile>> ListAsync(PhoneQueryFilter? filter = null, CancellationToken ct = default) => inner.ListAsync(filter, ct);
+        public Task<PhoneProfile?> GetByIdAsync(Guid id, CancellationToken ct = default) => inner.GetByIdAsync(id, ct);
+        public Task<PhoneProfile> CreateAsync(CreatePhoneProfileRequest request, CancellationToken ct = default) => inner.CreateAsync(request, ct);
+        public Task<PhoneProfile> UpdateAsync(Guid id, UpdatePhoneProfileRequest request, CancellationToken ct = default) => inner.UpdateAsync(id, request, ct);
+        public Task<PhoneProfile> CloneAsync(Guid id, string? newName = null, CancellationToken ct = default) => inner.CloneAsync(id, newName, ct);
+        public Task<bool> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default) => inner.DeleteAsync(id, force, ct);
+        public Task<PhoneRuntimeSession> StartAsync(Guid id, CancellationToken ct = default) => inner.StartAsync(id, ct);
+        public Task<bool> StopAsync(Guid id, CancellationToken ct = default) => inner.StopAsync(id, ct);
+        public Task<PhoneRuntimeSession> RebootAsync(Guid id, CancellationToken ct = default) => inner.RebootAsync(id, ct);
+        public Task<InstalledPhoneApp> InstallAppAsync(Guid id, PhoneInstallAppRequest request, CancellationToken ct = default) => inner.InstallAppAsync(id, request, ct);
+        public Task<bool> UninstallAppAsync(Guid id, string packageId, CancellationToken ct = default) => inner.UninstallAppAsync(id, packageId, ct);
+        public Task SendInputAsync(Guid id, PhoneInputCommand command, CancellationToken ct = default) => inner.SendInputAsync(id, command, ct);
+        public Task StopAllAsync(CancellationToken ct = default) => inner.StopAllAsync(ct);
+    }
+
     private sealed class PhoneUiTestEnv : IAsyncDisposable
     {
         private readonly string _tempDir;
@@ -308,6 +401,7 @@ public sealed partial class Task51CloudPhoneUiTests
         public SqliteProxyRepository Proxies { get; }
         public SqliteGroupRepository Groups { get; }
         public SqliteTagRepository Tags { get; }
+        public SqlitePhoneProviderRepository PhoneProviders { get; }
         public MobileDeviceSpecGenerator SpecGenerator { get; } = new();
         public PhoneManagerService PhoneManager { get; }
 
@@ -317,6 +411,7 @@ public sealed partial class Task51CloudPhoneUiTests
             SqliteProxyRepository proxies,
             SqliteGroupRepository groups,
             SqliteTagRepository tags,
+            SqlitePhoneProviderRepository phoneProviders,
             PhoneManagerService phoneManager)
         {
             _tempDir = tempDir;
@@ -324,6 +419,7 @@ public sealed partial class Task51CloudPhoneUiTests
             Proxies = proxies;
             Groups = groups;
             Tags = tags;
+            PhoneProviders = phoneProviders;
             PhoneManager = phoneManager;
         }
 
@@ -352,11 +448,11 @@ public sealed partial class Task51CloudPhoneUiTests
                 specGenerator,
                 adapters);
 
-            return new PhoneUiTestEnv(tempDir, factory, proxies, groups, tags, phoneManager);
+            return new PhoneUiTestEnv(tempDir, factory, proxies, groups, tags, phoneProviders, phoneManager);
         }
 
         public CloudPhonesViewModel CreateCloudPhonesViewModel() =>
-            new(PhoneManager, SpecGenerator, Proxies, Groups, Tags);
+            new(PhoneManager, SpecGenerator, Proxies, Groups, Tags, providerRepository: PhoneProviders);
 
         public async ValueTask DisposeAsync()
         {

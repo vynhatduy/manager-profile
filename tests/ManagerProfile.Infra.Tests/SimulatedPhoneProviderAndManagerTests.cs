@@ -148,7 +148,9 @@ public sealed class SimulatedPhoneProviderAndManagerTests : IAsyncLifetime
     public async Task Stage2StubProviders_ReturnClearVietnameseMessageWithoutCrashing()
     {
         var providers = await _manager.GetProvidersAsync();
-        var stubProviders = providers.Where(p => p.Config.ProviderType != PhoneProviderType.Simulated).ToArray();
+        var stubProviders = providers
+            .Where(p => p.Config.ProviderType is not PhoneProviderType.Simulated and not PhoneProviderType.RedroidDocker)
+            .ToArray();
         Assert.Equal(4, stubProviders.Length);
 
         foreach (var (config, _) in stubProviders)

@@ -1,4 +1,5 @@
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Models;
 
 namespace ManagerProfile.Core.Entities;
 
@@ -26,6 +27,7 @@ public static class BuiltInPhoneProviders
     public static readonly Guid LocalIosBoxId = Guid.Parse("11111111-1111-4111-8111-111111111103");
     public static readonly Guid CloudApiId = Guid.Parse("11111111-1111-4111-8111-111111111104");
     public static readonly Guid CustomHttpId = Guid.Parse("11111111-1111-4111-8111-111111111105");
+    public static readonly Guid RedroidDockerId = Guid.Parse("11111111-1111-4111-8111-111111111106");
 
     public static IReadOnlyList<PhoneProviderConfig> CreateDefaults(DateTimeOffset nowUtc) =>
     [
@@ -91,6 +93,19 @@ public static class BuiltInPhoneProviders
             CredentialsJson = "{}",
             IsBuiltIn = true,
             IsEnabled = false,
+            CreatedAtUtc = nowUtc,
+            UpdatedAtUtc = nowUtc,
+        },
+        new PhoneProviderConfig
+        {
+            Id = RedroidDockerId,
+            Name = "Android Docker (Redroid)",
+            ProviderType = PhoneProviderType.RedroidDocker,
+            SupportedOs = PhoneOsSupport.Android,
+            BaseUrl = "docker://local",
+            CredentialsJson = new RedroidProviderSettings().ToJson(),
+            IsBuiltIn = true,
+            IsEnabled = true,
             CreatedAtUtc = nowUtc,
             UpdatedAtUtc = nowUtc,
         },

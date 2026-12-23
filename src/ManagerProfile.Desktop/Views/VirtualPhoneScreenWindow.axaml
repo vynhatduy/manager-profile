@@ -281,6 +281,29 @@
                                             <TextBlock Text="Cài đặt App" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
+
+                                    <Border IsVisible="{Binding IsRedroidProvider}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="0,1,0,0"
+                                            Padding="0,8,0,0"
+                                            Margin="0,4,0,0">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Cài file .apk thật (Redroid)" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                <TextBox Grid.Column="0" Text="{Binding ApkFilePath}" Watermark="Đường dẫn file .apk..." IsReadOnly="True" FontSize="11" />
+                                                <Button Grid.Column="1" Classes="hw-btn" Content="Chọn file .apk..." Command="{Binding BrowseApkCommand}" />
+                                            </Grid>
+                                            <Button Content="Cài đặt APK"
+                                                    Command="{Binding InstallApkCommand}"
+                                                    Background="{DynamicResource TealBgBrush}"
+                                                    Foreground="{DynamicResource TealBrush}"
+                                                    BorderThickness="0"
+                                                    CornerRadius="8"
+                                                    MinHeight="32"
+                                                    HorizontalAlignment="Stretch"
+                                                    FontWeight="SemiBold" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 

@@ -20,6 +20,13 @@ public sealed partial class PhoneProviderItemViewModel : ObservableObject
         if (capabilities.SupportsInputControl) badges.Add("Input");
         if (capabilities.SupportsFileTransfer) badges.Add("Files");
         CapabilitySummary = badges.Count > 0 ? string.Join(" • ", badges) : "Cơ bản";
+
+        if (config.ProviderType == PhoneProviderType.RedroidDocker)
+        {
+            var redroid = RedroidProviderSettings.FromJson(config.CredentialsJson);
+            _redroidImageName = redroid.ImageName;
+            _redroidGpuMode = redroid.GpuMode;
+        }
     }
 
     public PhoneProviderConfig Config { get; }
@@ -30,7 +37,10 @@ public sealed partial class PhoneProviderItemViewModel : ObservableObject
     public PhoneProviderType ProviderType => Config.ProviderType;
     public bool IsEnabled => Config.IsEnabled;
     public bool IsSimulated => Config.ProviderType == PhoneProviderType.Simulated;
-    public string StatusBadge => IsSimulated && IsEnabled ? "Sẵn sàng" : "Giai đoạn 2";
+    public bool IsRedroid => Config.ProviderType == PhoneProviderType.RedroidDocker;
+    public bool IsReady => IsEnabled && (IsSimulated || IsRedroid);
+    public string StatusBadge => IsReady ? "Sẵn sàng" : "Giai đoạn 2";
+    public IReadOnlyList<string> RedroidGpuModes { get; } = ["guest", "host"];
     public string OsSupportLabel => Config.SupportedOs switch
     {
         PhoneOsSupport.Android => "Android",
@@ -39,6 +49,18 @@ public sealed partial class PhoneProviderItemViewModel : ObservableObject
     };
 
     public string CapabilitySummary { get; }
+
+    [ObservableProperty]
+    private string _redroidImageName = RedroidProviderSettings.DefaultImageName;
+
+    [ObservableProperty]
+    private string _redroidGpuMode = RedroidProviderSettings.DefaultGpuMode;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSaveStatus))]
+    private string _saveStatusMessage = string.Empty;
+
+    public bool HasSaveStatus => !string.IsNullOrWhiteSpace(SaveStatusMessage);
 
     [ObservableProperty]
     private bool _isTesting;

@@ -11,6 +11,7 @@ namespace ManagerProfile.Desktop.ViewModels;
 public sealed partial class CloudPhonesViewModel : ViewModelBase
 {
     private readonly IPhoneManagerService _phoneManager;
+    private readonly IPhoneProviderRepository? _providerRepository;
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
     private readonly IProxyRepository _proxyRepository;
@@ -27,7 +28,8 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         IProxyRepository proxyRepository,
         IGroupRepository groupRepository,
         ITagRepository tagRepository,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IPhoneProviderRepository? providerRepository = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -36,6 +38,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(tagRepository);
 
         _phoneManager = phoneManager;
+        _providerRepository = providerRepository;
         _proxyRepository = proxyRepository;
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
@@ -476,6 +479,31 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
 
     [RelayCommand]
     public void CloseProvidersDialog() => IsProvidersDialogOpen = false;
+
+    [RelayCommand]
+    public async Task SaveProviderSettingsAsync(PhoneProviderItemViewModel? item)
+    {
+        if (item is null || !item.IsRedroid) return;
+        if (_providerRepository is null)
+        {
+            item.SaveStatusMessage = "Chưa cấu hình repository nhà cung cấp.";
+            return;
+        }
+
+        var settings = RedroidProviderSettings.FromJson(item.Config.CredentialsJson);
+        settings.ImageName = item.RedroidImageName?.Trim() ?? string.Empty;
+        settings.GpuMode = item.RedroidGpuMode?.Trim().ToLowerInvariant() ?? RedroidProviderSettings.DefaultGpuMode;
+        var errors = settings.Validate();
+        if (errors.Count > 0)
+        {
+            item.SaveStatusMessage = string.Join(" ", errors);
+            return;
+        }
+
+        item.Config.CredentialsJson = settings.ToJson();
+        await _providerRepository.UpdateAsync(item.Config).ConfigureAwait(false);
+        _dispatchToUi(() => item.SaveStatusMessage = $"Đã lưu cấu hình Redroid ({settings.ImageName}, GPU={settings.GpuMode}).");
+    }
 
     [RelayCommand]
     public async Task TestProviderAsync(PhoneProviderItemViewModel? item)

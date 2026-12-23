@@ -64,6 +64,15 @@ public sealed record PhoneProviderCapabilities(
             SupportsScreenStream: true,
             SupportsInputControl: true,
             SupportsFileTransfer: false),
+        PhoneProviderType.RedroidDocker => new(
+            SupportsAndroid: true,
+            SupportsIos: false,
+            SupportsProxyInjection: true,
+            SupportsHardwareSpoofing: true,
+            SupportsAppInstall: true,
+            SupportsScreenStream: true,
+            SupportsInputControl: true,
+            SupportsFileTransfer: true),
         _ => new(false, false, false, false, false, false, false, false),
     };
 

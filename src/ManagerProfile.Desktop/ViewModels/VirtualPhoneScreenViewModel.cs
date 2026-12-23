@@ -15,6 +15,7 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
     private readonly Action<Action> _dispatchToUi;
     private readonly Func<string, Task<bool>>? _clipboardWriter;
     private readonly Func<byte[], string, Task<bool>>? _pngFileSaver;
+    private readonly Func<Task<string?>>? _apkFilePicker;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private CancellationTokenSource? _pollingCts;
     private bool _disposed;
@@ -25,7 +26,8 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
         Action<Action>? dispatchToUi = null,
         Func<string, Task<bool>>? clipboardWriter = null,
         Func<byte[], string, Task<bool>>? pngFileSaver = null,
-        bool enableAutoPolling = true)
+        bool enableAutoPolling = true,
+        Func<Task<string?>>? apkFilePicker = null)
     {
         ArgumentNullException.ThrowIfNull(phone);
         ArgumentNullException.ThrowIfNull(phoneManager);
@@ -36,10 +38,16 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
         _dispatchToUi = dispatchToUi ?? (action => action());
         _clipboardWriter = clipboardWriter;
         _pngFileSaver = pngFileSaver;
+        _apkFilePicker = apkFilePicker;
         _status = phone.Status;
         _screenWidth = phone.DeviceSpec.ScreenWidth > 0 ? phone.DeviceSpec.ScreenWidth : 1080;
         _screenHeight = phone.DeviceSpec.ScreenHeight > 0 ? phone.DeviceSpec.ScreenHeight : 2340;
-        _controlEndpoint = _phoneManager.GetSession(phone.Id)?.ControlEndpoint ?? $"sim://127.0.0.1/{phone.Id:D}";
+        var session = _phoneManager.GetSession(phone.Id);
+        IsRedroidProvider = phone.ProviderId == BuiltInPhoneProviders.RedroidDockerId ||
+                            session?.ProviderType == PhoneProviderType.RedroidDocker;
+        PollingInterval = IsRedroidProvider ? TimeSpan.FromMilliseconds(400) : TimeSpan.FromMilliseconds(1500);
+        _controlEndpoint = session?.ControlEndpoint ??
+                           (IsRedroidProvider ? "adb://127.0.0.1" : $"sim://127.0.0.1/{phone.Id:D}");
 
         if (enableAutoPolling)
         {
@@ -49,6 +57,8 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
 
     public PhoneProfile Phone { get; }
     public Guid PhoneId { get; }
+    public bool IsRedroidProvider { get; }
+    public TimeSpan PollingInterval { get; }
     public string WindowTitle => $"{Phone.Name} — {Phone.DeviceSpec.DeviceName} ({Phone.OsType} {Phone.DeviceSpec.OsVersion})";
     public string DeviceSubtitle => $"{Phone.DeviceSpec.Brand} {Phone.DeviceSpec.DeviceName} • {Phone.DeviceSpec.Chipset} • {Phone.OsType} {Phone.DeviceSpec.OsVersion}";
     public string OsIconPath => Phone.OsType == PhoneOsType.iOS ? AppIconCatalog.OsIos : AppIconCatalog.OsAndroid;
@@ -114,6 +124,9 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
 
     [ObservableProperty]
     private string _newAppVersion = "1.0.0";
+
+    [ObservableProperty]
+    private string _apkFilePath = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasInstallAppError))]
@@ -321,6 +334,52 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
     public void ToggleSidePanel() => IsSidePanelExpanded = !IsSidePanelExpanded;
 
     [RelayCommand]
+    public async Task BrowseApkAsync()
+    {
+        if (_apkFilePicker is null) return;
+        var selected = await _apkFilePicker().ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(selected))
+        {
+            _dispatchToUi(() =>
+            {
+                ApkFilePath = selected;
+                InstallAppError = string.Empty;
+            });
+        }
+    }
+
+    [RelayCommand]
+    public async Task InstallApkAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ApkFilePath))
+        {
+            InstallAppError = "Vui lòng chọn file .apk trước khi cài đặt.";
+            return;
+        }
+
+        InstallAppError = string.Empty;
+        try
+        {
+            var path = ApkFilePath.Trim();
+            var pkgName = Path.GetFileNameWithoutExtension(path);
+            var installed = await _phoneManager.InstallAppAsync(
+                PhoneId,
+                new PhoneInstallAppRequest(pkgName, pkgName, "APK", path)).ConfigureAwait(false);
+
+            _dispatchToUi(() =>
+            {
+                ApkFilePath = string.Empty;
+                StatusMessage = $"Đã cài đặt APK '{installed.DisplayName}'.";
+            });
+            await RefreshScreenAndStateAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => InstallAppError = ex.Message);
+        }
+    }
+
+    [RelayCommand]
     public async Task InstallAppAsync()
     {
         var pkgError = InputValidationHelper.ValidatePackageId(NewAppPackageId);
@@ -388,7 +447,7 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
         var token = _pollingCts.Token;
         _ = Task.Run(async () =>
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1500));
+            using var timer = new PeriodicTimer(PollingInterval);
             try
             {
                 while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))

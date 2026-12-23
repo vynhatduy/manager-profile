@@ -29,6 +29,7 @@ public enum PhoneProviderType
     LocalIosBox = 2,
     CloudApi = 3,
     CustomHttp = 4,
+    RedroidDocker = 5,
 }
 
 public enum PhoneInputCommandType
