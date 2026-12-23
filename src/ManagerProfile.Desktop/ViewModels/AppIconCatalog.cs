@@ -8,6 +8,7 @@ public static class AppIconCatalog
 {
     // Sidebar Navigation & Theme
     public const string NavProfiles = "M4,4 H11 V11 H4 Z M13,4 H20 V11 H13 Z M4,13 H11 V20 H4 Z M13,13 H20 V20 H13 Z";
+    public const string NavCloudPhones = "M7,2 H17 A2,2 0 0,1 19,4 V20 A2,2 0 0,1 17,22 H7 A2,2 0 0,1 5,20 V4 A2,2 0 0,1 7,2 Z M10.5,18.5 H13.5 M8,6 H16";
     public const string NavProxies = "M12,2 A10,10 0 1,0 12.01,2 Z M4,9 H20 M4,15 H20 M12,2 C9.5,5.5 8.5,8.7 8.5,12 C8.5,15.3 9.5,18.5 12,22 C14.5,18.5 15.5,15.3 15.5,12 C15.5,8.7 14.5,5.5 12,2 Z";
     public const string NavExtensions = "M10,3 A2,2 0 0,1 14,3 V5 H18 A1,1 0 0,1 19,6 V10 H21 A2,2 0 0,1 21,14 H19 V18 A1,1 0 0,1 18,19 H14 V17 A2,2 0 0,0 10,17 V19 H6 A1,1 0 0,1 5,18 V14 H3 A2,2 0 0,1 3,10 H5 V6 A1,1 0 0,1 6,5 H10 Z";
     public const string NavBrowserCores = "M12,2 L20.5,7 V17 L12,22 L3.5,17 V7 Z M12,2 V12 M20.5,7 L12,12 L3.5,7 M12,12 V22";
@@ -64,4 +65,21 @@ public static class AppIconCatalog
     public const string Info = "M12,2 A10,10 0 1,0 12.01,2 Z M12,11 V16 M12,8 H12.01";
     public const string InboxEmpty = "M3,13 L6,5 H18 L21,13 V20 H3 Z M3,13 H8 L10,16 H14 L16,13 H21";
     public const string EmptyBrowserIllustration = "M6,22 H54 A4,4 0 0,1 58,26 V54 A4,4 0 0,1 54,58 H6 A4,4 0 0,1 2,54 V26 A4,4 0 0,1 6,22 Z M2,32 H58 M10,27 H12 M16,27 H18 M22,27 H24 M38,18 L60,6 L50,24 L45,18 Z M45,18 L52,13";
+
+    // Cloud Phone & Virtual Screen Icons
+    public const string OsAndroid = "M17.6,9.48 L19.44,6.3 C19.55,6.1 19.48,5.84 19.28,5.72 C19.08,5.6 18.82,5.68 18.7,5.88 L16.84,9.1 C15.38,8.44 13.74,8.07 12,8.07 C10.26,8.07 8.62,8.44 7.16,9.1 L5.3,5.88 C5.18,5.68 4.92,5.6 4.72,5.72 C4.52,5.84 4.45,6.1 4.56,6.3 L6.4,9.48 C3.3,11.16 1.2,14.26 1,17.9 H23 C22.8,14.26 20.7,11.16 17.6,9.48 Z M7,15 A1,1 0 1,1 7.01,15 Z M17,15 A1,1 0 1,1 17.01,15 Z";
+    public const string OsIos = "M16.5,12.8 C16.5,10.2 18.6,9 18.7,8.9 C17.5,7.1 15.6,6.9 14.9,6.8 C13.3,6.6 11.8,7.7 11,7.7 C10.2,7.7 9,6.8 7.7,6.8 C6,6.8 4.4,7.8 3.6,9.3 C1.8,12.4 3.1,17 4.9,19.5 C5.7,20.7 6.8,22.1 8.1,22 C9.4,21.9 9.9,21.2 11.5,21.2 C13.1,21.2 13.5,22 14.9,22 C16.3,22 17.2,20.8 18,19.6 C19,18.1 19.4,16.7 19.4,16.6 C19.4,16.6 16.5,15.5 16.5,12.8 Z M14,5.1 C14.7,4.2 15.2,3 15.1,1.8 C14,1.8 12.7,2.5 11.9,3.4 C11.2,4.2 10.6,5.4 10.8,6.6 C12,6.7 13.2,6 14,5.1 Z";
+    public const string ScreenControl = "M3,5 A2,2 0 0,1 5,3 H19 A2,2 0 0,1 21,5 V15 A2,2 0 0,1 19,17 H5 A2,2 0 0,1 3,15 Z M8,21 H16 M12,17 V21";
+    public const string RotateScreen = "M16.5,3 H21 V7.5 M21,3 C17.5,3 14.5,4.6 12.6,7.1 M7,11 H17 A2,2 0 0,1 19,13 V19 A2,2 0 0,1 17,21 H7 A2,2 0 0,1 5,19 V13 A2,2 0 0,1 7,11 Z";
+    public const string KeyHome = "M12,5 A7,7 0 1,0 12.01,5 Z";
+    public const string KeyBack = "M17,5 L7,12 L17,19 Z";
+    public const string KeyRecents = "M6,6 H18 V18 H6 Z";
+    public const string PackageApp = "M12,2 L21,7 V17 L12,22 L3,17 V7 Z M3,7 L12,12 L21,7 M12,12 V22 M7.5,4.5 L16.5,9.5";
+    public const string Camera = "M4,7 H7 L9,4 H15 L17,7 H20 A2,2 0 0,1 22,9 V18 A2,2 0 0,1 20,20 H4 A2,2 0 0,1 2,18 V9 A2,2 0 0,1 4,7 Z M12,10 A3.5,3.5 0 1,0 12.01,10 Z";
+    public const string Battery = "M3,7 H19 A1,1 0 0,1 20,8 V16 A1,1 0 0,1 19,17 H3 A1,1 0 0,1 2,16 V8 A1,1 0 0,1 3,7 Z M22,10 V14 M6,10 H15 V14 H6 Z";
+    public const string Signal = "M3,18 V15 M8,18 V12 M13,18 V9 M18,18 V5";
+    public const string Power = "M12,2 V12 M6.2,6.2 A8,8 0 1,0 17.8,6.2";
+    public const string VolumeUp = "M11,5 L6,9 H2 V15 H6 L11,19 Z M15.5,8.5 A5,5 0 0,1 15.5,15.5 M18.5,6 A9,9 0 0,1 18.5,18";
+    public const string VolumeDown = "M11,5 L6,9 H2 V15 H6 L11,19 Z M15.5,9 A4.5,4.5 0 0,1 15.5,15";
+    public const string ServerBox = "M4,4 H20 V10 H4 Z M4,14 H20 V20 H4 Z M8,7 H8.01 M8,17 H8.01 M12,7 H17 M12,17 H17";
 }

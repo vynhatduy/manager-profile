@@ -21,7 +21,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ExtensionsViewModel? extensionsViewModel = null,
         SettingsViewModel? settingsViewModel = null,
         Action<Action>? dispatchToUi = null,
-        AutomationViewModel? automationViewModel = null)
+        AutomationViewModel? automationViewModel = null,
+        CloudPhonesViewModel? cloudPhonesViewModel = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         ArgumentNullException.ThrowIfNull(dashboard);
@@ -30,11 +31,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         PlatformName = platformName;
         _settingsRepository = settingsRepository;
         Dashboard = dashboard;
+        CloudPhonesPage = cloudPhonesViewModel;
         ProxiesPage = proxiesViewModel;
         ExtensionsPage = extensionsViewModel;
         AutomationPage = automationViewModel;
         SettingsPage = settingsViewModel;
         _dispatchToUi = dispatchToUi ?? (action => action());
+
+        if (CloudPhonesPage is not null)
+        {
+            CloudPhonesPage.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(CloudPhonesViewModel.RunningCount) or nameof(CloudPhonesViewModel.TotalCount))
+                {
+                    OnPropertyChanged(nameof(RunningPhoneCount));
+                    OnPropertyChanged(nameof(TotalPhoneCount));
+                    OnPropertyChanged(nameof(PhonesStatsText));
+                }
+            };
+        }
 
         ProxiesPlaceholder = new PlaceholderSectionViewModel(
             NavigationSection.Proxies,
@@ -65,6 +80,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string DatabasePath { get; }
 
     public ProfilesDashboardViewModel Dashboard { get; }
+    public CloudPhonesViewModel? CloudPhonesPage { get; }
     public ProxiesViewModel? ProxiesPage { get; }
     public ExtensionsViewModel? ExtensionsPage { get; }
     public AutomationViewModel? AutomationPage { get; }
@@ -75,6 +91,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProfilesSelected))]
+    [NotifyPropertyChangedFor(nameof(IsCloudPhonesSelected))]
     [NotifyPropertyChangedFor(nameof(IsProxiesSelected))]
     [NotifyPropertyChangedFor(nameof(IsExtensionsSelected))]
     [NotifyPropertyChangedFor(nameof(IsAutomationSelected))]
@@ -114,11 +131,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private string _statusMessage = "Đang khởi tạo cơ sở dữ liệu cục bộ...";
 
     public bool IsProfilesSelected => SelectedSection == NavigationSection.Profiles;
+    public bool IsCloudPhonesSelected => SelectedSection == NavigationSection.CloudPhones;
     public bool IsProxiesSelected => SelectedSection == NavigationSection.Proxies;
     public bool IsExtensionsSelected => SelectedSection == NavigationSection.Extensions;
     public bool IsAutomationSelected => SelectedSection == NavigationSection.Automation;
     public bool IsSettingsSelected => SelectedSection == NavigationSection.Settings;
-    public bool ShowPageHeader => SelectedSection != NavigationSection.Profiles;
+    public bool ShowPageHeader => SelectedSection is not NavigationSection.Profiles and not NavigationSection.CloudPhones;
+    public bool HasCloudPhonesPage => CloudPhonesPage is not null;
+    public int RunningPhoneCount => CloudPhonesPage?.RunningCount ?? 0;
+    public int TotalPhoneCount => CloudPhonesPage?.TotalCount ?? 0;
+    public string PhonesStatsText => $"{RunningPhoneCount}/{TotalPhoneCount}";
     public double SidebarWidth => IsSidebarCollapsed ? 64 : 220;
 
     public string AppVersionBadge => FormatVersionBadge(Assembly.GetExecutingAssembly().GetName().Version);
@@ -131,6 +153,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string PageTitle => SelectedSection switch
     {
         NavigationSection.Profiles => "Hồ sơ",
+        NavigationSection.CloudPhones => "Cloud Phone",
         NavigationSection.Proxies => "Kho Proxy",
         NavigationSection.Extensions => "Extensions",
         NavigationSection.Automation => "Automation & Nodes",
@@ -147,6 +170,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     public void NavigateProfiles() => NavigateTo(NavigationSection.Profiles);
+
+    [RelayCommand]
+    public void NavigateCloudPhones() => NavigateTo(NavigationSection.CloudPhones);
 
     [RelayCommand]
     public void NavigateProxies() => NavigateTo(NavigationSection.Proxies);
@@ -168,6 +194,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         CurrentPage = section switch
         {
             NavigationSection.Profiles => Dashboard,
+            NavigationSection.CloudPhones => CloudPhonesPage is not null ? CloudPhonesPage : Dashboard,
             NavigationSection.Proxies => ProxiesPage is not null ? ProxiesPage : ProxiesPlaceholder,
             NavigationSection.Extensions => ExtensionsPage is not null ? ExtensionsPage : ExtensionsPlaceholder,
             NavigationSection.Automation => AutomationPage is not null ? AutomationPage : SettingsPlaceholder,
@@ -179,6 +206,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         {
             case NavigationSection.Profiles:
                 _ = Dashboard.LoadAsync();
+                break;
+            case NavigationSection.CloudPhones when CloudPhonesPage is not null:
+                _ = CloudPhonesPage.LoadAsync();
                 break;
             case NavigationSection.Proxies when ProxiesPage is not null:
                 _ = ProxiesPage.LoadAsync();

@@ -7,6 +7,14 @@ public enum NavigationSection
     Extensions = 2,
     Automation = 4,
     Settings = 5,
+    CloudPhones = 6,
+}
+
+public enum PhoneDrawerSection
+{
+    Basic = 0,
+    Proxy = 1,
+    Hardware = 2,
 }
 
 public enum DashboardQuickTab

@@ -1,0 +1,93 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Models;
+
+namespace ManagerProfile.Desktop.ViewModels;
+
+public sealed partial class PhoneRowViewModel : ObservableObject
+{
+    public PhoneRowViewModel(
+        PhoneProfile model,
+        string providerName,
+        bool supportsScreenStream,
+        string groupName,
+        string tagsSummary,
+        string proxySummary,
+        int index)
+    {
+        Model = model;
+        Id = model.Id;
+        ProviderName = providerName;
+        SupportsScreenStream = supportsScreenStream;
+        GroupName = groupName;
+        TagsSummary = tagsSummary;
+        ProxySummary = proxySummary;
+        _index = index;
+        _status = model.Status;
+    }
+
+    public PhoneProfile Model { get; }
+    public Guid Id { get; }
+    public string Name => Model.Name;
+    public string ShortId => Id.ToString("N")[..8];
+    public PhoneOsType OsType => Model.OsType;
+    public bool IsAndroid => OsType == PhoneOsType.Android;
+    public bool IsIos => OsType == PhoneOsType.iOS;
+    public string OsLabel => OsType == PhoneOsType.iOS ? $"iOS {Model.DeviceSpec.OsVersion}" : $"Android {Model.DeviceSpec.OsVersion}";
+    public string OsIconPath => OsType == PhoneOsType.iOS ? AppIconCatalog.OsIos : AppIconCatalog.OsAndroid;
+    public string ModelSummary => string.IsNullOrWhiteSpace(Model.DeviceSpec.DeviceName)
+        ? Model.DeviceSpec.Model
+        : $"{Model.DeviceSpec.Brand} {Model.DeviceSpec.DeviceName}";
+    public string ResolutionSummary => $"{Model.DeviceSpec.ScreenWidth}×{Model.DeviceSpec.ScreenHeight} • {Model.DeviceSpec.RamGb}GB RAM";
+    public string ProviderName { get; }
+    public bool SupportsScreenStream { get; }
+    public string GroupName { get; }
+    public string TagsSummary { get; }
+    public string ProxySummary { get; }
+
+    [ObservableProperty]
+    private int _index;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRunning))]
+    [NotifyPropertyChangedFor(nameof(IsStopped))]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionIconPath))]
+    private PhoneStatus _status;
+
+    [ObservableProperty]
+    private string _telemetrySummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    public bool IsRunning => Status == PhoneStatus.Running;
+    public bool IsStopped => Status == PhoneStatus.Stopped;
+    public string StatusText => Status switch
+    {
+        PhoneStatus.Running => "Đang chạy",
+        PhoneStatus.Booting => "Đang khởi động",
+        PhoneStatus.Rebooting => "Đang khởi động lại",
+        PhoneStatus.Error => "Lỗi",
+        _ => "Đã dừng",
+    };
+
+    public string PrimaryActionLabel => IsRunning ? "Dừng" : "Mở";
+    public string PrimaryActionIconPath => IsRunning ? AppIconCatalog.Stop : AppIconCatalog.Play;
+
+    public void ApplyTelemetry(PhoneTelemetry? telemetry)
+    {
+        if (!IsRunning || telemetry is null)
+        {
+            TelemetrySummary = string.Empty;
+            return;
+        }
+
+        TelemetrySummary = $"Pin {telemetry.BatteryPercent}% • RAM {telemetry.RamUsedMb}/{telemetry.RamTotalMb} MB • {telemetry.NetworkType}";
+    }
+}

@@ -16,6 +16,7 @@ public partial class App : Application
     private AppServices? _services;
     private MainWindowViewModel? _viewModel;
     private DispatcherTimer? _telemetryTimer;
+    private readonly Dictionary<Guid, VirtualPhoneScreenWindow> _openPhoneWindows = new();
     private bool _shutdownStarted;
     private bool _shutdownCompleted;
 
@@ -99,6 +100,19 @@ public partial class App : Application
                 profilesFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục lưu hồ sơ"),
                 coresFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục gói tài nguyên trình duyệt"));
 
+            var cloudPhonesVm = new CloudPhonesViewModel(
+                services.PhoneManager,
+                services.MobileDeviceSpecGenerator,
+                services.Proxies,
+                services.Groups,
+                services.Tags,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+
+            cloudPhonesVm.ScreenRequested += (_, phone) =>
+                Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));
+            cloudPhonesVm.PhoneStopped += (_, phoneId) =>
+                Dispatcher.UIThread.Post(() => ClosePhoneScreen(phoneId));
+
             viewModel = new MainWindowViewModel(
                 services.SqliteOptions.DatabasePath,
                 services.PlatformName,
@@ -108,7 +122,8 @@ public partial class App : Application
                 extensionsVm,
                 settingsVm,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
-                automationViewModel: automationVm);
+                automationViewModel: automationVm,
+                cloudPhonesViewModel: cloudPhonesVm);
 
             viewModel.ThemeChanged += OnThemeChanged;
 
@@ -127,7 +142,14 @@ public partial class App : Application
             {
                 Interval = TimeSpan.FromSeconds(2),
             };
-            _telemetryTimer.Tick += (_, _) => dashboard.RefreshTelemetry();
+            _telemetryTimer.Tick += (_, _) =>
+            {
+                dashboard.RefreshTelemetry();
+                if (cloudPhonesVm.RunningCount > 0)
+                {
+                    _ = cloudPhonesVm.RefreshTelemetryAsync();
+                }
+            };
             _telemetryTimer.Start();
 
             _ = InitializeServicesAsync(desktop, mainWindow, services, viewModel);
@@ -138,6 +160,63 @@ public partial class App : Application
 
     private void OnThemeChanged(object? sender, bool isDarkTheme) =>
         RequestedThemeVariant = isDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
+
+    private void OpenOrFocusPhoneScreen(MainWindow? owner, AppServices services, ManagerProfile.Core.Entities.PhoneProfile phone)
+    {
+        if (_openPhoneWindows.TryGetValue(phone.Id, out var existing))
+        {
+            existing.Activate();
+            return;
+        }
+
+        VirtualPhoneScreenWindow? window = null;
+        var screenVm = new VirtualPhoneScreenViewModel(
+            phone,
+            services.PhoneManager,
+            dispatchToUi: action => Dispatcher.UIThread.Post(action),
+            clipboardWriter: async text =>
+            {
+                var clipboard = window?.Clipboard ?? owner?.Clipboard;
+                if (clipboard is null) return false;
+                await clipboard.SetTextAsync(text);
+                return true;
+            },
+            pngFileSaver: async (bytes, suggestedFileName) =>
+            {
+                var target = window ?? (Avalonia.Controls.Window?)owner;
+                if (target is null) return false;
+                var file = await target.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = "Lưu ảnh chụp màn hình điện thoại ảo",
+                    SuggestedFileName = suggestedFileName,
+                    DefaultExtension = "png",
+                    FileTypeChoices = [new FilePickerFileType("PNG Image") { Patterns = ["*.png"] }],
+                }).ConfigureAwait(true);
+
+                if (file is null) return false;
+                await using var stream = await file.OpenWriteAsync().ConfigureAwait(true);
+                await stream.WriteAsync(bytes).ConfigureAwait(true);
+                return true;
+            },
+            enableAutoPolling: true);
+
+        window = new VirtualPhoneScreenWindow
+        {
+            DataContext = screenVm,
+        };
+        _openPhoneWindows[phone.Id] = window;
+        window.Closed += (_, _) => _openPhoneWindows.Remove(phone.Id);
+        window.Show();
+    }
+
+    private void ClosePhoneScreen(Guid phoneId)
+    {
+        if (_openPhoneWindows.TryGetValue(phoneId, out var window))
+        {
+            _openPhoneWindows.Remove(phoneId);
+            window.Close();
+        }
+    }
 
     private static async Task<string?> PickFolderAsync(MainWindow? owner, string title)
     {
@@ -213,10 +292,14 @@ public partial class App : Application
             {
                 await services.BrowserDetector.SyncSystemBrowsersAsync().ConfigureAwait(false);
                 await viewModel.Dashboard.LoadAsync().ConfigureAwait(false);
-            if (viewModel.SettingsPage is not null)
-            {
-                await viewModel.SettingsPage.LoadAsync().ConfigureAwait(false);
-            }
+                if (viewModel.CloudPhonesPage is not null)
+                {
+                    await viewModel.CloudPhonesPage.LoadAsync().ConfigureAwait(false);
+                }
+                if (viewModel.SettingsPage is not null)
+                {
+                    await viewModel.SettingsPage.LoadAsync().ConfigureAwait(false);
+                }
                 viewModel.UpdatePlaceholderBadges();
             }
             catch
@@ -245,6 +328,17 @@ public partial class App : Application
 
         _shutdownStarted = true;
         _telemetryTimer?.Stop();
+        foreach (var openWindow in _openPhoneWindows.Values.ToArray())
+        {
+            try
+            {
+                openWindow.Close();
+            }
+            catch
+            {
+            }
+        }
+        _openPhoneWindows.Clear();
 
         _ = CompleteShutdownAsync(desktop);
     }

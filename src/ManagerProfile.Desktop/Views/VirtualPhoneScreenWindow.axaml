@@ -1,0 +1,383 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ManagerProfile.Desktop.Controls"
+        xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+        xmlns:models="using:ManagerProfile.Core.Models"
+        x:Name="RootScreenWindow"
+        x:Class="ManagerProfile.Desktop.Views.VirtualPhoneScreenWindow"
+        x:DataType="vm:VirtualPhoneScreenViewModel"
+        Title="{Binding WindowTitle}"
+        Icon="avares://ManagerProfile.Desktop/Assets/icon-256.png"
+        Width="980"
+        Height="760"
+        MinWidth="740"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+    <Window.Styles>
+        <Style Selector="Button.hw-btn">
+            <Setter Property="Background" Value="{DynamicResource ControlBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="MinWidth" Value="36" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.hw-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Header -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource TopbarBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                <controls:AppIcon Grid.Column="0"
+                                  Width="20" Height="20"
+                                  Data="{Binding OsIconPath}"
+                                  Foreground="{DynamicResource AccentBrush}"
+                                  VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Phone.Name}"
+                               FontSize="14"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding DeviceSubtitle}"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="2"
+                        Classes="hw-btn"
+                        Command="{Binding SaveScreenshotCommand}"
+                        ToolTip.Tip="Chụp và lưu ảnh PNG ra máy">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.Camera}" />
+                        <TextBlock Text="Chụp PNG" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="3"
+                        Classes="hw-btn"
+                        Command="{Binding ToggleSidePanelCommand}"
+                        ToolTip.Tip="Ẩn/hiện bảng Telemetry, Ứng dụng &amp; Nhật ký">
+                    <TextBlock Text="Bảng phụ" VerticalAlignment="Center" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Body: Virtual Phone Stage + Collapsible Side Panel -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <!-- Left: Interactive Device Screen & Hardware Controls -->
+            <Grid Grid.Column="0" RowDefinitions="*,Auto,Auto" Margin="16,14,12,10" RowSpacing="10">
+                <!-- Screen Frame -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource CardBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="18"
+                        Padding="12"
+                        BoxShadow="0 6 22 0 #260F172A">
+                    <Image x:Name="ScreenImage"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Cursor="Hand"
+                           PointerPressed="OnScreenPointerPressed"
+                           PointerReleased="OnScreenPointerReleased" />
+                </Border>
+
+                <!-- Hardware Key Strip -->
+                <WrapPanel Grid.Row="1" HorizontalAlignment="Center" ItemSpacing="6">
+                    <Button Classes="hw-btn" Command="{Binding KeyBackCommand}" ToolTip.Tip="Back">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.KeyBack}" />
+                            <TextBlock Text="Back" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding KeyHomeCommand}" ToolTip.Tip="Home">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.KeyHome}" />
+                            <TextBlock Text="Home" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding KeyRecentsCommand}" ToolTip.Tip="Recents">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.KeyRecents}" />
+                            <TextBlock Text="Recents" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding KeyVolumeDownCommand}" ToolTip.Tip="Giảm âm lượng">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.VolumeDown}" />
+                            <TextBlock Text="Vol−" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding KeyVolumeUpCommand}" ToolTip.Tip="Tăng âm lượng">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.VolumeUp}" />
+                            <TextBlock Text="Vol+" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding KeyPowerCommand}" ToolTip.Tip="Power">
+                        <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.Power}" />
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding RotateScreenCommand}" ToolTip.Tip="Xoay màn hình">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.RotateScreen}" />
+                            <TextBlock Text="Xoay" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="hw-btn" Command="{Binding RebootCommand}" ToolTip.Tip="Khởi động lại thiết bị">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" />
+                            <TextBlock Text="Reboot" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+
+                <!-- Quick Text Input Bar -->
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding InputText}"
+                             Watermark="Nhập văn bản gửi tới thiết bị ảo (Enter để gửi)..."
+                             KeyDown="OnQuickTextKeyDown" />
+                    <Button Grid.Column="1"
+                            Content="Gửi"
+                            Command="{Binding SendTextCommand}"
+                            Background="{DynamicResource AccentButtonBrush}"
+                            Foreground="{DynamicResource AccentForegroundBrush}"
+                            BorderThickness="0"
+                            CornerRadius="10"
+                            Padding="18,6"
+                            MinHeight="36"
+                            FontWeight="SemiBold" />
+                </Grid>
+            </Grid>
+
+            <!-- Right: Collapsible Telemetry / Apps / Event Log Panel -->
+            <Border Grid.Column="1"
+                    IsVisible="{Binding IsSidePanelExpanded}"
+                    Width="330"
+                    Background="{DynamicResource SidebarBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1,0,0,0"
+                    Padding="12">
+                <TabControl SelectedIndex="{Binding SelectedSideTab}">
+                    <!-- Tab 0: Telemetry -->
+                    <TabItem Header="Telemetry">
+                        <ScrollViewer Padding="2,10">
+                            <StackPanel Spacing="10">
+                                <Border Background="{DynamicResource CardBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="CPU" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding CpuText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="RAM" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding RamText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Grid>
+                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding RamProgressPercent}"
+                                                     Height="6" CornerRadius="3"
+                                                     Background="{DynamicResource ProgressTrackBrush}"
+                                                     Foreground="{DynamicResource AccentBrush}" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                            <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Battery}" Foreground="{DynamicResource SuccessBrush}" />
+                                            <TextBlock Grid.Column="1" Text="Pin" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding BatteryText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                            <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Signal}" Foreground="{DynamicResource TealBrush}" />
+                                            <TextBlock Grid.Column="1" Text="Sóng mạng" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding NetworkText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TealBrush}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Uptime" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding UptimeText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Độ phân giải" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0}×{1}">
+                                                        <Binding Path="DeviceScreenWidth" />
+                                                        <Binding Path="DeviceScreenHeight" />
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource CardBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Control Endpoint" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding ControlEndpoint}"
+                                                     IsReadOnly="True"
+                                                     FontSize="11" />
+                                            <Button Grid.Column="1"
+                                                    Classes="hw-btn"
+                                                    Command="{Binding CopyEndpointCommand}"
+                                                    ToolTip.Tip="Sao chép Endpoint">
+                                                <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Copy}" />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 1: Apps -->
+                    <TabItem Header="Ứng dụng">
+                        <Grid RowDefinitions="Auto,*" Margin="0,8,0,0" RowSpacing="10">
+                            <Border Grid.Row="0"
+                                    Background="{DynamicResource CardBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="10">
+                                <StackPanel Spacing="7">
+                                    <TextBlock Text="Cài ứng dụng giả lập" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBox Text="{Binding NewAppPackageId}" Watermark="com.example.app" />
+                                    <Grid ColumnDefinitions="2*,*" ColumnSpacing="6">
+                                        <TextBox Grid.Column="0" Text="{Binding NewAppDisplayName}" Watermark="Tên hiển thị" />
+                                        <TextBox Grid.Column="1" Text="{Binding NewAppVersion}" Watermark="1.0.0" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding InstallAppError}"
+                                               IsVisible="{Binding HasInstallAppError}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource DangerBrush}"
+                                               TextWrapping="Wrap" />
+                                    <Button Command="{Binding InstallAppCommand}"
+                                            Background="{DynamicResource AccentButtonBrush}"
+                                            Foreground="{DynamicResource AccentForegroundBrush}"
+                                            BorderThickness="0"
+                                            CornerRadius="8"
+                                            MinHeight="34"
+                                            HorizontalAlignment="Stretch">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                            <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.PackageApp}" Foreground="{DynamicResource AccentForegroundBrush}" />
+                                            <TextBlock Text="Cài đặt App" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsControl ItemsSource="{Binding Apps}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:InstalledPhoneApp">
+                                            <Border Background="{DynamicResource CardBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="10,8"
+                                                    Margin="0,0,0,6">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <StackPanel Grid.Column="0" Spacing="1">
+                                                        <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                        <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis">
+                                                            <TextBlock.Text>
+                                                                <MultiBinding StringFormat="{}{0} (v{1})">
+                                                                    <Binding Path="PackageId" />
+                                                                    <Binding Path="Version" />
+                                                                </MultiBinding>
+                                                            </TextBlock.Text>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1"
+                                                            Content="Gỡ"
+                                                            IsVisible="{Binding !IsSystemApp}"
+                                                            Command="{Binding #RootScreenWindow.((vm:VirtualPhoneScreenViewModel)DataContext).UninstallAppCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Background="{DynamicResource DangerBgBrush}"
+                                                            Foreground="{DynamicResource DangerBrush}"
+                                                            BorderThickness="0"
+                                                            CornerRadius="6"
+                                                            Padding="8,3"
+                                                            MinHeight="28"
+                                                            FontSize="11" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 2: Event Log -->
+                    <TabItem Header="Nhật ký">
+                        <ScrollViewer Padding="0,8">
+                            <ItemsControl ItemsSource="{Binding EventLog}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:PhoneEventLogEntry">
+                                        <Border Background="{DynamicResource CardBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="8,6"
+                                                Margin="0,0,0,6">
+                                            <StackPanel Spacing="2">
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Category}"
+                                                               FontSize="10"
+                                                               FontWeight="Bold"
+                                                               Foreground="{DynamicResource AccentBrush}"
+                                                               Margin="0,0,8,0" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding TimestampUtc, StringFormat='{}{0:HH:mm:ss}'}"
+                                                               FontSize="10"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               HorizontalAlignment="Right" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Message}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+
+        <!-- Status Strip -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource SidebarBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,5">
+            <TextBlock Text="{Binding StatusMessage}"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextTrimming="CharacterEllipsis" />
+        </Border>
+    </Grid>
+</Window>
