@@ -798,6 +798,24 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                 return;
             }
 
+            if (!res.IsSuccess)
+            {
+                // Transient errors (e.g. "exec /bin/getprop: no such file or directory") happen
+                // while Android is mounting /system. Only abort early if the container actually exited.
+                var stateRes = await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    ["inspect", "-f", "{{.State.Running}}", runtime.ContainerName],
+                    TimeSpan.FromSeconds(5),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (stateRes.IsSuccess &&
+                    string.Equals(stateRes.StandardOutputText.Trim(), "false", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"Container Redroid '{runtime.ContainerName}' đã dừng đột ngột trong lúc khởi động Android.");
+                }
+            }
+
             await Task.Delay(_bootPollInterval, cancellationToken).ConfigureAwait(false);
         }
 
@@ -919,8 +937,33 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             ? runtime
             : throw new InvalidOperationException($"Thiết bị Redroid '{phoneId}' chưa được khởi động.");
 
+    internal static bool IsBinderSupportedInKernel(
+        Func<string, bool> fileExists,
+        Func<string, bool> dirExists,
+        Func<string, string> readAllText)
+    {
+        if (dirExists("/dev/binderfs") || fileExists("/dev/binder") || dirExists("/dev/binder"))
+        {
+            return true;
+        }
+
+        try
+        {
+            if (fileExists("/proc/filesystems"))
+            {
+                var content = readAllText("/proc/filesystems");
+                return content.Contains("binder", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch
+        {
+        }
+
+        return false;
+    }
+
     private static bool DefaultBinderExists() =>
-        Directory.Exists("/dev/binderfs") || File.Exists("/dev/binder") || Directory.Exists("/dev/binder");
+        IsBinderSupportedInKernel(File.Exists, Directory.Exists, File.ReadAllText);
 
     private static bool DefaultIsPortAvailable(int port)
     {

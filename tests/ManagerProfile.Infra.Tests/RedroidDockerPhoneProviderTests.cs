@@ -268,6 +268,109 @@ public sealed class RedroidDockerPhoneProviderTests
         }
     }
 
+    [Fact]
+    public void IsBinderSupportedInKernel_AcceptsProcFilesystemsBinder_WithoutBinderfsDevice()
+    {
+        Assert.True(RedroidDockerPhoneProvider.IsBinderSupportedInKernel(
+            fileExists: path => path == "/proc/filesystems",
+            dirExists: _ => false,
+            readAllText: _ => "nodev\ttmpfs\nnodev\tbinder\n"));
+
+        Assert.True(RedroidDockerPhoneProvider.IsBinderSupportedInKernel(
+            fileExists: path => path == "/dev/binder",
+            dirExists: _ => false,
+            readAllText: _ => string.Empty));
+
+        Assert.False(RedroidDockerPhoneProvider.IsBinderSupportedInKernel(
+            fileExists: path => path == "/proc/filesystems",
+            dirExists: _ => false,
+            readAllText: _ => "nodev\ttmpfs\nnodev\toverlay\n"));
+    }
+
+    [Fact]
+    public async Task StartAsync_RetriesTransientGetpropFailure_AndFailsFastWhenContainerExits()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"redroid-boot-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var pathProvider = new ProfileStoragePathProvider(tempRoot);
+            var attempts = 0;
+
+            // Case 1: Transient getprop error while /system mounts -> succeeds once stdout is "1".
+            var retryRunner = new FakeCommandRunner((_, args) =>
+            {
+                var line = string.Join(' ', args);
+                if (args[0] == "exec" && line.Contains("getprop sys.boot_completed", StringComparison.Ordinal))
+                {
+                    attempts++;
+                    return attempts < 3
+                        ? new ExternalCommandResult(127, [], "exec /bin/getprop: no such file or directory")
+                        : OkText("1");
+                }
+                if (args[0] == "inspect" && line.Contains("State.Running", StringComparison.Ordinal))
+                {
+                    return OkText("true");
+                }
+                return OkText("ok");
+            });
+
+            var retryProvider = new RedroidDockerPhoneProvider(
+                pathProvider,
+                retryRunner,
+                isLinuxPredicate: () => true,
+                binderExistsPredicate: () => true,
+                isPortAvailablePredicate: _ => true,
+                bootPollInterval: TimeSpan.FromMilliseconds(1));
+
+            var phone = new PhoneProfile
+            {
+                Name = "Retry Boot",
+                OsType = PhoneOsType.Android,
+                ProviderId = BuiltInPhoneProviders.RedroidDockerId,
+                DataDirectory = Path.Combine(tempRoot, "phones", "retry"),
+                DeviceSpec = new MobileDeviceSpecGenerator().Generate(PhoneOsType.Android, seed: 11),
+            };
+            var session = await retryProvider.StartAsync(phone);
+            Assert.Equal(PhoneStatus.Running, session.Status);
+            Assert.Equal(3, attempts);
+
+            // Case 2: Container exits immediately -> aborts fast without waiting full timeout.
+            var exitedRunner = new FakeCommandRunner((_, args) =>
+            {
+                var line = string.Join(' ', args);
+                if (args[0] == "exec" && line.Contains("getprop sys.boot_completed", StringComparison.Ordinal))
+                    return new ExternalCommandResult(1, [], "container is not running");
+                if (args[0] == "inspect" && line.Contains("State.Running", StringComparison.Ordinal))
+                    return OkText("false");
+                return OkText("ok");
+            });
+
+            var exitedProvider = new RedroidDockerPhoneProvider(
+                pathProvider,
+                exitedRunner,
+                isLinuxPredicate: () => true,
+                binderExistsPredicate: () => true,
+                isPortAvailablePredicate: _ => true,
+                bootPollInterval: TimeSpan.FromMilliseconds(1));
+
+            var exitedPhone = new PhoneProfile
+            {
+                Name = "Exited Boot",
+                OsType = PhoneOsType.Android,
+                ProviderId = BuiltInPhoneProviders.RedroidDockerId,
+                DataDirectory = Path.Combine(tempRoot, "phones", "exited"),
+                DeviceSpec = new MobileDeviceSpecGenerator().Generate(PhoneOsType.Android, seed: 12),
+            };
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => exitedProvider.StartAsync(exitedPhone));
+            Assert.Contains("dừng đột ngột", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private static ExternalCommandResult OkText(string text) =>
         new(0, Encoding.UTF8.GetBytes(text), string.Empty);
 

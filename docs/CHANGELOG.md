@@ -61,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Tests:** `MobileDeviceSpecGeneratorTests`, `PhoneRepositoryAndMigrationTests`, `SimulatedPhoneProviderAndManagerTests`, `PhoneApiServerTests`, cập nhật `DatabaseMigrationTests` & `AutomationSchedulerTests` lên schema v5. Toàn bộ `ManagerProfile.sln` build `Release` **0 Warning(s), 0 Error(s)** và **393/393 tests pass** (`Core`: 185, `Desktop`: 67, `Infra`: 141).
 
 ### Fixed
+- **`feat/cloud-phone-redroid-docker-android` (2026-12-23):** Bổ sung 2 tinh chỉnh thực tế từ host Linux Mint cho `RedroidDockerPhoneProvider`:
+  - Kiểm tra kernel binder hỗ trợ qua cả `/proc/filesystems` (chứa `binder`) bên cạnh `/dev/binderfs` / `/dev/binder` (`IsBinderSupportedInKernel`), tránh báo thiếu giả khi host chưa mount sẵn `/dev/binderfs`.
+  - Trong vòng chờ boot `WaitForBootCompletedAsync`, bỏ qua lỗi tạm `getprop` (`exit code != 0`, `exec /bin/getprop: no such file or directory`) khi Android đang mount `/system` và chỉ dừng sớm khi `docker inspect -f {{.State.Running}}` trả về `false`.
+  - **Regression tests:** `RedroidDockerPhoneProviderTests.IsBinderSupportedInKernel_AcceptsProcFilesystemsBinder_WithoutBinderfsDevice`, `RedroidDockerPhoneProviderTests.StartAsync_RetriesTransientGetpropFailure_AndFailsFastWhenContainerExits`.
+
 - **`fix/profile-ua-timezone-sync` (2026-12-23):** Sửa lỗi gán cứng `Timezone = "UTC"` trên profile chạy Direct và lỗi lệch phiên bản giữa `User-Agent`, `navigator.userAgentData` và `ServiceWorker`.
   - **Nguyên nhân gốc rễ:**
     1. `FingerprintProfile`, `FingerprintGenerator` và `ProfileEditorViewModel` gán mặc định `Timezone = "UTC"` và `Locale = "en-US"`, đồng thời `ChromiumArgumentBuilder` / `ChromiumLauncher` / `CdpClient` không coi chuỗi rỗng hoặc `"Auto"` là chế độ kế thừa OS/mạng; `AutoProfileConfigurator` chỉ đọc `CountryCode` mà bỏ qua `proxy.Locale`.
