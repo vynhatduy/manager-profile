@@ -118,7 +118,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
             Assert.Empty(FingerprintConsistencyValidator.Validate(fp));
         }
 
-        // Single direct profile when requested.
+        // Single direct profile when requested -> Timezone and Locale must stay empty (Auto), never UTC.
         var direct = await configurator.CreateQuickProfilesAsync(new AutoProfileRequest
         {
             Count = 1,
@@ -128,6 +128,31 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
         Assert.Single(direct.CreatedProfiles);
         Assert.Null(direct.CreatedProfiles[0].ProxyId);
         Assert.Equal("Direct #01", direct.CreatedProfiles[0].Name);
+        var directFp = FingerprintProfile.FromJson(direct.CreatedProfiles[0].FingerprintJson);
+        Assert.Equal(string.Empty, directFp.Timezone);
+        Assert.Equal(string.Empty, directFp.Locale);
+        Assert.NotEqual("UTC", directFp.Timezone);
+
+        // Verify proxy explicit Locale takes priority over CountryCode mapper.
+        var explicitLocaleProxy = await proxies.CreateAsync(new ProxyServer
+        {
+            ProxyType = ProxyType.Http,
+            Host = "4.4.4.4",
+            Port = 8080,
+            CountryCode = "US",
+            Timezone = "America/Los_Angeles",
+            Locale = "es-US",
+            LatencyMs = 1,
+            Status = ProxyStatus.Online,
+        });
+        var proxiedDraft = await configurator.BuildDraftAsync(new AutoProfileRequest
+        {
+            ProxyMode = AutoProfileProxyMode.BalancedLiveProxies,
+        });
+        Assert.Equal(explicitLocaleProxy.Id, proxiedDraft.ProxyId);
+        var proxiedFp = FingerprintProfile.FromJson(proxiedDraft.FingerprintJson);
+        Assert.Equal("America/Los_Angeles", proxiedFp.Timezone);
+        Assert.Equal("es-US", proxiedFp.Locale);
 
         connFactory.ClearPools();
     }

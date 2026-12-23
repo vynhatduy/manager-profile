@@ -182,9 +182,14 @@ public sealed class ChromiumLauncherTests
 
         try
         {
+            var expectedSeed = ChromiumArgumentBuilder.ToPositiveFingerprintSeed("portable-launch-1");
             Assert.Contains("/cores/fp/chrome", probe.EnsureExecutableCalledPaths);
             Assert.Contains("--disable-blink-features=AutomationControlled", capturedArgs);
-            Assert.Contains("--fingerprint=portable-launch-1", capturedArgs);
+            Assert.Contains($"--fingerprint={expectedSeed}", capturedArgs);
+            Assert.Contains("--fingerprint-brand=Chrome", capturedArgs);
+            Assert.Contains("--fingerprint-brand-version=131.0.0", capturedArgs);
+            Assert.Contains("--timezone=Europe/Berlin", capturedArgs);
+            Assert.DoesNotContain(capturedArgs, a => a.StartsWith("--user-agent=", StringComparison.Ordinal));
             Assert.Null(session.LocalProxyPort);
 
             var methods = cdpServer!.ReceivedCommands.Select(c => c.Method).ToArray();
@@ -483,6 +488,151 @@ public sealed class ChromiumLauncherTests
         }
     }
 
+    [Fact]
+    public async Task LaunchAsync_DirectProfileWithEmptyOrAutoTimezone_DoesNotSendTimezoneOrLocaleCdpOverrides()
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var probe = new FakeFileProbe(["/cores/fp/chrome"]);
+        MockCdpServer? cdpServer = null;
+        IReadOnlyList<string> capturedArgs = [];
+
+        var starter = new FakeProcessStarter((_, args) =>
+        {
+            capturedArgs = args;
+            var debugPort = ExtractPortArg(args, "--remote-debugging-port=");
+            cdpServer = MockCdpServer.Start(debugPort, browserVersion: "Chrome/148.0.7778.215");
+            return new FakeProcessHandle(6060, () => cdpServer.DisposeAsync().AsTask());
+        });
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe,
+            options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromSeconds(5), CdpCommandTimeout = TimeSpan.FromSeconds(5) });
+
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "direct-portable-seed", FingerprintOs.Linux, BrowserEngineType.PortableChromium));
+
+        Assert.Equal(string.Empty, fp.Timezone);
+        Assert.Equal(string.Empty, fp.Locale);
+
+        await using var session = await launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = new Profile
+            {
+                Name = "Direct Auto",
+                BrowserEngine = BrowserEngineType.PortableChromium,
+                UserDataDir = "/tmp/p-direct-auto",
+                FingerprintSeed = fp.Seed,
+                FingerprintJson = fp.ToJson(),
+            },
+            BrowserCore = new BrowserCore
+            {
+                Name = "Portable Chromium",
+                EngineType = BrowserEngineType.PortableChromium,
+                Version = "148.0.7778.215",
+                ExecutablePath = "/cores/fp/chrome",
+            },
+        });
+
+        Assert.DoesNotContain(capturedArgs, a => a.StartsWith("--timezone=", StringComparison.Ordinal));
+        Assert.DoesNotContain(capturedArgs, a => a.StartsWith("--lang=", StringComparison.Ordinal));
+        Assert.DoesNotContain(capturedArgs, a => a.StartsWith("--user-agent=", StringComparison.Ordinal));
+        Assert.Contains("--fingerprint-brand=Chrome", capturedArgs);
+        Assert.Contains("--fingerprint-brand-version=148.0.7778.215", capturedArgs);
+
+        var methods = cdpServer!.ReceivedCommands.Select(c => c.Method).ToArray();
+        Assert.DoesNotContain("Emulation.setTimezoneOverride", methods);
+        Assert.DoesNotContain("Emulation.setLocaleOverride", methods);
+        Assert.DoesNotContain("Emulation.setUserAgentOverride", methods);
+    }
+
+    [Theory]
+    [InlineData(BrowserEngineType.Chrome, "Chrome/159.0.8154.112", "159.0.8154.112")]
+    [InlineData(BrowserEngineType.CocCoc, "Chrome/156.0.8078.102", "156.0.8078.102")]
+    public async Task LaunchAsync_SystemBrowser_SkipsCdpUserAgentOverrideWhenVersionMismatchesBinary(
+        BrowserEngineType engine,
+        string cdpBrowserHeader,
+        string coreVersion)
+    {
+        await using var bridge = new LocalProxyBridge();
+        var portAllocator = new DebugPortAllocator();
+        var exePath = $"/opt/browsers/{engine.ToString().ToLowerInvariant()}";
+        var probe = new FakeFileProbe([exePath]);
+        MockCdpServer? cdpServer = null;
+
+        var starter = new FakeProcessStarter((_, args) =>
+        {
+            var debugPort = ExtractPortArg(args, "--remote-debugging-port=");
+            cdpServer = MockCdpServer.Start(debugPort, browserVersion: cdpBrowserHeader);
+            return new FakeProcessHandle(8080, () => cdpServer.DisposeAsync().AsTask());
+        });
+
+        await using var launcher = new ChromiumLauncher(
+            proxyBridge: bridge,
+            portAllocator: portAllocator,
+            processStarter: starter,
+            fileSystemProbe: probe,
+            options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromSeconds(5), CdpCommandTimeout = TimeSpan.FromSeconds(5) });
+
+        // Deliberately generate stale Chrome/131 fingerprint against newer v156/v159 binary.
+        var staleFp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "stale-ua-seed", FingerprintOs.Linux, engine, BrowserVersion: "131.0.6778.108"));
+
+        await using var session = await launcher.LaunchAsync(new BrowserLaunchRequest
+        {
+            Profile = new Profile
+            {
+                Name = "Stale UA System",
+                BrowserEngine = engine,
+                UserDataDir = $"/tmp/p-stale-{engine}",
+                FingerprintSeed = staleFp.Seed,
+                FingerprintJson = staleFp.ToJson(),
+            },
+            BrowserCore = new BrowserCore
+            {
+                Name = engine.ToString(),
+                EngineType = engine,
+                Version = coreVersion,
+                ExecutablePath = exePath,
+                IsSystemBrowser = true,
+            },
+        });
+
+        var methods = cdpServer!.ReceivedCommands.Select(c => c.Method).ToArray();
+        Assert.DoesNotContain("Emulation.setUserAgentOverride", methods);
+        Assert.DoesNotContain("Emulation.setTimezoneOverride", methods);
+        Assert.DoesNotContain("Emulation.setLocaleOverride", methods);
+    }
+
+    [Fact]
+    public async Task CdpClient_ApplyEmulationOverridesAsync_DefensivelySkipsAutoTimezoneAndLocale()
+    {
+        var portAllocator = new DebugPortAllocator();
+        var port = portAllocator.Allocate();
+        try
+        {
+            await using var server = MockCdpServer.Start(port);
+            await using var client = new CdpClient();
+            var info = await client.WaitForEndpointAsync(port, TimeSpan.FromSeconds(5));
+            await client.ConnectAsync(info.WebSocketDebuggerUrl);
+
+            await client.ApplyEmulationOverridesAsync(new CdpEmulationOverrides(
+                TimezoneId: "Auto",
+                Locale: "  auto  "));
+
+            var methods = server.ReceivedCommands.Select(c => c.Method).ToArray();
+            Assert.DoesNotContain("Emulation.setTimezoneOverride", methods);
+            Assert.DoesNotContain("Emulation.setLocaleOverride", methods);
+        }
+        finally
+        {
+            portAllocator.Release(port);
+        }
+    }
+
     private static int ExtractPortArg(IReadOnlyList<string> args, string prefix)
     {
         var match = args.Single(a => a.StartsWith(prefix, StringComparison.Ordinal));
@@ -542,21 +692,24 @@ public sealed class ChromiumLauncherTests
         private readonly TcpListener _listener;
         private readonly int _port;
         private readonly string? _failMethod;
+        private readonly string _browserVersion;
         private readonly CancellationTokenSource _cts = new();
         private readonly Task _loop;
 
         public ConcurrentQueue<RecordedCdpCommand> ReceivedCommands { get; } = new();
 
-        private MockCdpServer(int port, string? failMethod)
+        private MockCdpServer(int port, string? failMethod, string browserVersion)
         {
             _port = port;
             _failMethod = failMethod;
+            _browserVersion = browserVersion;
             _listener = new TcpListener(IPAddress.Loopback, port);
             _listener.Start();
             _loop = Task.Run(AcceptLoopAsync);
         }
 
-        public static MockCdpServer Start(int port, string? failMethod = null) => new(port, failMethod);
+        public static MockCdpServer Start(int port, string? failMethod = null, string browserVersion = "Chrome/131.0.0.0") =>
+            new(port, failMethod, browserVersion);
 
         private async Task AcceptLoopAsync()
         {
@@ -584,7 +737,7 @@ public sealed class ChromiumLauncherTests
 
                 if (header.StartsWith("GET /json/version ", StringComparison.Ordinal))
                 {
-                    var body = $$"""{"Browser":"Chrome/131.0.0.0","Protocol-Version":"1.3","webSocketDebuggerUrl":"ws://127.0.0.1:{{_port}}/devtools/browser/mock-1"}""";
+                    var body = $$"""{"Browser":"{{_browserVersion}}","Protocol-Version":"1.3","webSocketDebuggerUrl":"ws://127.0.0.1:{{_port}}/devtools/browser/mock-1"}""";
                     var bodyBytes = Encoding.UTF8.GetBytes(body);
                     var resp = Encoding.ASCII.GetBytes(
                         $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {bodyBytes.Length}\r\nConnection: close\r\n\r\n");

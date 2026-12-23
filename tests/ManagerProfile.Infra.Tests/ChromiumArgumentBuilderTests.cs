@@ -102,16 +102,24 @@ public sealed class ChromiumArgumentBuilderTests
         var args = _builder.Build(new ChromiumArgumentContext
         {
             EngineType = BrowserEngineType.PortableChromium,
+            BrowserVersion = "148.0.7778.215",
             UserDataDir = "/profiles/portable",
             RemoteDebuggingPort = 9333,
             LocalProxyPort = 19999,
             Fingerprint = fp,
         });
 
+        var expectedSeed = ChromiumArgumentBuilder.ToPositiveFingerprintSeed("portable-seed-42");
+        Assert.True(expectedSeed > 0);
+        Assert.Equal(expectedSeed, ChromiumArgumentBuilder.ToPositiveFingerprintSeed("portable-seed-42"));
+
         Assert.Contains("--disable-blink-features=AutomationControlled", args);
-        Assert.Contains("--fingerprint=portable-seed-42", args);
+        Assert.Contains($"--fingerprint={expectedSeed}", args);
+        Assert.Contains("--fingerprint-brand=Chrome", args);
+        Assert.Contains("--fingerprint-brand-version=148.0.7778.215", args);
         Assert.Contains("--fingerprint-platform=macos", args);
-        Assert.Contains($"--user-agent={fp.UserAgent}", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--user-agent=", StringComparison.Ordinal));
+        Assert.DoesNotContain(args, a => a.Contains("Chrome/131", StringComparison.Ordinal));
         Assert.Contains("--lang=vi-VN", args);
         Assert.Contains("--timezone=Asia/Ho_Chi_Minh", args);
         Assert.Contains($"--fingerprint-gpu-vendor={fp.WebGl.UnmaskedVendor}", args);
@@ -131,6 +139,36 @@ public sealed class ChromiumArgumentBuilderTests
         {
             Assert.DoesNotContain(args, a => a.Contains("webrtc", StringComparison.OrdinalIgnoreCase));
         }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Unknown")]
+    public void Build_PortableChromium_OmitsBrandVersionWhenUnknown_AndOmitsTimezoneLangWhenEmptyOrAuto(string? realVersion)
+    {
+        var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
+            "987654",
+            FingerprintOs.Linux,
+            BrowserEngineType.PortableChromium,
+            Timezone: "Auto",
+            Locale: ""));
+
+        var args = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.PortableChromium,
+            BrowserVersion = realVersion,
+            UserDataDir = "/profiles/portable-auto",
+            RemoteDebuggingPort = 9334,
+            Fingerprint = fp,
+        });
+
+        Assert.Contains("--fingerprint=987654", args);
+        Assert.Contains("--fingerprint-brand=Chrome", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--fingerprint-brand-version=", StringComparison.Ordinal));
+        Assert.DoesNotContain(args, a => a.StartsWith("--user-agent=", StringComparison.Ordinal));
+        Assert.DoesNotContain(args, a => a.StartsWith("--timezone=", StringComparison.Ordinal));
+        Assert.DoesNotContain(args, a => a.StartsWith("--lang=", StringComparison.Ordinal));
     }
 
     [Fact]

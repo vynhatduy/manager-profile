@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
+using ManagerProfile.Core.Browsers;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Proxies;
 using ManagerProfile.Platform.Browsers;
 using ManagerProfile.Platform.Processes;
 
@@ -194,6 +197,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             {
                 ProfileId = profileId,
                 EngineType = engineType,
+                BrowserVersion = request.BrowserCore.Version,
                 UserDataDir = userDataDir,
                 RemoteDebuggingPort = debugPort,
                 LocalProxyPort = proxySession?.LocalPort,
@@ -234,7 +238,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 .ConnectAsync(versionInfo.WebSocketDebuggerUrl, cancellationToken)
                 .ConfigureAwait(false);
 
-            var overrides = BuildOverrides(request, fingerprint, engineType);
+            var overrides = BuildOverrides(request, fingerprint, engineType, request.BrowserCore, versionInfo);
             if (overrides is not null)
             {
                 using var cmdCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -680,15 +684,26 @@ public sealed class ChromiumLauncher : IBrowserLauncher
     private static CdpEmulationOverrides? BuildOverrides(
         BrowserLaunchRequest request,
         FingerprintProfile? fp,
-        BrowserEngineType engineType)
+        BrowserEngineType engineType,
+        BrowserCore browserCore,
+        CdpVersionInfo? versionInfo)
     {
-        var timezone = FirstNonEmpty(request.TimezoneOverride, request.Proxy?.Timezone, fp?.Timezone);
-        var locale = FirstNonEmpty(request.LocaleOverride, request.Proxy?.Locale, fp?.Locale);
+        var hasProxy = request.Proxy is not null && request.Proxy.ProxyType != ProxyType.Direct;
+        var proxyTimezone = hasProxy ? request.Proxy!.Timezone : null;
+        var proxyLocale = hasProxy
+            ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                request.Proxy!.Locale,
+                CountryToLocaleMapper.Resolve(request.Proxy!.CountryCode))
+            : null;
+
+        var timezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.TimezoneOverride, proxyTimezone, fp?.Timezone);
+        var locale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.LocaleOverride, proxyLocale, fp?.Locale);
         var isSystemBrowser = engineType != BrowserEngineType.PortableChromium;
 
-        var userAgent = isSystemBrowser ? fp?.UserAgent : null;
-        var acceptLanguage = isSystemBrowser ? fp?.AcceptLanguage : null;
-        var platform = isSystemBrowser ? fp?.NavigatorPlatform : null;
+        var applyUaOverride = isSystemBrowser && ShouldApplySystemUserAgentOverride(fp, browserCore, versionInfo);
+        var userAgent = applyUaOverride ? fp!.UserAgent : null;
+        var acceptLanguage = applyUaOverride ? fp!.AcceptLanguage : null;
+        var platform = applyUaOverride ? fp!.NavigatorPlatform : null;
 
         if (timezone is null && locale is null && request.GeolocationOverride is null && userAgent is null)
         {
@@ -702,20 +717,64 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             UserAgent: userAgent,
             AcceptLanguage: acceptLanguage,
             Platform: platform,
-            FingerprintForMetadata: isSystemBrowser ? fp : null);
+            FingerprintForMetadata: applyUaOverride ? fp : null);
     }
 
-    private static string? FirstNonEmpty(params string?[] values)
+    private static bool ShouldApplySystemUserAgentOverride(
+        FingerprintProfile? fp,
+        BrowserCore browserCore,
+        CdpVersionInfo? versionInfo)
     {
-        foreach (var value in values)
+        if (fp is null || string.IsNullOrWhiteSpace(fp.UserAgent))
         {
-            if (!string.IsNullOrWhiteSpace(value))
-            {
-                return value.Trim();
-            }
+            return false;
         }
 
-        return null;
+        var fpMajor = ExtractChromeMajorVersion(fp.UserAgent)
+            ?? (fp.BrowserMajorVersion > 0 ? fp.BrowserMajorVersion : null);
+        var realVersion = BrowserVersionParser.Parse(versionInfo?.Browser)
+            ?? BrowserVersionParser.Parse(browserCore.Version);
+        var realMajor = ExtractMajorVersion(realVersion);
+
+        if (!fpMajor.HasValue || !realMajor.HasValue)
+        {
+            return false;
+        }
+
+        return fpMajor.Value == realMajor.Value;
+    }
+
+    private static int? ExtractChromeMajorVersion(string userAgent)
+    {
+        const string marker = "Chrome/";
+        var idx = userAgent.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
+        {
+            return null;
+        }
+
+        var start = idx + marker.Length;
+        var end = start;
+        while (end < userAgent.Length && char.IsAsciiDigit(userAgent[end]))
+        {
+            end++;
+        }
+
+        return end > start && int.TryParse(userAgent.AsSpan(start, end - start), out var major) && major > 0
+            ? major
+            : null;
+    }
+
+    private static int? ExtractMajorVersion(string? parsedVersion)
+    {
+        if (string.IsNullOrWhiteSpace(parsedVersion))
+        {
+            return null;
+        }
+
+        var dotIdx = parsedVersion.IndexOf('.');
+        var span = dotIdx > 0 ? parsedVersion.AsSpan(0, dotIdx) : parsedVersion.AsSpan();
+        return int.TryParse(span, out var major) && major > 0 ? major : null;
     }
 
     private sealed class BrowserLaunchSession : IBrowserLaunchSession
