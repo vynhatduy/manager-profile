@@ -117,6 +117,23 @@
                         </Button>
 
                         <Button Classes="nav"
+                                Classes.active="{Binding IsCloudPhonesSelected}"
+                                Classes.collapsed="{Binding IsSidebarCollapsed}"
+                                Command="{Binding NavigateCloudPhonesCommand}"
+                                IsVisible="{Binding HasCloudPhonesPage}"
+                                ToolTip.Tip="Quản lý Box Cloud Phone (Android / iOS) &amp; màn hình ảo">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <controls:AppIcon Width="16" Height="16"
+                                          VerticalAlignment="Center"
+                                          Data="{x:Static vm:AppIconCatalog.NavCloudPhones}" />
+                                <TextBlock Text="Cloud Phone"
+                                           IsVisible="{Binding !IsSidebarCollapsed}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Classes="nav"
                                 Classes.active="{Binding IsProxiesSelected}"
                                 Classes.collapsed="{Binding IsSidebarCollapsed}"
                                 Command="{Binding NavigateProxiesCommand}"
@@ -214,6 +231,11 @@
                                     <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.NavProxies}" Foreground="{DynamicResource TealBrush}" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Text="Proxy Live" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock Grid.Column="2" Text="{Binding Dashboard.LiveProxyCount}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" IsVisible="{Binding HasCloudPhonesPage}">
+                                    <controls:AppIcon Grid.Column="0" Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.NavCloudPhones}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Phones" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding PhonesStatsText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
                                 </Grid>
                                 <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2" />
                                 <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ApiEndpointUrl}">

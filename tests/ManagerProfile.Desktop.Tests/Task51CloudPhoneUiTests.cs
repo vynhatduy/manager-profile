@@ -1,0 +1,371 @@
+using System.Text.RegularExpressions;
+using ManagerProfile.Core.Entities;
+using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Phones;
+using ManagerProfile.Desktop.Controls;
+using ManagerProfile.Desktop.Services;
+using ManagerProfile.Desktop.ViewModels;
+using ManagerProfile.Infrastructure.Data;
+using ManagerProfile.Infrastructure.Data.Migrations;
+using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Phones;
+using ManagerProfile.Infrastructure.Storage;
+
+namespace ManagerProfile.Desktop.Tests;
+
+public sealed partial class Task51CloudPhoneUiTests
+{
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    [Fact]
+    public async Task CloudPhonesViewModel_QuickCreate_Filter_Paginate_Lifecycle_AndStage2Providers()
+    {
+        await using var env = await PhoneUiTestEnv.CreateAsync();
+        var vm = env.CreateCloudPhonesViewModel();
+        await vm.LoadAsync();
+        Assert.True(vm.IsEmpty);
+        Assert.Equal(5, vm.Providers.Count);
+
+        // Quick create Android & iOS (auto UUID v4 names, Simulated provider).
+        await vm.QuickCreateAndroidCommand.ExecuteAsync(null);
+        await vm.QuickCreateIosCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.TotalCount);
+        Assert.False(vm.IsEmpty);
+        Assert.All(vm.PagedRows, r => Assert.True(Guid.TryParse(r.Name, out _)));
+
+        // OS filtering.
+        vm.FilterOsAndroidCommand.Execute(null);
+        Assert.Single(vm.PagedRows);
+        Assert.Equal(PhoneOsType.Android, vm.PagedRows[0].OsType);
+
+        vm.FilterOsIosCommand.Execute(null);
+        Assert.Single(vm.PagedRows);
+        Assert.Equal(PhoneOsType.iOS, vm.PagedRows[0].OsType);
+
+        vm.FilterOsAllCommand.Execute(null);
+        Assert.Equal(2, vm.PagedRows.Count);
+
+        // Start -> raises ScreenRequested, updates RunningCount & telemetry summary.
+        PhoneProfile? openedScreenPhone = null;
+        vm.ScreenRequested += (_, p) => openedScreenPhone = p;
+        var target = vm.PagedRows.First(r => r.OsType == PhoneOsType.Android);
+        await vm.StartPhoneCommand.ExecuteAsync(target);
+        Assert.True(target.IsRunning);
+        Assert.Equal(1, vm.RunningCount);
+        Assert.NotNull(openedScreenPhone);
+        Assert.Equal(target.Id, openedScreenPhone!.Id);
+        Assert.Contains("Pin", target.TelemetrySummary, StringComparison.Ordinal);
+
+        // Status filter: Running only.
+        vm.SelectedStatusFilter = vm.StatusFilters.First(f => f.Value == PhoneStatus.Running);
+        Assert.Single(vm.PagedRows);
+        vm.SelectedStatusFilter = vm.StatusFilters[0];
+
+        // Reboot keeps running.
+        await vm.RebootPhoneCommand.ExecuteAsync(target);
+        Assert.True(target.IsRunning);
+
+        // Stop closes screen event.
+        Guid? stoppedId = null;
+        vm.PhoneStopped += (_, id) => stoppedId = id;
+        await vm.StopPhoneCommand.ExecuteAsync(target);
+        Assert.False(target.IsRunning);
+        Assert.Equal(0, vm.RunningCount);
+        Assert.Equal(target.Id, stoppedId);
+
+        // Bulk delete selected.
+        target.IsSelected = true;
+        await vm.DeleteSelectedCommand.ExecuteAsync(null);
+        Assert.Equal(1, vm.TotalCount);
+
+        // Stage 2 stub provider test connection returns Vietnamese message cleanly.
+        var adbProvider = vm.Providers.First(p => p.ProviderType == PhoneProviderType.LocalAdbBox);
+        await vm.TestProviderCommand.ExecuteAsync(adbProvider);
+        Assert.False(adbProvider.TestSucceeded);
+        Assert.Equal(BuiltInPhoneProviders.Stage2NotEnabledMessage, adbProvider.TestResultMessage);
+    }
+
+    [Fact]
+    public async Task PhoneEditorViewModel_OsSwitch_Presets_Validation_AndPersist()
+    {
+        await using var env = await PhoneUiTestEnv.CreateAsync();
+        var editor = new PhoneEditorViewModel(
+            env.PhoneManager,
+            env.SpecGenerator,
+            env.Proxies,
+            env.Groups,
+            env.Tags);
+
+        await editor.OpenForCreateAsync(PhoneOsType.Android);
+        Assert.True(editor.IsOpen);
+        Assert.True(Guid.TryParse(editor.Name, out _));
+        Assert.True(editor.IsAndroid);
+        Assert.True(LuhnHelper.IsValidImei(editor.Imei));
+        Assert.True(string.IsNullOrEmpty(editor.Udid));
+        Assert.True(editor.CanSave);
+
+        // Switch Android -> iOS regenerates spec cleanly without cross-OS leaks.
+        editor.SelectOsIosCommand.Execute(null);
+        Assert.True(editor.IsIos);
+        Assert.True(string.IsNullOrEmpty(editor.Imei));
+        Assert.True(string.IsNullOrEmpty(editor.AndroidId));
+        Assert.False(string.IsNullOrWhiteSpace(editor.Udid));
+        Assert.True(Guid.TryParse(editor.Idfa, out _));
+        Assert.True(editor.CanSave);
+
+        // Pick specific preset from MobileDevicePresetCatalog.
+        var iphone15ProMax = editor.AvailablePresets.First(p => p.ModelIdentifier == "iPhone16,2");
+        editor.SelectedPreset = iphone15ProMax;
+        Assert.Equal("iPhone16,2", editor.ModelIdentifier);
+        Assert.True(editor.CanSave);
+
+        // Validation catches invalid GPS, MCC, name.
+        editor.Name = "   ";
+        editor.LatitudeText = "95.5";
+        editor.Mcc = "12";
+        Assert.True(editor.HasNameError);
+        Assert.True(editor.HasLatitudeError);
+        Assert.True(editor.HasMccError);
+        Assert.False(editor.CanSave);
+
+        // Restore valid values and save to SQLite.
+        editor.Name = "QA iPhone 15 PM";
+        editor.LatitudeText = "10.8231";
+        editor.LongitudeText = "106.6297";
+        editor.Mcc = "452";
+        editor.Mnc = "04";
+        Assert.True(editor.CanSave);
+        await editor.SaveCommand.ExecuteAsync(null);
+        Assert.False(editor.IsOpen);
+
+        var savedList = await env.PhoneManager.ListAsync();
+        var saved = Assert.Single(savedList);
+        Assert.Equal("QA iPhone 15 PM", saved.Name);
+        Assert.Equal(PhoneOsType.iOS, saved.OsType);
+        Assert.Null(saved.DeviceSpec.Imei);
+        Assert.Equal("iPhone16,2", saved.DeviceSpec.ModelIdentifier);
+
+        // Edit mode validates Android IMEI Luhn check cleanly.
+        await editor.OpenForCreateAsync(PhoneOsType.Android);
+        var originalImei = editor.Imei;
+        editor.Imei = "123456789012345"; // fails Luhn
+        Assert.True(editor.HasSpecConsistencyError);
+        Assert.False(editor.CanSave);
+        editor.Imei = originalImei;
+        Assert.True(editor.CanSave);
+    }
+
+    [Fact]
+    public async Task VirtualPhoneScreenViewModel_Png_Inputs_Rotate_Telemetry_Apps_AndEventLog()
+    {
+        await using var env = await PhoneUiTestEnv.CreateAsync();
+        var phone = await env.PhoneManager.CreateAsync(new CreatePhoneProfileRequest
+        {
+            Name = "Virtual Screen Test",
+            OsType = PhoneOsType.Android,
+            Seed = 777,
+        });
+        await env.PhoneManager.StartAsync(phone.Id);
+
+        byte[]? savedPng = null;
+        string? savedName = null;
+        using var screenVm = new VirtualPhoneScreenViewModel(
+            phone,
+            env.PhoneManager,
+            pngFileSaver: (bytes, fileName) =>
+            {
+                savedPng = bytes;
+                savedName = fileName;
+                return Task.FromResult(true);
+            },
+            enableAutoPolling: false);
+
+        await screenVm.RefreshScreenAndStateAsync();
+        Assert.True(screenVm.IsRunning);
+        Assert.True(screenVm.ScreenPngBytes.AsSpan(0, 8).SequenceEqual(PngSignature));
+        Assert.True(screenVm.ScreenHeight > screenVm.ScreenWidth);
+        Assert.NotEqual("—", screenVm.CpuText);
+        Assert.NotEqual("—", screenVm.RamText);
+        Assert.Contains(screenVm.Apps, a => a.PackageId == "com.android.settings" && a.IsSystemApp);
+
+        // Tap, Swipe, Text, KeyEvent + Rotate.
+        await screenVm.SendTapAsync(400, 900);
+        await screenVm.SendSwipeAsync(500, 1600, 500, 400);
+        screenVm.InputText = "cloud phone test";
+        await screenVm.SendTextCommand.ExecuteAsync(null);
+        Assert.Equal(string.Empty, screenVm.InputText);
+        await screenVm.KeyHomeCommand.ExecuteAsync(null);
+        await screenVm.RotateScreenCommand.ExecuteAsync(null);
+
+        Assert.Equal(PhoneScreenOrientation.Landscape, screenVm.Orientation);
+        Assert.True(screenVm.ScreenWidth > screenVm.ScreenHeight);
+        Assert.Contains(screenVm.EventLog, e => e.Message.Contains("cloud phone test", StringComparison.Ordinal));
+        Assert.Contains(screenVm.EventLog, e => e.Message.Contains("Landscape", StringComparison.Ordinal));
+
+        // Save PNG delegate.
+        await screenVm.SaveScreenshotCommand.ExecuteAsync(null);
+        Assert.NotNull(savedPng);
+        Assert.EndsWith(".png", savedName!, StringComparison.OrdinalIgnoreCase);
+
+        // Install & uninstall user app; block uninstalling system app.
+        screenVm.NewAppPackageId = "invalid package";
+        screenVm.NewAppDisplayName = "Bad";
+        await screenVm.InstallAppCommand.ExecuteAsync(null);
+        Assert.True(screenVm.HasInstallAppError);
+
+        screenVm.NewAppPackageId = "com.example.shop";
+        screenVm.NewAppDisplayName = "Shop";
+        screenVm.NewAppVersion = "2.0.0";
+        await screenVm.InstallAppCommand.ExecuteAsync(null);
+        Assert.False(screenVm.HasInstallAppError);
+        var installed = screenVm.Apps.First(a => a.PackageId == "com.example.shop");
+
+        var systemApp = screenVm.Apps.First(a => a.IsSystemApp);
+        await screenVm.UninstallAppAsync(systemApp);
+        Assert.True(screenVm.HasInstallAppError);
+
+        await screenVm.UninstallAppAsync(installed);
+        Assert.DoesNotContain(screenVm.Apps, a => a.PackageId == "com.example.shop");
+    }
+
+    [Fact]
+    public async Task NewCloudPhoneViews_AndIcons_FollowAllRepoGuards()
+    {
+        await using var env = await PhoneUiTestEnv.CreateAsync();
+        var cloudPhonesVm = env.CreateCloudPhonesViewModel();
+        await cloudPhonesVm.QuickCreateAndroidCommand.ExecuteAsync(null);
+
+        // Verify OsAndroid & OsIos are filled solid glyphs matching OsWindows/OsMacOs/OsLinux.
+        Assert.True(AppIcon.IsFilledByDefault(AppIconCatalog.OsAndroid));
+        Assert.True(AppIcon.IsFilledByDefault(AppIconCatalog.OsIos));
+        Assert.False(AppIcon.IsFilledByDefault(AppIconCatalog.NavCloudPhones));
+        Assert.False(AppIcon.IsFilledByDefault(AppIconCatalog.RotateScreen));
+
+        // Verify MainWindowViewModel navigation & phone stats text.
+        Assert.Equal(1, cloudPhonesVm.TotalCount);
+        Assert.Equal("0/1", $"{cloudPhonesVm.RunningCount}/{cloudPhonesVm.TotalCount}");
+
+        // Verify zero PathIcon & zero hardcoded hex colors in all new AXAML views.
+        var desktopDir = FindDesktopDirectory();
+        var newViews = new[]
+        {
+            "CloudPhonesView.axaml",
+            "PhoneEditorDrawer.axaml",
+            "VirtualPhoneScreenWindow.axaml",
+        };
+        var colorAttrRegex = HardcodedColorAttributeRegex();
+
+        foreach (var viewName in newViews)
+        {
+            var path = Path.Combine(desktopDir, "Views", viewName);
+            Assert.True(File.Exists(path), $"Missing view file: {viewName}");
+            var content = File.ReadAllText(path);
+            Assert.DoesNotContain("<PathIcon", content, StringComparison.Ordinal);
+            Assert.False(colorAttrRegex.IsMatch(content), $"Hardcoded color found in {viewName}");
+            Assert.Contains("x:DataType=", content, StringComparison.Ordinal);
+        }
+
+        // Validate new InputValidationHelper validators.
+        Assert.NotEmpty(InputValidationHelper.ValidateLatitude("91", out _));
+        Assert.Empty(InputValidationHelper.ValidateLatitude("10.8231", out var lat));
+        Assert.Equal(10.8231, lat, 4);
+        Assert.NotEmpty(InputValidationHelper.ValidateLongitude("-181", out _));
+        Assert.NotEmpty(InputValidationHelper.ValidateMcc("45"));
+        Assert.Empty(InputValidationHelper.ValidateMcc("452"));
+        Assert.NotEmpty(InputValidationHelper.ValidateMnc("1"));
+        Assert.Empty(InputValidationHelper.ValidateMnc("04"));
+        Assert.NotEmpty(InputValidationHelper.ValidatePackageId("nospace"));
+        Assert.Empty(InputValidationHelper.ValidatePackageId("com.example.app"));
+    }
+
+    private static string FindDesktopDirectory()
+    {
+        var dir = new DirectoryInfo(Path.GetDirectoryName(typeof(Task51CloudPhoneUiTests).Assembly.Location)!);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "src", "ManagerProfile.Desktop");
+            if (Directory.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate src/ManagerProfile.Desktop.");
+    }
+
+    [GeneratedRegex(@"(?:Background|Foreground|BorderBrush|Fill|Stroke)\s*=\s*""#[0-9A-Fa-f]{3,8}""")]
+    private static partial Regex HardcodedColorAttributeRegex();
+
+    private sealed class PhoneUiTestEnv : IAsyncDisposable
+    {
+        private readonly string _tempDir;
+        private readonly SqliteConnectionFactory _factory;
+
+        public SqliteProxyRepository Proxies { get; }
+        public SqliteGroupRepository Groups { get; }
+        public SqliteTagRepository Tags { get; }
+        public MobileDeviceSpecGenerator SpecGenerator { get; } = new();
+        public PhoneManagerService PhoneManager { get; }
+
+        private PhoneUiTestEnv(
+            string tempDir,
+            SqliteConnectionFactory factory,
+            SqliteProxyRepository proxies,
+            SqliteGroupRepository groups,
+            SqliteTagRepository tags,
+            PhoneManagerService phoneManager)
+        {
+            _tempDir = tempDir;
+            _factory = factory;
+            Proxies = proxies;
+            Groups = groups;
+            Tags = tags;
+            PhoneManager = phoneManager;
+        }
+
+        public static async Task<PhoneUiTestEnv> CreateAsync()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "ManagerProfileT51Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(tempDir, "t51.db")));
+            await new DatabaseMigrator(factory).InitializeAsync();
+
+            var proxies = new SqliteProxyRepository(factory);
+            var groups = new SqliteGroupRepository(factory);
+            var tags = new SqliteTagRepository(factory);
+            var phoneProviders = new SqlitePhoneProviderRepository(factory);
+            var phoneProfiles = new SqlitePhoneProfileRepository(factory);
+            var pathProvider = new ProfileStoragePathProvider(Path.Combine(tempDir, "profiles"));
+            var specGenerator = new MobileDeviceSpecGenerator();
+            IPhoneProvider[] adapters = [new SimulatedPhoneProvider(pathProvider), .. Stage2StubPhoneProvider.CreateAll()];
+            var phoneManager = new PhoneManagerService(
+                phoneProviders,
+                phoneProfiles,
+                proxies,
+                groups,
+                tags,
+                pathProvider,
+                specGenerator,
+                adapters);
+
+            return new PhoneUiTestEnv(tempDir, factory, proxies, groups, tags, phoneManager);
+        }
+
+        public CloudPhonesViewModel CreateCloudPhonesViewModel() =>
+            new(PhoneManager, SpecGenerator, Proxies, Groups, Tags);
+
+        public async ValueTask DisposeAsync()
+        {
+            await PhoneManager.StopAllAsync();
+            _factory.ClearPools();
+            if (Directory.Exists(_tempDir))
+            {
+                Directory.Delete(_tempDir, recursive: true);
+            }
+        }
+    }
+}

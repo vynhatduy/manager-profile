@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/cloud-phone-ui-virtual-screen` (2026-12-23):** Hoàn thành **Task P2 — Giao diện Box Cloud Phone & Màn hình Điện thoại Ảo (Hoàn thiện Giai đoạn 1: Simulator-First)**.
+  - **Core Preset Catalog (`MobileDevicePresetCatalog`):** Expose danh sách 10 model Android + 6 model iOS từ `MobileDevicePresets` (Single Source of Truth) kèm `GenerateForPreset` để UI chọn model mẫu mà vẫn đảm bảo 100% nhất quán Luhn IMEI / `BuildFingerprint` / `UDID` / `ModelIdentifier`.
+  - **Icons, Navigation & Sidebar (`AppIconCatalog`, `AppIcon`, `MainWindow`, `MainWindowViewModel`):**
+    - Bổ sung vector icon mới (`NavCloudPhones`, `OsAndroid`, `OsIos`, `ScreenControl`, `RotateScreen`, `KeyHome`, `KeyBack`, `KeyRecents`, `PackageApp`, `Camera`, `Battery`, `Signal`, `Power`, `VolumeUp`, `VolumeDown`, `ServerBox`), đăng ký `OsAndroid`/`OsIos` vào `FilledGeometries` và dùng 100% `controls:AppIcon` (không dùng `<PathIcon>`, tuân thủ `Task49IconStrokeTests`).
+    - Thêm mục **Cloud Phone** ngay dưới **Hồ sơ** trên Sidebar (hỗ trợ cả mở rộng & thu gọn) và thêm dòng **`Phones: X/Y`** trong thẻ thống kê nhanh góc dưới Sidebar.
+  - **Màn hình quản lý `CloudPhonesView` & `CloudPhonesViewModel`:**
+    - Thanh công cụ trên cùng gồm nút **`+ Tạo Phone`** (menu: *Tạo tùy chỉnh*, *Tạo nhanh Android 1 chạm*, *Tạo nhanh iOS 1 chạm* với tên UUID v4), nút **`Nhà cung cấp (Providers)`** (modal liệt kê 5 provider, năng lực hỗ trợ OS và nút *Kiểm tra kết nối* gọi `TestConnectionAsync`), và ô tìm kiếm pill.
+    - Bộ lọc nhanh theo OS (`Tất cả | Android | iOS`), Nhà cung cấp, Nhóm, Trạng thái; DataGrid hiển thị Checkbox, STT, OS (icon + version), Tên Phone & Model, Nhà cung cấp, Nhóm, Proxy, Trạng thái (+ Pin/RAM realtime khi chạy), Hành động (`Mở`/`Dừng`, nút `Màn hình`, menu `⋮`: *Sửa*, *Nhân bản*, *Khởi động lại*, *Xóa*); Empty State và Footer bulk actions + phân trang `10/20/50/100`.
+  - **Ngăn kéo Right Slide-over `PhoneEditorDrawer` & `PhoneEditorViewModel`:**
+    - 3 mục neo dọc (Cơ bản, Proxy & Mạng, Cấu hình Phần cứng & Phần mềm), tái sử dụng `IProxyRepository`/`IGroupRepository`/`ITagRepository`.
+    - Chuyển OS `Android <-> iOS` tự lọc provider, model mẫu và sinh lại `MobileDeviceSpec` sạch không lộ trường chéo; expander **Thông số chuyên sâu** hiển thị đúng nhóm trường Android hoặc iOS; validation realtime (Tên, Seed, MCC/MNC, GPS `-90..90`/`-180..180`, `ValidateConsistency` bắt IMEI sai Luhn) và khóa `CanSave` khi còn lỗi.
+  - **Cửa sổ màn hình điện thoại ảo `VirtualPhoneScreenWindow` & `VirtualPhoneScreenViewModel`:**
+    - Hỗ trợ mở song song nhiều cửa sổ không chặn `MainWindow` (focus lại nếu đã mở, tự đóng & giải phóng timer/`Bitmap` khi dừng máy hoặc thoát app).
+    - Hiển thị PNG realtime từ `CaptureScreenAsync` (polling 1.5s + cập nhật ngay sau mỗi thao tác), bắt `PointerPressed`/`PointerReleased` quy đổi chính xác vùng ảnh letterbox `Stretch="Uniform"` sang tọa độ thiết bị (`Tap` / `Swipe`), ô nhập chữ nhanh (`Enter`), dải nút cứng (`Back`, `Home`, `Recents`, `Vol−`, `Vol+`, `Power`, `Xoay`, `Reboot`), nút **Chụp PNG** lưu ra máy, và panel phụ thu gọn gồm **Telemetry**, **Ứng dụng (cài/gỡ, chặn gỡ app hệ thống)**, và **Nhật ký thao tác**.
+  - **Validation Helpers & Tests:** Bổ sung `ValidateLatitude`, `ValidateLongitude`, `ValidatePhoneSeed`, `ValidateMcc`, `ValidateMnc`, `ValidatePackageId` vào `InputValidationHelper`. Thêm `Task51CloudPhoneUiTests` kiểm thử trọn bộ ViewModels + quét guard AXAML (`0 <PathIcon>`, `0 hardcoded hex colors`, `x:DataType`).
+  - **Verification:** `dotnet build ManagerProfile.sln -c Release` (**0 Warning(s), 0 Error(s)**) và `dotnet test ManagerProfile.sln -c Release --no-build` (**397/397 passed**: `Core` 185, `Desktop` 71, `Infra` 141).
+
 - **`feat/cloud-phone-core-simulator` (2026-12-23):** Hoàn thành **Task P1 — Lõi & trình giả lập Box Cloud Phone (Giai đoạn 1: Simulator-First)**, kiến trúc đối xứng với phân hệ Antidetect Browser và sẵn sàng cắm adapter thiết bị thật ở Giai đoạn 2 mà không phải sửa DB/Core/API.
   - **Domain Models & Contracts (`ManagerProfile.Core`):**
     - Thêm enums `PhoneOsType` (`Android`/`iOS`), `PhoneOsSupport`, `PhoneStatus`, `PhoneProviderType` (`Simulated`/`LocalAdbBox`/`LocalIosBox`/`CloudApi`/`CustomHttp`), `PhoneInputCommandType`, `PhoneKeyEvent`, `PhoneScreenOrientation`.

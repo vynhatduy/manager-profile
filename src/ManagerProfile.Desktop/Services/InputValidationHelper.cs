@@ -325,6 +325,97 @@ public static class InputValidationHelper
         return ValidateIntRange(port, MinProxyPort, MaxPort, "Cổng SFTP");
     }
 
+    public static string ValidateLatitude(string? raw, out double value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "Vĩ độ (Latitude) không được để trống.";
+        }
+
+        if (!double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+        {
+            return "Vĩ độ phải là số thực hợp lệ (dùng dấu chấm, ví dụ 10.8231).";
+        }
+
+        return value is < -90 or > 90
+            ? "Vĩ độ phải nằm trong khoảng -90 đến 90."
+            : string.Empty;
+    }
+
+    public static string ValidateLongitude(string? raw, out double value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "Kinh độ (Longitude) không được để trống.";
+        }
+
+        if (!double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+        {
+            return "Kinh độ phải là số thực hợp lệ (dùng dấu chấm, ví dụ 106.6297).";
+        }
+
+        return value is < -180 or > 180
+            ? "Kinh độ phải nằm trong khoảng -180 đến 180."
+            : string.Empty;
+    }
+
+    public static string ValidatePhoneSeed(string? raw, out int? seed)
+    {
+        seed = null;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        if (!int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+        {
+            return "Seed phải là số nguyên dương (hoặc để trống để tạo ngẫu nhiên).";
+        }
+
+        seed = parsed;
+        return string.Empty;
+    }
+
+    public static string ValidateMcc(string? raw)
+    {
+        var trimmed = raw?.Trim() ?? string.Empty;
+        if (trimmed.Length != 3 || !IsDigitsOnly(trimmed))
+        {
+            return "MCC phải gồm đúng 3 chữ số (ví dụ: 452, 310).";
+        }
+
+        return string.Empty;
+    }
+
+    public static string ValidateMnc(string? raw)
+    {
+        var trimmed = raw?.Trim() ?? string.Empty;
+        if (trimmed.Length is < 2 or > 3 || !IsDigitsOnly(trimmed))
+        {
+            return "MNC phải gồm 2–3 chữ số (ví dụ: 04, 260).";
+        }
+
+        return string.Empty;
+    }
+
+    public static string ValidatePackageId(string? raw)
+    {
+        var trimmed = raw?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return "Package ID không được để trống.";
+        }
+
+        if (trimmed.Contains(' ') || !trimmed.Contains('.'))
+        {
+            return "Package ID phải có dạng tên miền ngược (ví dụ: com.example.app).";
+        }
+
+        return string.Empty;
+    }
+
     private static string TranslateCronError(string? englishError)
     {
         if (string.IsNullOrWhiteSpace(englishError))

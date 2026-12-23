@@ -1,0 +1,502 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:ManagerProfile.Desktop.Controls"
+             xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
+             xmlns:conv="using:ManagerProfile.Desktop.Converters"
+             xmlns:phones="using:ManagerProfile.Core.Phones"
+             x:Class="ManagerProfile.Desktop.Views.PhoneEditorDrawer"
+             x:DataType="vm:PhoneEditorViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.rail-btn">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.rail-basic">
+            <Setter Property="Background" Value="{DynamicResource DrawerBasicBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerBasicAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-basic.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerBasicAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-proxy">
+            <Setter Property="Background" Value="{DynamicResource DrawerProxyBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerProxyAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-proxy.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerProxyAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-fp">
+            <Setter Property="Background" Value="{DynamicResource DrawerFpBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DrawerFpAccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-fp.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource DrawerFpAccentBrush}" />
+        </Style>
+        <Style Selector="Button.seg-card">
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.seg-card.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.section-card">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="TextBlock.field-label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style Selector="TextBlock.inline-error">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid IsVisible="{Binding IsOpen}"
+          Background="{DynamicResource OverlayBackdropBrush}"
+          x:Name="PhoneDrawerOverlay">
+        <Border HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Margin="0,10,10,10"
+                Width="{Binding #PhoneDrawerOverlay.Bounds.Width, Converter={x:Static conv:DrawerWidthConverter.Instance}}"
+                Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="16"
+                BoxShadow="0 12 32 0 #40000000"
+                ClipToBounds="True">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <!-- Header -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource TopbarBgBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="20,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <controls:AppIcon Width="18" Height="18"
+                                              Data="{x:Static vm:AppIconCatalog.NavCloudPhones}"
+                                              Foreground="{DynamicResource AccentBrush}"
+                                              VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DialogTitle}"
+                                       FontSize="16"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Command="{Binding CloseCommand}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="6"
+                                CornerRadius="8"
+                                Foreground="{DynamicResource TextSecondaryBrush}">
+                            <controls:AppIcon Width="16" Height="16" Data="{x:Static vm:AppIconCatalog.CloseX}" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Body: Anchor Rail + Scrollable Content -->
+                <Grid Grid.Row="1" ColumnDefinitions="56,*">
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource SidebarBgBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,0,1,0"
+                            Padding="8,16">
+                        <StackPanel Spacing="10" HorizontalAlignment="Center">
+                            <Button Classes="rail-btn rail-basic"
+                                    Classes.active="{Binding IsBasicSectionActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:PhoneDrawerSection.Basic}"
+                                    ToolTip.Tip="Cơ bản">
+                                <controls:AppIcon Width="18" Height="18" Data="{x:Static vm:AppIconCatalog.DrawerBasic}" />
+                            </Button>
+                            <Button Classes="rail-btn rail-proxy"
+                                    Classes.active="{Binding IsProxySectionActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:PhoneDrawerSection.Proxy}"
+                                    ToolTip.Tip="Proxy &amp; Mạng">
+                                <controls:AppIcon Width="18" Height="18" Data="{x:Static vm:AppIconCatalog.DrawerProxy}" />
+                            </Button>
+                            <Button Classes="rail-btn rail-fp"
+                                    Classes.active="{Binding IsHardwareSectionActive}"
+                                    Command="{Binding SelectSectionCommand}"
+                                    CommandParameter="{x:Static vm:PhoneDrawerSection.Hardware}"
+                                    ToolTip.Tip="Cấu hình Phần cứng &amp; Phần mềm">
+                                <controls:AppIcon Width="18" Height="18" Data="{x:Static vm:AppIconCatalog.DrawerFingerprint}" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer Grid.Column="1" Padding="18,16">
+                        <StackPanel Spacing="14">
+                            <!-- Section 1: Basic -->
+                            <Border x:Name="SectionBasic" Classes="section-card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="1. Thông tin cơ bản"
+                                               FontSize="14"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                                    <StackPanel>
+                                        <TextBlock Classes="field-label" Text="Tên Cloud Phone" />
+                                        <TextBox Text="{Binding Name}" Watermark="Tự sinh UUID v4 nếu tạo mới..." />
+                                        <TextBlock Classes="inline-error" Text="{Binding NameError}" IsVisible="{Binding HasNameError}" />
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Classes="field-label" Text="Hệ điều hành" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                            <Button Grid.Column="0"
+                                                    Classes="seg-card"
+                                                    Classes.selected="{Binding IsAndroid}"
+                                                    IsEnabled="{Binding !IsEditMode}"
+                                                    Command="{Binding SelectOsAndroidCommand}"
+                                                    HorizontalAlignment="Stretch">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                    <controls:AppIcon Width="16" Height="16"
+                                                                      Data="{x:Static vm:AppIconCatalog.OsAndroid}"
+                                                                      Foreground="{DynamicResource SuccessBrush}" />
+                                                    <TextBlock Text="Android" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="1"
+                                                    Classes="seg-card"
+                                                    Classes.selected="{Binding IsIos}"
+                                                    IsEnabled="{Binding !IsEditMode}"
+                                                    Command="{Binding SelectOsIosCommand}"
+                                                    HorizontalAlignment="Stretch">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                    <controls:AppIcon Width="16" Height="16"
+                                                                      Data="{x:Static vm:AppIconCatalog.OsIos}"
+                                                                      Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="iOS" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Classes="field-label" Text="Nhà cung cấp (Provider)" />
+                                            <ComboBox ItemsSource="{Binding AvailableProviders}"
+                                                      SelectedItem="{Binding SelectedProviderOption}"
+                                                      HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Classes="field-label" Text="Nhóm" />
+                                            <ComboBox ItemsSource="{Binding AvailableGroups}"
+                                                      SelectedItem="{Binding SelectedGroupOption}"
+                                                      HorizontalAlignment="Stretch" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel>
+                                        <TextBlock Classes="field-label" Text="Thẻ (Tags)" />
+                                        <ItemsControl ItemsSource="{Binding AvailableTags}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PhoneTagOptionViewModel">
+                                                    <CheckBox Content="{Binding Name}"
+                                                              IsChecked="{Binding IsChecked}"
+                                                              Margin="0,0,12,4" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Classes="field-label" Text="Ghi chú" />
+                                        <TextBox Text="{Binding Notes}"
+                                                 AcceptsReturn="True"
+                                                 MinHeight="64"
+                                                 Watermark="Ghi chú quản lý thiết bị..." />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Section 2: Proxy & Network -->
+                            <Border x:Name="SectionProxy" Classes="section-card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="2. Proxy &amp; Mạng di động"
+                                               FontSize="14"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                                    <StackPanel>
+                                        <TextBlock Classes="field-label" Text="Proxy gắn kèm (Kho Proxy)" />
+                                        <ComboBox ItemsSource="{Binding AvailableProxies}"
+                                                  SelectedItem="{Binding SelectedProxyOption}"
+                                                  HorizontalAlignment="Stretch" />
+                                        <TextBlock Text="{Binding ProxyGeoInfoText}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,4,0,0" />
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Classes="field-label" Text="Nhà mạng (Carrier)" />
+                                            <TextBox Text="{Binding CarrierName}" Watermark="Viettel / T-Mobile..." />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Classes="field-label" Text="MCC (3 số)" />
+                                            <TextBox Text="{Binding Mcc}" Watermark="452" />
+                                            <TextBlock Classes="inline-error" Text="{Binding MccError}" IsVisible="{Binding HasMccError}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Classes="field-label" Text="MNC (2–3 số)" />
+                                            <TextBox Text="{Binding Mnc}" Watermark="04" />
+                                            <TextBlock Classes="inline-error" Text="{Binding MncError}" IsVisible="{Binding HasMncError}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Classes="field-label" Text="Vĩ độ GPS (Latitude)" />
+                                            <TextBox Text="{Binding LatitudeText}" Watermark="10.8231" />
+                                            <TextBlock Classes="inline-error" Text="{Binding LatitudeError}" IsVisible="{Binding HasLatitudeError}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Classes="field-label" Text="Kinh độ GPS (Longitude)" />
+                                            <TextBox Text="{Binding LongitudeText}" Watermark="106.6297" />
+                                            <TextBlock Classes="inline-error" Text="{Binding LongitudeError}" IsVisible="{Binding HasLongitudeError}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Section 3: Hardware & Software Spec -->
+                            <Border x:Name="SectionHardware" Classes="section-card">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="3. Cấu hình phần cứng &amp; phần mềm"
+                                                   FontSize="14"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <Button Grid.Column="1"
+                                                Command="{Binding RandomizeSpecCommand}"
+                                                Background="{DynamicResource AccentBgBrush}"
+                                                Foreground="{DynamicResource AccentBrush}"
+                                                BorderBrush="{DynamicResource AccentBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10,4"
+                                                MinHeight="32">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Shuffle}" />
+                                                <TextBlock Text="Random cấu hình" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="2*,*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Classes="field-label" Text="Model thiết bị mẫu" />
+                                            <ComboBox ItemsSource="{Binding AvailablePresets}"
+                                                      SelectedItem="{Binding SelectedPreset}"
+                                                      HorizontalAlignment="Stretch">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="phones:MobileDevicePresetSummary">
+                                                        <TextBlock Text="{Binding DisplayLabel}" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Classes="field-label" Text="Seed (Xác định)" />
+                                            <TextBox Text="{Binding SeedText}" Watermark="Số nguyên dương" />
+                                            <TextBlock Classes="inline-error" Text="{Binding SeedError}" IsVisible="{Binding HasSeedError}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Basic Summary Card -->
+                                    <Border Background="{DynamicResource ControlBgBrush}"
+                                            CornerRadius="10"
+                                            Padding="12,10">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="{Binding HardwareSummary}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0} {1} • WiFi {2} • BT {3}">
+                                                        <Binding Path="OsSummaryLabel" />
+                                                        <Binding Path="HardwareOsVersion" />
+                                                        <Binding Path="WifiMac" />
+                                                        <Binding Path="BluetoothMac" />
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Advanced OS-Isolated Fields -->
+                                    <Expander Header="Thông số chuyên sâu (tách biệt Android / iOS)"
+                                              HorizontalAlignment="Stretch"
+                                              IsExpanded="False">
+                                        <StackPanel Spacing="10" Margin="0,8,0,0">
+                                            <!-- Android ONLY -->
+                                            <StackPanel Spacing="10" IsVisible="{Binding IsAndroid}">
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Classes="field-label" Text="IMEI (15 số Luhn)" />
+                                                        <TextBox Text="{Binding Imei}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="field-label" Text="Android ID (16 hex)" />
+                                                        <TextBox Text="{Binding AndroidId}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Classes="field-label" Text="Serial Number" />
+                                                        <TextBox Text="{Binding SerialNumber}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="field-label" Text="Security Patch (yyyy-MM-dd)" />
+                                                        <TextBox Text="{Binding SecurityPatch}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <StackPanel>
+                                                    <TextBlock Classes="field-label" Text="Build Fingerprint" />
+                                                    <TextBox Text="{Binding BuildFingerprint}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- iOS ONLY -->
+                                            <StackPanel Spacing="10" IsVisible="{Binding IsIos}">
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Classes="field-label" Text="Model Identifier" />
+                                                        <TextBox Text="{Binding ModelIdentifier}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="field-label" Text="iOS Serial Number" />
+                                                        <TextBox Text="{Binding IosSerialNumber}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <StackPanel>
+                                                    <TextBlock Classes="field-label" Text="UDID" />
+                                                    <TextBox Text="{Binding Udid}" />
+                                                </StackPanel>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Classes="field-label" Text="IDFA (UUID)" />
+                                                        <TextBox Text="{Binding Idfa}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="field-label" Text="IDFV (UUID)" />
+                                                        <TextBox Text="{Binding Idfv}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+
+                                    <Border IsVisible="{Binding HasSpecConsistencyError}"
+                                            Background="{DynamicResource DangerBgBrush}"
+                                            BorderBrush="{DynamicResource DangerBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,8">
+                                        <TextBlock Text="{Binding SpecConsistencyError}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource DangerBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border IsVisible="{Binding HasValidationError}"
+                                    Background="{DynamicResource DangerBgBrush}"
+                                    BorderBrush="{DynamicResource DangerBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="12,8">
+                                <TextBlock Text="{Binding ValidationError}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Sticky Footer -->
+                <Border Grid.Row="2"
+                        Background="{DynamicResource TopbarBgBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="20,12">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                        <Button Grid.Column="0"
+                                Command="{Binding RandomizeSpecCommand}"
+                                Background="{DynamicResource ControlBgBrush}"
+                                Foreground="{DynamicResource TextPrimaryBrush}"
+                                BorderThickness="0"
+                                CornerRadius="10"
+                                Padding="14,6"
+                                MinHeight="36">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.Shuffle}" />
+                                <TextBlock Text="Ngẫu nhiên cấu hình" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2"
+                                Content="Hủy"
+                                Command="{Binding CloseCommand}"
+                                Background="{DynamicResource ControlBgBrush}"
+                                Foreground="{DynamicResource TextPrimaryBrush}"
+                                BorderThickness="0"
+                                CornerRadius="10"
+                                Padding="18,6"
+                                MinHeight="36" />
+                        <Button Grid.Column="3"
+                                Content="Xác nhận"
+                                Command="{Binding SaveCommand}"
+                                IsEnabled="{Binding CanSave}"
+                                Background="{DynamicResource AccentButtonBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}"
+                                BorderThickness="0"
+                                CornerRadius="10"
+                                Padding="22,6"
+                                MinHeight="36"
+                                FontWeight="SemiBold" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

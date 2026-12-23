@@ -45,6 +45,8 @@ public sealed class AppIcon : Control
         AppIconCatalog.OsWindows,
         AppIconCatalog.OsMacOs,
         AppIconCatalog.OsLinux,
+        AppIconCatalog.OsAndroid,
+        AppIconCatalog.OsIos,
     };
 
     private string? _parsedData;
