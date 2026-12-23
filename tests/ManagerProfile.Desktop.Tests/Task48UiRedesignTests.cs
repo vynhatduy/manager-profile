@@ -502,6 +502,121 @@ public sealed class Task48UiRedesignTests : IDisposable
     }
 
     [Fact]
+    public async Task Dashboard_IgnoresMismatchedBrowserCoreId_AndKeepsCocCocAndChromeIsolated()
+    {
+        var dbPath = Path.Combine(_tempRoot, "iso-dash.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-iso-dash");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+
+        var cocCocCore = await cores.CreateAsync(new BrowserCore
+        {
+            Name = "CocCoc",
+            EngineType = BrowserEngineType.CocCoc,
+            Version = "156",
+            ExecutablePath = "/opt/coccoc/coccoc-browser",
+            IsInstalled = true,
+            IsDefault = true,
+        });
+        var chromeCore = await cores.CreateAsync(new BrowserCore
+        {
+            Name = "Chrome",
+            EngineType = BrowserEngineType.Chrome,
+            Version = "159",
+            ExecutablePath = "/usr/bin/google-chrome",
+            IsInstalled = true,
+            IsDefault = true,
+        });
+
+        // Simulate a stale BrowserCoreId pointing to Chrome on a CocCoc profile!
+        var p1Id = Guid.NewGuid();
+        var p1 = await profiles.CreateAsync(new Profile
+        {
+            Id = p1Id,
+            Name = "CocCoc Mismatched CoreId",
+            BrowserEngine = BrowserEngineType.CocCoc,
+            BrowserCoreId = chromeCore.Id,
+            UserDataDir = await storage.CreateUserDataDirectoryAsync(p1Id, BrowserEngineType.CocCoc),
+        });
+        var p2Id = Guid.NewGuid();
+        await profiles.CreateAsync(new Profile
+        {
+            Id = p2Id,
+            Name = "Chrome Normal",
+            BrowserEngine = BrowserEngineType.Chrome,
+            BrowserCoreId = chromeCore.Id,
+            UserDataDir = await storage.CreateUserDataDirectoryAsync(p2Id, BrowserEngineType.Chrome),
+        });
+
+        var capturedCores = new List<BrowserCore>();
+        var launcher = new CapturingLauncher(req => capturedCores.Add(req.BrowserCore));
+
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, launcher,
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator());
+
+        await dashboard.LoadAsync();
+        var row1 = dashboard.FilteredProfiles.Single(r => r.Id == p1.Id);
+        var row2 = dashboard.FilteredProfiles.Single(r => r.Id == p2Id);
+
+        await dashboard.StartProfileAsync(row1);
+        await dashboard.StartProfileAsync(row2);
+
+        Assert.Equal(2, capturedCores.Count);
+        Assert.Equal(BrowserEngineType.CocCoc, capturedCores[0].EngineType);
+        Assert.Equal(cocCocCore.Id, capturedCores[0].Id);
+        Assert.Equal(BrowserEngineType.Chrome, capturedCores[1].EngineType);
+        Assert.Equal(chromeCore.Id, capturedCores[1].Id);
+
+        connFactory.ClearPools();
+    }
+
+    private sealed class CapturingLauncher(Action<BrowserLaunchRequest> onLaunch) : IBrowserLauncher
+    {
+        public event EventHandler<BrowserSessionStoppedEventArgs>? SessionStopped { add { } remove { } }
+        public IReadOnlyList<IBrowserLaunchSession> ActiveSessions => [];
+        public IBrowserLaunchSession? GetSession(Guid profileId) => null;
+        public ManagedProcessSnapshot? GetProcessSnapshot(Guid profileId) => null;
+        public IReadOnlyList<ManagedProcessSnapshot> GetProcessSnapshots() => [];
+        public Task<bool> StopAsync(Guid profileId, CancellationToken ct = default) => Task.FromResult(true);
+        public Task StopAllAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public Task<IBrowserLaunchSession> LaunchAsync(BrowserLaunchRequest request, CancellationToken ct = default)
+        {
+            onLaunch(request);
+            return Task.FromResult<IBrowserLaunchSession>(new DummySession(request.Profile.Id));
+        }
+
+        private sealed class DummySession(Guid id) : IBrowserLaunchSession
+        {
+            public Guid ProfileId { get; } = id;
+            public BrowserEngineType EngineType => BrowserEngineType.Chrome;
+            public int ProcessId => 1234;
+            public int RemoteDebuggingPort => 9222;
+            public string WebSocketDebuggerUrl => "ws://127.0.0.1:9222";
+            public int? LocalProxyPort => null;
+            public string UserDataDir => "/tmp/udd";
+            public DateTimeOffset StartedAt => DateTimeOffset.UtcNow;
+            public bool IsRunning => true;
+            public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
     public void DependencyDownload_ProgressStages_DistinguishDownloadExtractAndLaunch()
     {
         var vm = new DependencyDownloadViewModel();

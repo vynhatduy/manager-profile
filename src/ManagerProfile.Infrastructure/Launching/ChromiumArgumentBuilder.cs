@@ -31,16 +31,46 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
             throw new ArgumentOutOfRangeException(nameof(context), context.EngineType, "Unsupported browser engine type.");
         }
 
+        var isLinux = context.IsLinuxOverride ?? OperatingSystem.IsLinux();
+
         var args = new List<string>
         {
             $"--user-data-dir={context.UserDataDir}",
+            "--profile-directory=Default",
             $"--remote-debugging-port={context.RemoteDebuggingPort}",
             "--remote-debugging-address=127.0.0.1",
             "--no-first-run",
             "--no-default-browser-check",
+            "--disable-sync",
             "--disable-session-crashed-bubble",
             "--disable-infobars",
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-domain-reliability",
+            "--disable-default-apps",
+            "--metrics-recording-only",
+            "--no-pings",
+            "--disable-breakpad",
         };
+
+        var disabledFeatures = new List<string>
+        {
+            "Translate",
+            "OptimizationHints",
+            "MediaRouter",
+            "DialMediaRouteProvider",
+            "BackForwardCache",
+        };
+
+        if (isLinux)
+        {
+            args.Add("--password-store=basic");
+            if (context.ProfileId.HasValue && context.ProfileId.Value != Guid.Empty)
+            {
+                var shortId = context.ProfileId.Value.ToString("N")[..8];
+                args.Add($"--class=ManagerProfile-{shortId}");
+            }
+        }
 
         if (context.LocalProxyPort.HasValue)
         {
@@ -81,7 +111,7 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
             args.Add("--disable-setuid-sandbox");
         }
 
-        if (context.DisableDevShmUsage)
+        if (isLinux || context.DisableDevShmUsage)
         {
             args.Add("--disable-dev-shm-usage");
         }
@@ -93,12 +123,12 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
                 {
                     args.Add("--disable-brave-extension");
                     args.Add("--disable-brave-rewards-extension");
-                    args.Add("--disable-features=BraveRewards,BraveShields,BraveNews,BraveWallet");
+                    disabledFeatures.AddRange(["BraveRewards", "BraveShields", "BraveNews", "BraveWallet"]);
                 }
                 break;
 
             case BrowserEngineType.Edge:
-                args.Add("--disable-features=msEdgeSidebarV2");
+                disabledFeatures.Add("msEdgeSidebarV2");
                 break;
 
             case BrowserEngineType.Chrome:
@@ -111,10 +141,10 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
                 break;
         }
 
-        if (context.ResourceLimits is not null)
-        {
-            AddResourceLimitFlags(args, context.ResourceLimits);
-        }
+        args.Add($"--disable-features={string.Join(',', disabledFeatures.Distinct(StringComparer.Ordinal))}");
+
+        var effectiveLimits = context.ResourceLimits ?? new ResourceLimitConfig();
+        AddResourceLimitFlags(args, effectiveLimits);
 
         foreach (var extra in context.ExtraArguments)
         {
@@ -180,6 +210,19 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
         {
             var heapMb = Math.Max(64, (int)(limits.MaxMemoryMb * 0.75));
             args.Add($"--js-flags=--max-old-space-size={heapMb}");
+        }
+
+        if (limits.LowRamMode)
+        {
+            if (limits.MaxRendererProcesses > 0)
+            {
+                args.Add($"--renderer-process-limit={limits.MaxRendererProcesses}");
+            }
+
+            if (limits.DiskCacheSizeBytes > 0)
+            {
+                args.Add($"--disk-cache-size={limits.DiskCacheSizeBytes}");
+            }
         }
     }
 

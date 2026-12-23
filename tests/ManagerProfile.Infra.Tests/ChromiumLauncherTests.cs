@@ -347,6 +347,103 @@ public sealed class ChromiumLauncherTests
         }
     }
 
+    [Fact]
+    public async Task LaunchAsync_IsolatesCocCocAndChromeProfiles_AndRejectsMismatchedCoreEngine()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"mp-iso-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var dbPath = Path.Combine(tempRoot, "iso.db");
+            var profilesRoot = Path.Combine(tempRoot, "profiles");
+            var connFactory = new ManagerProfile.Infrastructure.Data.SqliteConnectionFactory(
+                new ManagerProfile.Infrastructure.Data.SqliteOptions(dbPath));
+            await new ManagerProfile.Infrastructure.Data.Migrations.DatabaseMigrator(connFactory).InitializeAsync();
+
+            var profiles = new ManagerProfile.Infrastructure.Data.Repositories.SqliteProfileRepository(connFactory);
+            var extensions = new ManagerProfile.Infrastructure.Data.Repositories.SqliteExtensionRepository(connFactory);
+            var storage = new ManagerProfile.Infrastructure.Storage.ProfileStorageService(
+                new ManagerProfile.Infrastructure.Storage.ProfileStorageOptions(profilesRoot), profiles, extensions);
+
+            var id1 = Guid.NewGuid();
+            var id2 = Guid.NewGuid();
+            var p1 = await profiles.CreateAsync(new Profile
+            {
+                Id = id1,
+                Name = "CocCoc One",
+                BrowserEngine = BrowserEngineType.CocCoc,
+                UserDataDir = await storage.CreateUserDataDirectoryAsync(id1, BrowserEngineType.CocCoc),
+            });
+            var p2 = await profiles.CreateAsync(new Profile
+            {
+                Id = id2,
+                Name = "Chrome Two",
+                BrowserEngine = BrowserEngineType.Chrome,
+                UserDataDir = await storage.CreateUserDataDirectoryAsync(id2, BrowserEngineType.Chrome),
+            });
+
+            // Structure must be <profiles_root>/<profile_id>/<engine_type>.
+            Assert.Equal(Path.Combine(profilesRoot, id1.ToString("D"), "coccoc"), p1.UserDataDir);
+            Assert.Equal(Path.Combine(profilesRoot, id2.ToString("D"), "chrome"), p2.UserDataDir);
+            Assert.NotEqual(p1.UserDataDir, p2.UserDataDir);
+
+            // Re-read from SQLite after creating Profile 2 -> Profile 1 engine & path must remain untouched.
+            var reloaded1 = await profiles.GetByIdAsync(id1);
+            Assert.Equal(BrowserEngineType.CocCoc, reloaded1!.BrowserEngine);
+            Assert.Equal(p1.UserDataDir, reloaded1.UserDataDir);
+
+            var recorded = new List<(string Exe, IReadOnlyList<string> Args)>();
+            var servers = new List<MockCdpServer>();
+            var probe = new FakeFileProbe(["/opt/coccoc/coccoc-browser", "/usr/bin/google-chrome"]);
+            var starter = new FakeProcessStarter((exe, args) =>
+            {
+                recorded.Add((exe, args));
+                var debugPort = ExtractPortArg(args, "--remote-debugging-port=");
+                var srv = MockCdpServer.Start(debugPort);
+                servers.Add(srv);
+                return new FakeProcessHandle(5000 + recorded.Count, () => srv.DisposeAsync().AsTask());
+            });
+            var portAllocator = new DebugPortAllocator();
+
+            await using var launcher = new ChromiumLauncher(
+                new LocalProxyBridge(),
+                cdpClientFactory: () => new CdpClient(),
+                processStarter: starter,
+                fileSystemProbe: probe,
+                portAllocator: portAllocator,
+                options: new ChromiumLauncherOptions { CdpReadyTimeout = TimeSpan.FromSeconds(5), CdpCommandTimeout = TimeSpan.FromSeconds(5) });
+
+            var cocCocCore = new BrowserCore { Name = "CocCoc", EngineType = BrowserEngineType.CocCoc, Version = "156", ExecutablePath = "/opt/coccoc/coccoc-browser" };
+            var chromeCore = new BrowserCore { Name = "Chrome", EngineType = BrowserEngineType.Chrome, Version = "159", ExecutablePath = "/usr/bin/google-chrome" };
+
+            // Mismatched core MUST throw InvalidOperationException immediately.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => launcher.LaunchAsync(new BrowserLaunchRequest
+            {
+                Profile = p1,
+                BrowserCore = chromeCore,
+            }));
+
+            await using var s1 = await launcher.LaunchAsync(new BrowserLaunchRequest { Profile = p1, BrowserCore = cocCocCore });
+            await using var s2 = await launcher.LaunchAsync(new BrowserLaunchRequest { Profile = p2, BrowserCore = chromeCore });
+
+            Assert.Equal("/opt/coccoc/coccoc-browser", recorded[0].Exe);
+            Assert.Equal("/usr/bin/google-chrome", recorded[1].Exe);
+            Assert.Contains($"--user-data-dir={p1.UserDataDir}", recorded[0].Args);
+            Assert.Contains($"--user-data-dir={p2.UserDataDir}", recorded[1].Args);
+            if (OperatingSystem.IsLinux())
+            {
+                Assert.Contains("--password-store=basic", recorded[0].Args);
+                Assert.Contains("--password-store=basic", recorded[1].Args);
+            }
+
+            connFactory.ClearPools();
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
     private static int ExtractPortArg(IReadOnlyList<string> args, string prefix)
     {
         var match = args.Single(a => a.StartsWith(prefix, StringComparison.Ordinal));

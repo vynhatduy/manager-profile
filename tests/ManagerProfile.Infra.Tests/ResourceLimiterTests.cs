@@ -155,7 +155,9 @@ public sealed class ResourceLimiterTests
         var lowId = Guid.NewGuid();
         var highId = Guid.NewGuid();
 
-        manager.Start(lowId, "/bin/sh", ["-c", "sleep 20 & wait"], launchOptions: new ProcessLaunchOptions(ProcessCpuPriority.BelowNormal, MaxMemoryMb: 1));
+        // Allocate > 2 MB of real private memory so accurate Linux PSS exceeds the 1 MB threshold
+        // (plain `sh` + `sleep` shares libc and is under 1 MB PSS).
+        manager.Start(lowId, "/bin/sh", ["-c", "a=\"$(dd if=/dev/zero bs=1024 count=2560 2>/dev/null | tr '\\0' 'a')\"; sleep 20 & wait"], launchOptions: new ProcessLaunchOptions(ProcessCpuPriority.BelowNormal, MaxMemoryMb: 1));
         manager.Start(highId, "/bin/sh", ["-c", "sleep 20 & wait"], launchOptions: new ProcessLaunchOptions(ProcessCpuPriority.Normal, MaxMemoryMb: 512));
 
         try

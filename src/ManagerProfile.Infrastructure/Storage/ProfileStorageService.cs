@@ -61,7 +61,7 @@ public sealed class ProfileStorageService : IProfileStorageService
     {
         EnsureValidProfileIdAndEngine(profileId, engineType);
         var engineFolder = engineType.ToString().ToLowerInvariant();
-        var path = Path.GetFullPath(Path.Combine(ProfilesRootDirectory, engineFolder, profileId.ToString("D")));
+        var path = Path.GetFullPath(Path.Combine(ProfilesRootDirectory, profileId.ToString("D"), engineFolder));
 
         if (!CorePathSafety.IsPathInsideDirectory(path, ProfilesRootDirectory))
         {
@@ -157,6 +157,21 @@ public sealed class ProfileStorageService : IProfileStorageService
                 DeleteDirectorySafely(dir);
                 deletedAny = true;
             }
+        }
+
+        // Remove the profile container directory if now empty.
+        try
+        {
+            var profileRoot = Path.GetFullPath(Path.Combine(ProfilesRootDirectory, profileId.ToString("D")));
+            if (CorePathSafety.IsPathInsideDirectory(profileRoot, ProfilesRootDirectory) &&
+                Directory.Exists(profileRoot) &&
+                Directory.EnumerateFileSystemEntries(profileRoot).FirstOrDefault() is null)
+            {
+                Directory.Delete(profileRoot, recursive: false);
+            }
+        }
+        catch
+        {
         }
 
         return Task.FromResult(deletedAny);

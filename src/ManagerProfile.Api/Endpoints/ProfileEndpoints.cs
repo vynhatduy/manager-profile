@@ -565,9 +565,14 @@ internal static class ProfileEndpoints
         }
         else if (profile.BrowserCoreId.HasValue)
         {
-            core = await deps.BrowserCores.GetByIdAsync(profile.BrowserCoreId.Value, ct).ConfigureAwait(false);
+            var specific = await deps.BrowserCores.GetByIdAsync(profile.BrowserCoreId.Value, ct).ConfigureAwait(false);
+            if (specific is not null && specific.EngineType == profile.BrowserEngine)
+            {
+                core = specific;
+            }
         }
-        else
+
+        if (core is null)
         {
             core = await deps.BrowserCores.GetDefaultAsync(profile.BrowserEngine, ct).ConfigureAwait(false);
             if (core is null)

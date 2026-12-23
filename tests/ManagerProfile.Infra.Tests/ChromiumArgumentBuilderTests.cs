@@ -56,11 +56,14 @@ public sealed class ChromiumArgumentBuilderTests
         {
             Assert.Contains("--disable-brave-extension", args);
             Assert.Contains("--disable-brave-rewards-extension", args);
-            Assert.Contains(args, a => a.StartsWith("--disable-features=BraveRewards,BraveShields", StringComparison.Ordinal));
+            var df = Assert.Single(args, a => a.StartsWith("--disable-features=", StringComparison.Ordinal));
+            Assert.Contains("BraveRewards", df);
+            Assert.Contains("BraveShields", df);
         }
         else if (engine == BrowserEngineType.Edge)
         {
-            Assert.Contains("--disable-features=msEdgeSidebarV2", args);
+            var df = Assert.Single(args, a => a.StartsWith("--disable-features=", StringComparison.Ordinal));
+            Assert.Contains("msEdgeSidebarV2", df);
         }
     }
 
@@ -187,6 +190,7 @@ public sealed class ChromiumArgumentBuilderTests
             EngineType = BrowserEngineType.Chrome,
             UserDataDir = "/profiles/default",
             RemoteDebuggingPort = 9250,
+            IsLinuxOverride = false,
         });
 
         Assert.DoesNotContain("--no-sandbox", defaultArgs);
@@ -247,5 +251,56 @@ public sealed class ChromiumArgumentBuilderTests
         Assert.False(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: true, isSystemBrowser: false, hasRootSuidSandbox: true));
         Assert.False(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: true, isSystemBrowser: true, hasRootSuidSandbox: false));
         Assert.False(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: false, isSystemBrowser: false, hasRootSuidSandbox: false));
+    }
+
+    [Fact]
+    public void Build_IsolationAndLowRamFlags_LinuxAndMergedDisableFeatures()
+    {
+        var profileId = Guid.Parse("12345678-1111-2222-3333-444455556666");
+        var args = _builder.Build(new ChromiumArgumentContext
+        {
+            ProfileId = profileId,
+            EngineType = BrowserEngineType.Brave,
+            UserDataDir = "/profiles/12345678-1111-2222-3333-444455556666/brave",
+            RemoteDebuggingPort = 9260,
+            IsLinuxOverride = true,
+            DisableBraveShieldsAndRewards = true,
+        });
+
+        Assert.Contains("--profile-directory=Default", args);
+        Assert.Contains("--disable-sync", args);
+        Assert.Contains("--password-store=basic", args);
+        Assert.Contains("--class=ManagerProfile-12345678", args);
+        Assert.Contains("--disable-dev-shm-usage", args);
+        Assert.Contains("--disable-background-networking", args);
+        Assert.Contains("--disable-component-update", args);
+        Assert.Contains("--disable-domain-reliability", args);
+        Assert.Contains("--disable-default-apps", args);
+        Assert.Contains("--metrics-recording-only", args);
+        Assert.Contains("--no-pings", args);
+        Assert.Contains("--disable-breakpad", args);
+        Assert.Contains("--renderer-process-limit=3", args);
+        Assert.Contains("--disk-cache-size=52428800", args);
+
+        // Must emit a SINGLE merged --disable-features=... flag containing both base + Brave features.
+        var disableFeatureFlags = args.Where(a => a.StartsWith("--disable-features=", StringComparison.Ordinal)).ToArray();
+        Assert.Single(disableFeatureFlags);
+        Assert.Contains("Translate", disableFeatureFlags[0]);
+        Assert.Contains("BackForwardCache", disableFeatureFlags[0]);
+        Assert.Contains("BraveRewards", disableFeatureFlags[0]);
+
+        // Turning LowRamMode off omits renderer & disk cache limits.
+        var highRamArgs = _builder.Build(new ChromiumArgumentContext
+        {
+            ProfileId = profileId,
+            EngineType = BrowserEngineType.Chrome,
+            UserDataDir = "/profiles/p2/chrome",
+            RemoteDebuggingPort = 9261,
+            IsLinuxOverride = false,
+            ResourceLimits = new ResourceLimitConfig { LowRamMode = false },
+        });
+        Assert.DoesNotContain(highRamArgs, a => a.StartsWith("--renderer-process-limit=", StringComparison.Ordinal));
+        Assert.DoesNotContain(highRamArgs, a => a.StartsWith("--disk-cache-size=", StringComparison.Ordinal));
+        Assert.DoesNotContain("--password-store=basic", highRamArgs);
     }
 }

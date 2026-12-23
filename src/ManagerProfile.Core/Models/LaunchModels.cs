@@ -24,6 +24,8 @@ public sealed record CdpEmulationOverrides(
 
 public sealed class ChromiumArgumentContext
 {
+    public Guid? ProfileId { get; init; }
+    public bool? IsLinuxOverride { get; init; }
     public BrowserEngineType EngineType { get; init; } = BrowserEngineType.Chrome;
     public string UserDataDir { get; init; } = string.Empty;
     public int RemoteDebuggingPort { get; init; }

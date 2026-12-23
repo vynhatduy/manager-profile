@@ -69,6 +69,9 @@ public sealed class ResourceLimitConfig
     public ProcessCpuPriority CpuPriority { get; set; } = ProcessCpuPriority.Normal;
     public int MaxMemoryMb { get; set; }
     public bool DisableGpu { get; set; }
+    public bool LowRamMode { get; set; } = true;
+    public int MaxRendererProcesses { get; set; } = 3;
+    public long DiskCacheSizeBytes { get; set; } = 52_428_800;
 
     public bool HasAnyBlockedUrls =>
         BlockImages || BlockMedia || BlockFonts ||
@@ -115,6 +118,16 @@ public sealed class ResourceLimitConfig
         if (MaxMemoryMb < 0)
         {
             errors.Add("MaxMemoryMb cannot be negative (use 0 for unlimited).");
+        }
+
+        if (MaxRendererProcesses < 0)
+        {
+            errors.Add("MaxRendererProcesses cannot be negative (use 0 for unlimited).");
+        }
+
+        if (DiskCacheSizeBytes < 0)
+        {
+            errors.Add("DiskCacheSizeBytes cannot be negative (use 0 for default).");
         }
 
         return errors;
