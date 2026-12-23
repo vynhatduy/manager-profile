@@ -28,29 +28,40 @@ public sealed partial class Task51CloudPhoneUiTests
         Assert.True(vm.IsEmpty);
         Assert.Equal(6, vm.Providers.Count);
 
-        // Quick create Android & iOS (auto UUID v4 names, Simulated provider).
+        // Quick create Android prefers RedroidDocker when enabled; iOS stays on Simulated.
         await vm.QuickCreateAndroidCommand.ExecuteAsync(null);
         await vm.QuickCreateIosCommand.ExecuteAsync(null);
         Assert.Equal(2, vm.TotalCount);
         Assert.False(vm.IsEmpty);
         Assert.All(vm.PagedRows, r => Assert.True(Guid.TryParse(r.Name, out _)));
+        Assert.Equal(BuiltInPhoneProviders.RedroidDockerId, vm.PagedRows.First(r => r.OsType == PhoneOsType.Android).Model.ProviderId);
+        Assert.Equal(BuiltInPhoneProviders.SimulatedId, vm.PagedRows.First(r => r.OsType == PhoneOsType.iOS).Model.ProviderId);
+
+        // Create a Simulated Android row for lifecycle assertions in headless Docker (no Docker daemon).
+        await env.PhoneManager.CreateAsync(new CreatePhoneProfileRequest
+        {
+            Name = "Sim Android Lifecycle",
+            OsType = PhoneOsType.Android,
+            ProviderId = BuiltInPhoneProviders.SimulatedId,
+        });
+        await vm.LoadAsync();
 
         // OS filtering.
         vm.FilterOsAndroidCommand.Execute(null);
-        Assert.Single(vm.PagedRows);
-        Assert.Equal(PhoneOsType.Android, vm.PagedRows[0].OsType);
+        Assert.Equal(2, vm.PagedRows.Count);
+        Assert.All(vm.PagedRows, r => Assert.Equal(PhoneOsType.Android, r.OsType));
 
         vm.FilterOsIosCommand.Execute(null);
         Assert.Single(vm.PagedRows);
         Assert.Equal(PhoneOsType.iOS, vm.PagedRows[0].OsType);
 
         vm.FilterOsAllCommand.Execute(null);
-        Assert.Equal(2, vm.PagedRows.Count);
+        Assert.Equal(3, vm.PagedRows.Count);
 
-        // Start -> raises ScreenRequested, updates RunningCount & telemetry summary.
+        // Start Simulated Android -> raises ScreenRequested, updates RunningCount & telemetry summary.
         PhoneProfile? openedScreenPhone = null;
         vm.ScreenRequested += (_, p) => openedScreenPhone = p;
-        var target = vm.PagedRows.First(r => r.OsType == PhoneOsType.Android);
+        var target = vm.PagedRows.First(r => r.Name == "Sim Android Lifecycle");
         await vm.StartPhoneCommand.ExecuteAsync(target);
         Assert.True(target.IsRunning);
         Assert.Equal(1, vm.RunningCount);
@@ -78,7 +89,7 @@ public sealed partial class Task51CloudPhoneUiTests
         // Bulk delete selected.
         target.IsSelected = true;
         await vm.DeleteSelectedCommand.ExecuteAsync(null);
-        Assert.Equal(1, vm.TotalCount);
+        Assert.Equal(2, vm.TotalCount);
 
         // Stage 2 stub provider test connection returns Vietnamese message cleanly.
         var adbProvider = vm.Providers.First(p => p.ProviderType == PhoneProviderType.LocalAdbBox);
@@ -314,6 +325,40 @@ public sealed partial class Task51CloudPhoneUiTests
         await redroidScreenVm.BrowseApkCommand.ExecuteAsync(null);
         Assert.Equal("/tmp/test-app.apk", redroidScreenVm.ApkFilePath);
 
+        // Verify TabItem style keeps Telemetry / Ứng dụng / Nhật ký on a single row.
+        var screenWindowXaml = File.ReadAllText(Path.Combine(desktopDir, "Views", "VirtualPhoneScreenWindow.axaml"));
+        Assert.Contains("Selector=\"TabItem\"", screenWindowXaml, StringComparison.Ordinal);
+        Assert.Contains("FontSize\" Value=\"13\"", screenWindowXaml, StringComparison.Ordinal);
+        Assert.Contains("Mở Scrcpy (60 FPS)", screenWindowXaml, StringComparison.Ordinal);
+
+        // Verify OpenScreenAsync uses ScrcpyLauncher when adb:// & available, and falls back to internal window when missing.
+        var fakeScrcpy = new FakeScrcpyLauncher(available: true);
+        var adbPhone = new PhoneProfile
+        {
+            Id = Guid.NewGuid(),
+            Name = "ADB Phone",
+            OsType = PhoneOsType.Android,
+            ProviderId = BuiltInPhoneProviders.RedroidDockerId,
+            DeviceSpec = env.SpecGenerator.Generate(PhoneOsType.Android, seed: 8),
+        };
+        var scrcpyMgr = new SlowCapturePhoneManager(env.PhoneManager);
+        var scrcpyVm = new CloudPhonesViewModel(scrcpyMgr, env.SpecGenerator, env.Proxies, env.Groups, env.Tags, providerRepository: env.PhoneProviders, scrcpyLauncher: fakeScrcpy);
+        await scrcpyVm.LoadAsync();
+        var fallbackOpened = false;
+        scrcpyVm.ScreenRequested += (_, _) => fallbackOpened = true;
+        var adbRow = new PhoneRowViewModel(adbPhone, "Android Docker (Redroid)", true, "—", "—", "Direct", 1) { Status = PhoneStatus.Running };
+        await scrcpyVm.OpenScreenCommand.ExecuteAsync(adbRow);
+        Assert.True(fakeScrcpy.OpenCalled);
+        Assert.False(fallbackOpened);
+
+        var missingScrcpy = new FakeScrcpyLauncher(available: false);
+        var fallbackVm = new CloudPhonesViewModel(scrcpyMgr, env.SpecGenerator, env.Proxies, env.Groups, env.Tags, providerRepository: env.PhoneProviders, scrcpyLauncher: missingScrcpy);
+        await fallbackVm.LoadAsync();
+        fallbackVm.ScreenRequested += (_, _) => fallbackOpened = true;
+        await fallbackVm.OpenScreenCommand.ExecuteAsync(adbRow);
+        Assert.True(fallbackOpened);
+        Assert.Contains("sudo apt install -y adb scrcpy", fallbackVm.StatusMessage, StringComparison.Ordinal);
+
         // Validate new InputValidationHelper validators.
         Assert.NotEmpty(InputValidationHelper.ValidateLatitude("91", out _));
         Assert.Empty(InputValidationHelper.ValidateLatitude("10.8231", out var lat));
@@ -346,6 +391,21 @@ public sealed partial class Task51CloudPhoneUiTests
 
     [GeneratedRegex(@"(?:Background|Foreground|BorderBrush|Fill|Stroke)\s*=\s*""#[0-9A-Fa-f]{3,8}""")]
     private static partial Regex HardcodedColorAttributeRegex();
+
+    private sealed class FakeScrcpyLauncher(bool available) : IScrcpyLauncher
+    {
+        public bool OpenCalled { get; private set; }
+        public Task<ScrcpyAvailabilityResult> CheckAvailabilityAsync(string? adbBinary = null, string? scrcpyBinary = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ScrcpyAvailabilityResult(available, available ? "adb" : null, available ? "scrcpy" : null, available ? "1.25" : null, "sudo apt install -y adb scrcpy"));
+        public Task<ScrcpySession> OpenAsync(PhoneProfile profile, string adbEndpoint, ScrcpyLaunchOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            OpenCalled = true;
+            return Task.FromResult(new ScrcpySession(profile.Id, adbEndpoint, 1234, DateTimeOffset.UtcNow));
+        }
+        public bool IsRunning(Guid phoneId) => OpenCalled;
+        public Task CloseAsync(Guid phoneId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CloseAllAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
 
     private sealed class SlowCapturePhoneManager(IPhoneManagerService inner) : IPhoneManagerService
     {

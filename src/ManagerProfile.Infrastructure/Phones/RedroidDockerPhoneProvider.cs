@@ -24,8 +24,10 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
     private readonly IExternalCommandRunner _commandRunner;
     private readonly IPhoneProviderRepository? _providerRepository;
     private readonly ILocalProxyBridge? _proxyBridge;
+    private readonly IScrcpyLauncher? _scrcpyLauncher;
     private readonly Func<bool> _isLinux;
     private readonly Func<bool> _binderExists;
+    private readonly Func<bool> _driExists;
     private readonly Func<int, bool> _isPortAvailable;
     private readonly TimeSpan _bootPollInterval;
 
@@ -41,7 +43,9 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         Func<bool>? isLinuxPredicate = null,
         Func<bool>? binderExistsPredicate = null,
         Func<int, bool>? isPortAvailablePredicate = null,
-        TimeSpan? bootPollInterval = null)
+        TimeSpan? bootPollInterval = null,
+        Func<bool>? driExistsPredicate = null,
+        IScrcpyLauncher? scrcpyLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(storagePathProvider);
         ArgumentNullException.ThrowIfNull(commandRunner);
@@ -50,8 +54,10 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         _commandRunner = commandRunner;
         _providerRepository = providerRepository;
         _proxyBridge = proxyBridge;
+        _scrcpyLauncher = scrcpyLauncher;
         _isLinux = isLinuxPredicate ?? OperatingSystem.IsLinux;
         _binderExists = binderExistsPredicate ?? DefaultBinderExists;
+        _driExists = driExistsPredicate ?? DefaultDriExists;
         _isPortAvailable = isPortAvailablePredicate ?? DefaultIsPortAvailable;
         _bootPollInterval = bootPollInterval ?? TimeSpan.FromSeconds(1);
     }
@@ -106,18 +112,38 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             ? $"Image '{settings.ImageName}' đã có sẵn trên máy."
             : $"Image '{settings.ImageName}' chưa có local (sẽ tự động tải khi mở máy nếu bật AutoPullImage).";
 
+        var (effectiveGpu, mountDri) = ResolveEffectiveGpuMode(settings, _isLinux(), _driExists());
+        var gpuNote = _isLinux()
+            ? (_driExists()
+                ? $"GPU /dev/dri: Có (chế độ hiệu lực: {effectiveGpu}{(mountDri ? ", gắn --device /dev/dri" : "")})."
+                : $"GPU /dev/dri: Không có (dùng chế độ phần mềm: {effectiveGpu}).")
+            : $"GPU: {effectiveGpu}.";
+
+        string scrcpyNote;
+        if (_scrcpyLauncher is not null)
+        {
+            var avail = await _scrcpyLauncher.CheckAvailabilityAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            scrcpyNote = avail.IsAvailable
+                ? $"Scrcpy: Sẵn sàng ({avail.ScrcpyVersion ?? "OK"})."
+                : $"Scrcpy/ADB: Chưa cài (cài để đạt 60 FPS: {avail.InstallHint}).";
+        }
+        else
+        {
+            scrcpyNote = $"Scrcpy: Chưa kiểm tra (gợi ý cài: {ScrcpyLauncher.DefaultInstallHint}).";
+        }
+
         var latencyMs = Math.Max(1, (int)(DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
         if (warnings.Count > 0)
         {
             return new PhoneProviderTestResult(
                 Success: false,
-                Message: $"Docker v{serverVersion} hoạt động nhưng thiếu điều kiện chạy Redroid: {string.Join(" ", warnings)} {imageNote}",
+                Message: $"Docker v{serverVersion} hoạt động nhưng thiếu điều kiện chạy Redroid: {string.Join(" ", warnings)} {imageNote} {gpuNote} {scrcpyNote}",
                 LatencyMs: latencyMs);
         }
 
         return new PhoneProviderTestResult(
             Success: true,
-            Message: $"Docker v{serverVersion} sẵn sàng (GpuMode={settings.GpuMode}). {imageNote}",
+            Message: $"Docker v{serverVersion} sẵn sàng. {gpuNote} {scrcpyNote} {imageNote}",
             LatencyMs: latencyMs);
     }
 
@@ -188,7 +214,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             runtime.AddEvent("Lifecycle", $"Đang khởi động container {containerName} ({settings.ImageName}) tại cổng {adbPort}...");
             _runtimes[phone.Id] = runtime;
 
-            var runArgs = BuildDockerRunArguments(containerName, dataDir, adbPort, phone.DeviceSpec, settings);
+            var runArgs = BuildDockerRunArguments(containerName, dataDir, adbPort, phone.DeviceSpec, settings, _isLinux(), _driExists());
             var runResult = await _commandRunner.RunAsync(
                 settings.DockerBinary,
                 runArgs,
@@ -666,36 +692,73 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         _ => throw new ArgumentOutOfRangeException(nameof(keyEvent), keyEvent, "Unsupported Android key event."),
     };
 
+    public static (string EffectiveMode, bool MountDriDevice) ResolveEffectiveGpuMode(
+        RedroidProviderSettings settings,
+        bool isLinux,
+        bool driExists)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var requested = settings.GpuMode?.Trim().ToLowerInvariant() ?? RedroidProviderSettings.DefaultGpuMode;
+
+        return requested switch
+        {
+            "host" => ("host", isLinux && driExists),
+            "guest" => ("guest", false),
+            _ => isLinux && driExists ? ("host", true) : ("guest", false),
+        };
+    }
+
     internal static IReadOnlyList<string> BuildDockerRunArguments(
         string containerName,
         string dataDir,
         int adbPort,
         MobileDeviceSpec spec,
-        RedroidProviderSettings settings)
+        RedroidProviderSettings settings,
+        bool isLinux = false,
+        bool driExists = false)
     {
-        var width = spec.ScreenWidth > 0 ? spec.ScreenWidth : 1080;
-        var height = spec.ScreenHeight > 0 ? spec.ScreenHeight : 2340;
-        var dpi = spec.DensityDpi > 0 ? spec.DensityDpi : 420;
+        var width = settings.OverrideDisplayWidth is > 0
+            ? settings.OverrideDisplayWidth.Value
+            : (spec.ScreenWidth > 0 ? spec.ScreenWidth : 1080);
+        var height = settings.OverrideDisplayHeight is > 0
+            ? settings.OverrideDisplayHeight.Value
+            : (spec.ScreenHeight > 0 ? spec.ScreenHeight : 2340);
+        var dpi = settings.OverrideDisplayDpi is > 0
+            ? settings.OverrideDisplayDpi.Value
+            : (spec.DensityDpi > 0 ? spec.DensityDpi : 420);
         var brand = string.IsNullOrWhiteSpace(spec.Brand) ? "Samsung" : spec.Brand;
         var model = string.IsNullOrWhiteSpace(spec.Model) ? "SM-S921B" : spec.Model;
+        var (effectiveGpuMode, mountDri) = ResolveEffectiveGpuMode(settings, isLinux, driExists);
 
-        return
-        [
+        var args = new List<string>
+        {
             "run", "-d",
             "--privileged",
             "--name", containerName,
             "--add-host=host.docker.internal:host-gateway",
+        };
+
+        if (mountDri)
+        {
+            args.Add("--device");
+            args.Add("/dev/dri");
+        }
+
+        args.AddRange(
+        [
             "-v", $"{dataDir}:/data",
             "-p", $"127.0.0.1:{adbPort}:5555",
             settings.ImageName,
             $"androidboot.redroid_width={width}",
             $"androidboot.redroid_height={height}",
             $"androidboot.redroid_dpi={dpi}",
-            $"androidboot.redroid_gpu_mode={settings.GpuMode}",
+            $"androidboot.redroid_gpu_mode={effectiveGpuMode}",
             $"ro.product.brand={brand}",
             $"ro.product.model={model}",
             $"ro.product.manufacturer={brand}",
-        ];
+        ]);
+
+        return args;
     }
 
     internal static (double CpuPercent, int RamUsedMb, int RamTotalMb) ParseDockerStats(string output, int fallbackTotalMb)
@@ -964,6 +1027,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
 
     private static bool DefaultBinderExists() =>
         IsBinderSupportedInKernel(File.Exists, Directory.Exists, File.ReadAllText);
+
+    private static bool DefaultDriExists() => Directory.Exists("/dev/dri");
 
     private static bool DefaultIsPortAvailable(int port)
     {

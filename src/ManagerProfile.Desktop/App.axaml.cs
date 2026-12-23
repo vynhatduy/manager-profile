@@ -107,7 +107,8 @@ public partial class App : Application
                 services.Groups,
                 services.Tags,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
-                providerRepository: services.PhoneProviders);
+                providerRepository: services.PhoneProviders,
+                scrcpyLauncher: services.ScrcpyLauncher);
 
             cloudPhonesVm.ScreenRequested += (_, phone) =>
                 Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));
@@ -212,7 +213,8 @@ public partial class App : Application
                 }).ConfigureAwait(true);
 
                 return files.Count > 0 ? files[0].TryGetLocalPath() : null;
-            });
+            },
+            scrcpyLauncher: services.ScrcpyLauncher);
 
         window = new VirtualPhoneScreenWindow
         {

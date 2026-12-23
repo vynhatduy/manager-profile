@@ -12,6 +12,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
 {
     private readonly IPhoneManagerService _phoneManager;
     private readonly IPhoneProviderRepository? _providerRepository;
+    private readonly IScrcpyLauncher? _scrcpyLauncher;
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
     private readonly IProxyRepository _proxyRepository;
@@ -29,7 +30,8 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         IGroupRepository groupRepository,
         ITagRepository tagRepository,
         Action<Action>? dispatchToUi = null,
-        IPhoneProviderRepository? providerRepository = null)
+        IPhoneProviderRepository? providerRepository = null,
+        IScrcpyLauncher? scrcpyLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -39,6 +41,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
 
         _phoneManager = phoneManager;
         _providerRepository = providerRepository;
+        _scrcpyLauncher = scrcpyLauncher;
         _proxyRepository = proxyRepository;
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
@@ -405,7 +408,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void OpenScreen(PhoneRowViewModel? row)
+    public async Task OpenScreenAsync(PhoneRowViewModel? row)
     {
         if (row is null) return;
         if (!row.IsRunning)
@@ -414,7 +417,74 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
             return;
         }
 
-        ScreenRequested?.Invoke(this, row.Model);
+        var session = _phoneManager.GetSession(row.Id);
+        var isAdb = session?.ControlEndpoint.StartsWith("adb://", StringComparison.OrdinalIgnoreCase) == true;
+        if (isAdb && _scrcpyLauncher is not null)
+        {
+            var settings = GetCurrentRedroidSettings();
+            if (settings.UseScrcpyByDefault)
+            {
+                var opened = await TryOpenScrcpyInternalAsync(row, session!.ControlEndpoint, settings).ConfigureAwait(false);
+                if (opened)
+                {
+                    return;
+                }
+
+                // Fallback cleanly to internal PNG VirtualPhoneScreenWindow with helpful hint.
+                _dispatchToUi(() =>
+                {
+                    StatusMessage = "Chưa cài adb/scrcpy — mở màn hình PNG nội bộ (cài: sudo apt install -y adb scrcpy để đạt 60 FPS).";
+                    ScreenRequested?.Invoke(this, row.Model);
+                });
+                return;
+            }
+        }
+
+        _dispatchToUi(() => ScreenRequested?.Invoke(this, row.Model));
+    }
+
+    [RelayCommand]
+    public async Task OpenScrcpyAsync(PhoneRowViewModel? row)
+    {
+        if (row is null) return;
+        if (!row.IsRunning)
+        {
+            ShowError("Thiết bị chưa chạy", "Vui lòng bấm Mở để khởi động thiết bị Android trước khi mở Scrcpy.");
+            return;
+        }
+
+        var session = _phoneManager.GetSession(row.Id);
+        if (session is null || !session.ControlEndpoint.StartsWith("adb://", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowError("Không hỗ trợ Scrcpy", "Scrcpy chỉ khả dụng cho thiết bị Android thật (endpoint adb://).");
+            return;
+        }
+
+        if (_scrcpyLauncher is null)
+        {
+            ShowError("Scrcpy chưa được cấu hình", "Ứng dụng chưa khởi tạo dịch vụ ScrcpyLauncher.");
+            return;
+        }
+
+        var settings = GetCurrentRedroidSettings();
+        var opened = await TryOpenScrcpyInternalAsync(row, session.ControlEndpoint, settings).ConfigureAwait(false);
+        if (!opened)
+        {
+            ShowError("Không tìm thấy adb / scrcpy", "Hãy cài đặt bằng lệnh: sudo apt install -y adb scrcpy để điều khiển mượt 60 FPS.");
+        }
+    }
+
+    [RelayCommand]
+    public void OpenControlPanel(PhoneRowViewModel? row)
+    {
+        if (row is null) return;
+        if (!row.IsRunning)
+        {
+            ShowError("Thiết bị chưa chạy", "Vui lòng bấm Mở để khởi động Cloud Phone trước khi mở bảng điều khiển.");
+            return;
+        }
+
+        _dispatchToUi(() => ScreenRequested?.Invoke(this, row.Model));
     }
 
     [RelayCommand]
@@ -493,6 +563,18 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         var settings = RedroidProviderSettings.FromJson(item.Config.CredentialsJson);
         settings.ImageName = item.RedroidImageName?.Trim() ?? string.Empty;
         settings.GpuMode = item.RedroidGpuMode?.Trim().ToLowerInvariant() ?? RedroidProviderSettings.DefaultGpuMode;
+        settings.ScrcpyMaxFps = item.RedroidScrcpyMaxFps;
+        settings.ScrcpyBitrate = item.RedroidScrcpyBitrate?.Trim() ?? RedroidProviderSettings.DefaultScrcpyBitrate;
+        settings.UseScrcpyByDefault = item.RedroidUseScrcpyByDefault;
+        if (item.RedroidUseLightweightDisplay)
+        {
+            settings.ApplyLightweightPreset();
+        }
+        else
+        {
+            settings.ClearDisplayOverride();
+        }
+
         var errors = settings.Validate();
         if (errors.Count > 0)
         {
@@ -502,7 +584,8 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
 
         item.Config.CredentialsJson = settings.ToJson();
         await _providerRepository.UpdateAsync(item.Config).ConfigureAwait(false);
-        _dispatchToUi(() => item.SaveStatusMessage = $"Đã lưu cấu hình Redroid ({settings.ImageName}, GPU={settings.GpuMode}).");
+        _dispatchToUi(() => item.SaveStatusMessage =
+            $"Đã lưu cấu hình Redroid ({settings.ImageName}, GPU={settings.GpuMode}, {settings.ScrcpyMaxFps} FPS / {settings.ScrcpyBitrate}).");
     }
 
     [RelayCommand]
@@ -588,19 +671,72 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     {
         try
         {
+            var providerId = BuiltInPhoneProviders.SimulatedId;
+            if (osType == PhoneOsType.Android)
+            {
+                var redroid = Providers.FirstOrDefault(p => p.ProviderType == PhoneProviderType.RedroidDocker);
+                if (redroid is null)
+                {
+                    var all = await _phoneManager.GetProvidersAsync().ConfigureAwait(false);
+                    var redroidEntry = all.FirstOrDefault(p => p.Config.ProviderType == PhoneProviderType.RedroidDocker);
+                    if (redroidEntry.Config is { IsEnabled: true })
+                    {
+                        providerId = redroidEntry.Config.Id;
+                    }
+                }
+                else if (redroid.IsEnabled)
+                {
+                    providerId = redroid.Id;
+                }
+            }
+
             var created = await _phoneManager.CreateAsync(new CreatePhoneProfileRequest
             {
                 Name = string.Empty, // auto-filled with UUID v4 by PhoneManagerService
                 OsType = osType,
-                ProviderId = BuiltInPhoneProviders.SimulatedId,
+                ProviderId = providerId,
             }).ConfigureAwait(false);
 
             await LoadAsync().ConfigureAwait(false);
-            _dispatchToUi(() => StatusMessage = $"Đã tạo nhanh {osType}: {created.DeviceSpec.DeviceName} ({created.Name[..8]}...).");
+            var modeLabel = providerId == BuiltInPhoneProviders.RedroidDockerId ? "Redroid" : "Simulated";
+            _dispatchToUi(() => StatusMessage = $"Đã tạo nhanh {osType} ({modeLabel}): {created.DeviceSpec.DeviceName} ({created.Name[..8]}...).");
         }
         catch (Exception ex)
         {
             ShowError($"Tạo nhanh {osType} thất bại", ex.Message);
+        }
+    }
+
+    private RedroidProviderSettings GetCurrentRedroidSettings()
+    {
+        var redroid = Providers.FirstOrDefault(p => p.ProviderType == PhoneProviderType.RedroidDocker);
+        return redroid is null
+            ? new RedroidProviderSettings()
+            : RedroidProviderSettings.FromJson(redroid.Config.CredentialsJson);
+    }
+
+    private async Task<bool> TryOpenScrcpyInternalAsync(PhoneRowViewModel row, string endpoint, RedroidProviderSettings settings)
+    {
+        if (_scrcpyLauncher is null) return false;
+        try
+        {
+            var avail = await _scrcpyLauncher.CheckAvailabilityAsync().ConfigureAwait(false);
+            if (!avail.IsAvailable)
+            {
+                return false;
+            }
+
+            var session = await _scrcpyLauncher.OpenAsync(
+                row.Model,
+                endpoint,
+                new ScrcpyLaunchOptions(settings.ScrcpyMaxFps, settings.ScrcpyBitrate)).ConfigureAwait(false);
+            _dispatchToUi(() => StatusMessage = $"Đã mở Scrcpy 60 FPS cho '{row.Name}' ({session.Endpoint}).");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => StatusMessage = $"Lỗi mở Scrcpy: {ex.Message}");
+            return false;
         }
     }
 

@@ -291,6 +291,15 @@
                                                     Foreground="{DynamicResource TextSecondaryBrush}">
                                                 <Button.Flyout>
                                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                        <MenuItem Header="Mở màn hình nhanh (Scrcpy)"
+                                                                  IsEnabled="{Binding IsRunning}"
+                                                                  Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).OpenScrcpyCommand}"
+                                                                  CommandParameter="{Binding}" />
+                                                        <MenuItem Header="Bảng điều khiển &amp; Telemetry (PNG)"
+                                                                  IsEnabled="{Binding IsRunning}"
+                                                                  Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).OpenControlPanelCommand}"
+                                                                  CommandParameter="{Binding}" />
+                                                        <Separator />
                                                         <MenuItem Header="Sửa cấu hình"
                                                                   Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).EditPhoneCommand}"
                                                                   CommandParameter="{Binding}" />
@@ -482,7 +491,7 @@
                                                         Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).TestProviderCommand}"
                                                         CommandParameter="{Binding}" />
                                             </Grid>
-                                            <StackPanel Spacing="6" IsVisible="{Binding IsRedroid}" Margin="0,4,0,0">
+                                            <StackPanel Spacing="8" IsVisible="{Binding IsRedroid}" Margin="0,4,0,0">
                                                 <Grid ColumnDefinitions="2*,*,Auto" ColumnSpacing="8">
                                                     <TextBox Grid.Column="0"
                                                              Text="{Binding RedroidImageName}"
@@ -491,13 +500,35 @@
                                                     <ComboBox Grid.Column="1"
                                                               ItemsSource="{Binding RedroidGpuModes}"
                                                               SelectedItem="{Binding RedroidGpuMode}"
-                                                              HorizontalAlignment="Stretch" />
+                                                              HorizontalAlignment="Stretch"
+                                                              ToolTip.Tip="Chế độ GPU: auto (tự dùng /dev/dri nếu có), host, hoặc guest" />
                                                     <Button Grid.Column="2"
                                                             Classes="secondary-pill"
                                                             Content="Lưu"
                                                             Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).SaveProviderSettingsCommand}"
                                                             CommandParameter="{Binding}" />
                                                 </Grid>
+                                                <Grid ColumnDefinitions="Auto,120,*,Auto" ColumnSpacing="8">
+                                                    <TextBlock Grid.Column="0" Text="Scrcpy FPS:" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <NumericUpDown Grid.Column="1"
+                                                                   Value="{Binding RedroidScrcpyMaxFps}"
+                                                                   Minimum="15"
+                                                                   Maximum="120"
+                                                                   ClipValueToMinMax="True"
+                                                                   AllowSpin="True"
+                                                                   FormatString="0" />
+                                                    <TextBox Grid.Column="2"
+                                                             Text="{Binding RedroidScrcpyBitrate}"
+                                                             Watermark="Bitrate (-b): 4M"
+                                                             FontSize="12" />
+                                                    <CheckBox Grid.Column="3"
+                                                              Content="Mở màn hình bằng Scrcpy mặc định"
+                                                              IsChecked="{Binding RedroidUseScrcpyByDefault}"
+                                                              FontSize="11" />
+                                                </Grid>
+                                                <CheckBox Content="Chế độ độ phân giải nhẹ (720×1280 @ 320dpi) để chạy nhiều máy mượt hơn"
+                                                          IsChecked="{Binding RedroidUseLightweightDisplay}"
+                                                          FontSize="11" />
                                                 <TextBlock IsVisible="{Binding HasSaveStatus}"
                                                            Text="{Binding SaveStatusMessage}"
                                                            FontSize="11"

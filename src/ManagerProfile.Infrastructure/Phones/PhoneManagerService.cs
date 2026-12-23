@@ -17,6 +17,7 @@ public sealed class PhoneManagerService : IPhoneManagerService
     private readonly ITagRepository _tagRepository;
     private readonly IProfileStoragePathProvider _storagePathProvider;
     private readonly IMobileDeviceSpecGenerator _specGenerator;
+    private readonly IScrcpyLauncher? _scrcpyLauncher;
     private readonly Dictionary<PhoneProviderType, IPhoneProvider> _providers;
     private readonly ConcurrentDictionary<Guid, (PhoneProviderType ProviderType, PhoneRuntimeSession Session)> _activeSessions = new();
 
@@ -28,7 +29,8 @@ public sealed class PhoneManagerService : IPhoneManagerService
         ITagRepository tagRepository,
         IProfileStoragePathProvider storagePathProvider,
         IMobileDeviceSpecGenerator specGenerator,
-        IEnumerable<IPhoneProvider> providers)
+        IEnumerable<IPhoneProvider> providers,
+        IScrcpyLauncher? scrcpyLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(providerRepository);
         ArgumentNullException.ThrowIfNull(phoneRepository);
@@ -46,6 +48,7 @@ public sealed class PhoneManagerService : IPhoneManagerService
         _tagRepository = tagRepository;
         _storagePathProvider = storagePathProvider;
         _specGenerator = specGenerator;
+        _scrcpyLauncher = scrcpyLauncher;
         _providers = providers.ToDictionary(p => p.ProviderType);
     }
 
@@ -386,6 +389,11 @@ public sealed class PhoneManagerService : IPhoneManagerService
         var phone = await _phoneRepository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw new KeyNotFoundException($"Phone profile '{id}' was not found.");
 
+        if (_scrcpyLauncher is not null)
+        {
+            await _scrcpyLauncher.CloseAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+
         var (_, provider) = await ResolveProviderAsync(phone, cancellationToken).ConfigureAwait(false);
         var stopped = await provider.StopAsync(id, cancellationToken).ConfigureAwait(false);
         _activeSessions.TryRemove(id, out _);
@@ -496,6 +504,17 @@ public sealed class PhoneManagerService : IPhoneManagerService
 
     public async Task StopAllAsync(CancellationToken cancellationToken = default)
     {
+        if (_scrcpyLauncher is not null)
+        {
+            try
+            {
+                await _scrcpyLauncher.CloseAllAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+
         var activeIds = _activeSessions.Keys.ToArray();
         foreach (var id in activeIds)
         {
