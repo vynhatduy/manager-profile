@@ -70,25 +70,55 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         Guid? preferredCoreId = null,
         CancellationToken cancellationToken = default)
     {
-        var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        var core = ResolveUsableCore(cores, engineType, preferredCoreId);
-        if (core is not null)
+        var displayName = BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType);
+        try
+        {
+            var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            var core = ResolveUsableCore(cores, engineType, preferredCoreId);
+            if (core is not null)
+            {
+                return new BrowserDependencyStatus(
+                    IsReady: true,
+                    EngineType: engineType,
+                    Core: core,
+                    RequiresDownload: false,
+                    Message: "Đã sẵn sàng trên máy.");
+            }
+
+            var entry = await _catalog.ResolveAsync(engineType, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (entry is null || string.IsNullOrWhiteSpace(entry.DownloadUrl))
+            {
+                var unsupportedMsg = DefaultBrowserDependencyCatalog.GetUnsupportedPlatformMessage(
+                    engineType,
+                    _catalog.GetCurrentRuntimeId());
+                return new BrowserDependencyStatus(
+                    IsReady: false,
+                    EngineType: engineType,
+                    Core: null,
+                    RequiresDownload: false,
+                    Message: unsupportedMsg);
+            }
+
+            return new BrowserDependencyStatus(
+                IsReady: false,
+                EngineType: engineType,
+                Core: null,
+                RequiresDownload: true,
+                Message: $"Chưa tải gói tài nguyên {displayName} — sẽ tự tải khi mở hồ sơ lần đầu.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
         {
             return new BrowserDependencyStatus(
-                IsReady: true,
+                IsReady: false,
                 EngineType: engineType,
-                Core: core,
+                Core: null,
                 RequiresDownload: false,
-                Message: "Đã sẵn sàng trên máy.");
+                Message: $"Không thể kiểm tra trạng thái {displayName}: {ex.Message}");
         }
-
-        var displayName = BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType);
-        return new BrowserDependencyStatus(
-            IsReady: false,
-            EngineType: engineType,
-            Core: null,
-            RequiresDownload: true,
-            Message: $"Chưa tải gói tài nguyên {displayName} — sẽ tự tải khi mở hồ sơ lần đầu.");
     }
 
     public async Task<BrowserDependencyResult> EnsureReadyAsync(
@@ -151,9 +181,17 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             var entry = await _catalog.ResolveAsync(profile.BrowserEngine, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (entry is null || string.IsNullOrWhiteSpace(entry.DownloadUrl))
             {
-                var msg = $"Chưa có gói tài nguyên tải tự động cho {displayName} trên nền tảng '{_catalog.GetCurrentRuntimeId()}'. Hãy cài {displayName} trên máy rồi mở lại hồ sơ, hoặc cấu hình mirror trong AppSettings.";
+                var msg = DefaultBrowserDependencyCatalog.GetUnsupportedPlatformMessage(
+                    profile.BrowserEngine,
+                    _catalog.GetCurrentRuntimeId());
+                var unsupportedStatus = new BrowserDependencyStatus(
+                    IsReady: false,
+                    EngineType: profile.BrowserEngine,
+                    Core: null,
+                    RequiresDownload: false,
+                    Message: msg);
                 progress?.Report(new BrowserDependencyProgress(profile.BrowserEngine, BrowserDependencyStage.Failed, 0, null, null, msg));
-                return new BrowserDependencyResult(false, initialStatus, Message: msg);
+                return new BrowserDependencyResult(false, unsupportedStatus, Message: msg);
             }
 
             if (entry.PackageKind == BrowserDependencyPackageKind.PortableArchive)
@@ -166,6 +204,13 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         catch (OperationCanceledException)
         {
             return BuildCancelled(profile.BrowserEngine, displayName, progress);
+        }
+        catch (Exception ex)
+        {
+            var msg = FormatDownloadFailureMessage($"Không thể chuẩn bị tài nguyên cho {displayName}", ex);
+            progress?.Report(new BrowserDependencyProgress(profile.BrowserEngine, BrowserDependencyStage.Failed, 0, null, null, msg));
+            var failedStatus = new BrowserDependencyStatus(false, profile.BrowserEngine, null, false, msg);
+            return new BrowserDependencyResult(false, failedStatus, Message: msg);
         }
     }
 

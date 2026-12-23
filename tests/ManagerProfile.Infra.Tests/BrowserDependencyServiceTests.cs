@@ -221,6 +221,77 @@ public sealed class BrowserDependencyServiceTests : IDisposable
         connFactory.ClearPools();
     }
 
+    [Fact]
+    public async Task CocCoc_OnLinux_ReturnsUnsupportedWithoutThrowing_AndCatalogCrashIsCaughtSafely()
+    {
+        var dbPath = Path.Combine(_tempRoot, "coccoc-linux.db");
+        var coresDir = Path.Combine(_tempRoot, "cores-cc");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-cc");
+        var downloadsDir = Path.Combine(_tempRoot, "downloads-cc");
+        Directory.CreateDirectory(coresDir);
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var profiles = new SqliteProfileRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var catalog = new DefaultBrowserDependencyCatalog(settings);
+        using var http = new HttpClient(new CountingStatusHandler(HttpStatusCode.NotFound));
+        var coreManager = new CoreManager(new CoreManagerOptions(coresDir), cores, http);
+
+        // 1. Catalog explicitly has no linux-x64 download entry for Cốc Cốc.
+        var linuxEntry = await catalog.ResolveAsync(BrowserEngineType.CocCoc, "linux-x64");
+        Assert.Null(linuxEntry);
+
+        var service = new BrowserDependencyService(catalog, coreManager, new NoOpDetector(), cores, storage, http, downloadsDirectory: downloadsDir);
+        var cocCocProfile = await profiles.CreateAsync(new Profile
+        {
+            Name = "CocCoc Linux",
+            BrowserEngine = BrowserEngineType.CocCoc,
+            UserDataDir = storage.GetUserDataDirectory(Guid.NewGuid(), BrowserEngineType.CocCoc),
+        });
+
+        var status = await service.IsEngineReadyAsync(BrowserEngineType.CocCoc);
+        Assert.False(status.IsReady);
+        Assert.False(status.RequiresDownload);
+        Assert.Contains("Cốc Cốc hiện chưa có bản chính thức cho Linux", status.Message, StringComparison.Ordinal);
+
+        var ensure = await service.EnsureReadyAsync(cocCocProfile);
+        Assert.False(ensure.Success);
+        Assert.False(ensure.Status.IsReady);
+        Assert.False(ensure.Status.RequiresDownload);
+        Assert.Contains("Cốc Cốc hiện chưa có bản chính thức cho Linux", ensure.Message, StringComparison.Ordinal);
+
+        // 2. Unexpected exception thrown by catalog must never escape EnsureReadyAsync or IsEngineReadyAsync.
+        var throwingService = new BrowserDependencyService(new ThrowingCatalog(), coreManager, new NoOpDetector(), cores, storage, http, downloadsDirectory: downloadsDir);
+        var errStatus = await throwingService.IsEngineReadyAsync(BrowserEngineType.CocCoc);
+        Assert.False(errStatus.IsReady);
+        Assert.False(errStatus.RequiresDownload);
+        Assert.Contains("simulated catalog crash", errStatus.Message, StringComparison.Ordinal);
+
+        var errEnsure = await throwingService.EnsureReadyAsync(cocCocProfile);
+        Assert.False(errEnsure.Success);
+        Assert.False(errEnsure.Status.IsReady);
+        Assert.Contains("simulated catalog crash", errEnsure.Message, StringComparison.Ordinal);
+
+        connFactory.ClearPools();
+    }
+
+    private sealed class ThrowingCatalog : IBrowserDependencyCatalog
+    {
+        public string GetCurrentRuntimeId() => "linux-x64";
+
+        public Task<BrowserDependencyEntry?> ResolveAsync(BrowserEngineType engineType, string? runtimeId = null, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("simulated catalog crash");
+
+        public Task<IReadOnlyList<BrowserDependencyEntry>> GetAllEntriesAsync(string? runtimeId = null, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("simulated catalog crash");
+    }
+
     private sealed class CountingStatusHandler(HttpStatusCode statusCode) : HttpMessageHandler
     {
         public int CallCount { get; private set; }

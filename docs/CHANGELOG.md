@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`fix/coccoc-linux-download-crash` (2026-12-23):** Ngăn văng app khi mở/tải Cốc Cốc trên Linux và bọc toàn bộ luồng tải/UI an toàn.
+  - **Ma trận OS & thông báo rõ ràng:** Thêm `DefaultBrowserDependencyCatalog.GetUnsupportedPlatformMessage` / `GetUnsupportedPlatformBadge`; `CocCoc` trên `linux-x64` không có gói tải tự động và trả về thông báo chuẩn `"Cốc Cốc hiện chưa có bản chính thức cho Linux. Vui lòng chọn Lõi Chromium nhẹ, Chrome, Brave hoặc Edge."`.
+  - **Chống exception trong `BrowserDependencyService`:** `IsEngineReadyAsync` trả `IsReady = false, RequiresDownload = false` khi OS không có gói tải; `EnsureReadyAsync` trả kết quả lỗi sạch (không ném `NullReferenceException`/`NotSupportedException`) và bọc `try/catch (Exception)` toàn bộ thân hàm (giữ cleanup tệp tạm).
+  - **UI an toàn:** `ProfilesDashboardViewModel.StartProfileAsync` không mở `DependencyDownloadDialog` khi `!RequiresDownload` mà hiện modal lỗi đầy đủ ngay; `ProfileEditorViewModel` / `ProfileEditorDialog.axaml` hiển thị badge cảnh báo `"Không hỗ trợ Linux"` dùng theme token; `LoadAsync` không gắn chip "Chưa tải gói" cho trình duyệt không hỗ trợ OS hiện tại.
+  - **Regression tests:** `BrowserDependencyServiceTests.CocCoc_OnLinux_ReturnsUnsupportedWithoutThrowing_AndCatalogCrashIsCaughtSafely`, `Task48UiRedesignTests.UnsupportedEngine_CocCocOnLinux_DoesNotOpenDownloadDialog_AndShowsUnsupportedBadgeInEditor`.
+
+### Added
+- **`fix/coccoc-linux-download-crash` (2026-12-23):** Thêm `CrashLogger` (`<LocalApplicationData>/ManagerProfile/crash.log`) và đăng ký global exception handler (`AppDomain.CurrentDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`) trong `Program.cs`.
+
+### Fixed
 - **`fix/quick-create-uuid-lazy-deps` (2026-12-23):** Gỡ chặn kiểm tra trình duyệt khi Tạo nhanh / Tạo hàng loạt, tự điền UUID cho tên hồ sơ mới, chỉ tải tài nguyên khi bấm Mở, sửa crash `ObjectDisposedException` ở modal tải tài nguyên và tích hợp bộ logo/icon chính thức.
   - **Tạo nhanh tức thì & fallback `PortableChromium`:** `AutoProfileConfigurator` không còn gọi `SyncSystemBrowsersAsync` hay ném `InvalidOperationException` khi máy chưa có trình duyệt; vẫn ưu tiên chọn theo thứ tự (`PortableChromium` → `Chrome` → `Brave` → `Edge` → `CocCoc`) nếu có sẵn trên máy, và fallback ngay sang `(BrowserEngineType.PortableChromium, null)` khi chưa có core nào để tạo hồ sơ tức thì.
   - **Lazy dependency check khi bấm Mở:** Cả nút **Mở** từng dòng DataGrid (`StartProfileAsync`), mở hàng loạt (`StartSelectedAsync`) và Local API `/start` (`ProfileEndpoints.StartProfileAsync`) đều đi qua `IBrowserDependencyService.IsReadyAsync` / `EnsureReadyAsync` và chỉ tải/giải nén khi bấm Mở.

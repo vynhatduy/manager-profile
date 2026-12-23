@@ -755,8 +755,31 @@
                                                     <TextBlock Text="Cốc Cốc" />
                                                 </Button>
                                             </WrapPanel>
+                                            <Border IsVisible="{Binding !IsEngineSupportedOnCurrentOs}"
+                                                    Background="{DynamicResource WarningBgBrush}"
+                                                    BorderBrush="{DynamicResource SoftNoticeBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Padding="8,5">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Border Background="{DynamicResource WarningBrush}"
+                                                            CornerRadius="4"
+                                                            Padding="6,1"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding EngineUnsupportedBadge}"
+                                                                   FontSize="10"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AccentForegroundBrush}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding EngineReadinessHint}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource WarningBrush}"
+                                                               TextWrapping="Wrap"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
                                             <TextBlock Text="{Binding EngineReadinessHint}"
-                                                       IsVisible="{Binding EngineReadinessHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       IsVisible="{Binding IsEngineSupportedOnCurrentOs}"
                                                        FontSize="11"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                                        TextWrapping="Wrap" />

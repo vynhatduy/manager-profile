@@ -598,7 +598,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 foreach (var engine in profiles.Select(pr => pr.BrowserEngine).Distinct())
                 {
                     var engineStatus = await _browserDependencyService.IsEngineReadyAsync(engine).ConfigureAwait(false);
-                    readyByEngine[engine] = engineStatus.IsReady;
+                    readyByEngine[engine] = engineStatus.IsReady || !engineStatus.RequiresDownload;
                 }
             }
 
@@ -1108,6 +1108,19 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 if (status.IsReady && status.Core is not null)
                 {
                     core = status.Core;
+                }
+                else if (!status.RequiresDownload)
+                {
+                    // Engine has no auto-download package for this OS (e.g. Cốc Cốc on Linux).
+                    // Never open DependencyDownloadDialog or throw — show clear error cleanly.
+                    _dispatchToUi(() =>
+                    {
+                        row.Status = ProfileStatus.Error;
+                        row.RamBytes = 0L;
+                        ShowLaunchError($"Không hỗ trợ {row.EngineDisplayName}", status.Message);
+                        RecalculateCounts();
+                    });
+                    return;
                 }
                 else
                 {
