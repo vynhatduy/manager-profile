@@ -66,8 +66,9 @@
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Button Grid.Column="1"
                             Command="{Binding ImportBulkCommand}"
-                            Padding="12,5"
-                            CornerRadius="6"
+                            MinHeight="36"
+                            Padding="14,6"
+                            CornerRadius="10"
                             FontSize="12"
                             FontWeight="SemiBold"
                             Background="{DynamicResource AccentBrush}"
@@ -75,15 +76,18 @@
                             ToolTip.Tip="Nhập nhiều proxy cùng lúc — Local Proxy Bridge sẽ tự xác thực ngầm không popup">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <controls:AppIcon Width="12" Height="12"
+                                      VerticalAlignment="Center"
                                       Data="{x:Static vm:AppIconCatalog.Plus}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
-                            <TextBlock Text="Nhập Proxy" />
+                            <TextBlock Text="Nhập Proxy" VerticalAlignment="Center" TextWrapping="NoWrap" />
                         </StackPanel>
                     </Button>
                 </Grid>
                 <TextBox Text="{Binding BulkImportText}"
                          AcceptsReturn="True"
-                         Height="72"
+                         MinHeight="72"
+                         VerticalContentAlignment="Top"
+                         Padding="12,8"
                          Watermark="socks5://1.2.3.4:1080:user:pass&#10;http://user:pass@5.6.7.8:8080"
                          FontSize="12" />
                 <TextBlock Text="{Binding ImportErrorDetails}"
@@ -100,61 +104,68 @@
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Command="{Binding CheckAllCommand}"
                             IsEnabled="{Binding !IsCheckingBatch}"
-                            Padding="10,5"
+                            MinHeight="36"
+                            Padding="14,6"
                             Margin="0,0,8,0"
-                            CornerRadius="6"
+                            CornerRadius="10"
                             FontSize="12"
                             Background="{DynamicResource SuccessBgBrush}"
                             Foreground="{DynamicResource SuccessBrush}"
                             ToolTip.Tip="Kiểm tra sống/chết, độ trễ (ms) và GeoIP cho toàn bộ kho Proxy">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <controls:AppIcon Width="13" Height="13"
+                                      VerticalAlignment="Center"
                                       Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
                                       Foreground="{DynamicResource SuccessBrush}" />
-                            <TextBlock Text="Kiểm tra tất cả" />
+                            <TextBlock Text="Kiểm tra tất cả" VerticalAlignment="Center" TextWrapping="NoWrap" />
                         </StackPanel>
                     </Button>
                     <Button Content="Kiểm tra proxy đã chọn"
                             Command="{Binding CheckSelectedCommand}"
                             IsEnabled="{Binding !IsCheckingBatch}"
-                            Padding="10,5"
+                            MinHeight="36"
+                            Padding="14,6"
                             Margin="0,0,12,0"
-                            CornerRadius="6"
+                            CornerRadius="10"
                             FontSize="12" />
                     <ComboBox ItemsSource="{Binding TargetGroups}"
                               SelectedItem="{Binding SelectedTargetGroup}"
                               PlaceholderText="Nhóm đích"
-                              Width="150"
+                              MinWidth="150"
                               Margin="0,0,8,0"
                               FontSize="12" />
                     <ComboBox ItemsSource="{Binding AssignModes}"
                               SelectedItem="{Binding SelectedAssignMode}"
-                              Width="170"
+                              MinWidth="175"
                               Margin="0,0,8,0"
                               FontSize="12" />
                     <Button Content="Gán vào nhóm"
                             Command="{Binding AssignSelectedToGroupCommand}"
-                            Padding="10,5"
+                            MinHeight="36"
+                            Padding="14,6"
                             Margin="0,0,10,0"
-                            CornerRadius="6"
+                            CornerRadius="10"
                             FontSize="12" />
                     <Button Command="{Binding DeleteSelectedCommand}"
-                            Padding="10,5"
+                            MinHeight="36"
+                            Padding="14,6"
                             Margin="0,0,8,0"
-                            CornerRadius="6"
+                            CornerRadius="10"
                             FontSize="12"
                             Background="{DynamicResource DangerBgBrush}"
                             Foreground="{DynamicResource DangerBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <controls:AppIcon Width="12" Height="12"
+                                      VerticalAlignment="Center"
                                       Data="{x:Static vm:AppIconCatalog.Trash}"
                                       Foreground="{DynamicResource DangerBrush}" />
-                            <TextBlock Text="Xóa đã chọn" />
+                            <TextBlock Text="Xóa đã chọn" VerticalAlignment="Center" TextWrapping="NoWrap" />
                         </StackPanel>
                     </Button>
                     <Button Command="{Binding LoadCommand}"
-                            Padding="8,5"
-                            CornerRadius="6"
+                            MinHeight="36"
+                            Padding="10,6"
+                            CornerRadius="10"
                             ToolTip.Tip="Làm mới kho Proxy">
                         <controls:AppIcon Width="13" Height="13"
                                   Data="{x:Static vm:AppIconCatalog.Refresh}" />
@@ -214,7 +225,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Trạng thái" Width="105">
+                    <DataGridTemplateColumn Header="Trạng thái" Width="130">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <Border Classes="proxy-status"
@@ -223,7 +234,7 @@
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center"
                                         Margin="8,0">
-                                    <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap" />
                                 </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

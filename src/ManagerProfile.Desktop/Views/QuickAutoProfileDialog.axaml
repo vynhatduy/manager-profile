@@ -1,8 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:controls="using:ManagerProfile.Desktop.Controls"
+             xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
-             xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.QuickAutoProfileDialog"
              x:DataType="vm:QuickAutoProfileViewModel">
     <Border IsVisible="{Binding IsOpen}"
@@ -12,7 +11,7 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
                 CornerRadius="12"
-                Width="470"
+                Width="500"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
             <Grid RowDefinitions="Auto,*,Auto">
@@ -22,13 +21,14 @@
                         Padding="20,14">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                         <controls:AppIcon Grid.Column="0" Width="18" Height="18"
+                                  VerticalAlignment="Center"
                                   Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                   Foreground="{DynamicResource AccentBrush}" />
                         <StackPanel Grid.Column="1" Spacing="1">
                             <TextBlock Text="Tạo nhanh hàng loạt Profile" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="Tự sinh vân tay trình duyệt (Fingerprint) và cân bằng Proxy Live." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>
-                        <Button Grid.Column="2" Content="Đóng" Command="{Binding CloseCommand}" Padding="10,4" CornerRadius="6" FontSize="12" />
+                        <Button Grid.Column="2" Content="Đóng" Command="{Binding CloseCommand}" MinHeight="32" Padding="12,4" CornerRadius="8" FontSize="12" />
                     </Grid>
                 </Border>
 
@@ -42,10 +42,23 @@
                         <TextBlock Text="{Binding ValidationError}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap" />
                     </Border>
 
-                    <Grid ColumnDefinitions="130,*" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="155,*" ColumnSpacing="12">
                         <StackPanel Grid.Column="0" Spacing="4">
                             <TextBlock Text="Số lượng (1–50)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding Count}" Minimum="1" Maximum="50" Increment="1" FormatString="0" FontSize="13" />
+                            <NumericUpDown Value="{Binding Count}"
+                                           Minimum="1"
+                                           Maximum="50"
+                                           Increment="1"
+                                           FormatString="0"
+                                           AllowSpin="True"
+                                           ClipValueToMinMax="True"
+                                           MinWidth="150"
+                                           FontSize="13" />
+                            <TextBlock Text="{Binding CountError}"
+                                       IsVisible="{Binding HasCountError}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
                             <TextBlock Text="Tiền tố tên" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -76,19 +89,21 @@
                         BorderThickness="0,1,0,0"
                         Padding="20,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                        <Button Content="Hủy" Command="{Binding CloseCommand}" Padding="14,7" CornerRadius="6" />
+                        <Button Content="Hủy" Command="{Binding CloseCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" />
                         <Button Command="{Binding CreateBatchCommand}"
-                                IsEnabled="{Binding !IsCreating}"
-                                Padding="16,7"
-                                CornerRadius="6"
+                                IsEnabled="{Binding CanCreate}"
+                                MinHeight="36"
+                                Padding="16,6"
+                                CornerRadius="10"
                                 Background="{DynamicResource AccentBrush}"
                                 Foreground="{DynamicResource AccentForegroundBrush}"
                                 FontWeight="SemiBold">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <controls:AppIcon Width="14" Height="14"
+                                          VerticalAlignment="Center"
                                           Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                           Foreground="{DynamicResource AccentForegroundBrush}" />
-                                <TextBlock Text="Tạo ngay" />
+                                <TextBlock Text="Tạo ngay" VerticalAlignment="Center" TextWrapping="NoWrap" />
                             </StackPanel>
                         </Button>
                     </StackPanel>

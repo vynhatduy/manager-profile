@@ -20,8 +20,8 @@
                         BorderThickness="0,0,0,1"
                         Padding="20,14">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Đồng bộ cửa sổ" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <Button Grid.Column="1" Content="Đóng" Command="{Binding CloseCommand}" Padding="10,4" CornerRadius="6" FontSize="12" />
+                        <TextBlock Grid.Column="0" Text="Đồng bộ cửa sổ" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="1" Content="Đóng" Command="{Binding CloseCommand}" MinHeight="32" Padding="12,4" CornerRadius="8" FontSize="12" />
                     </Grid>
                 </Border>
 
@@ -88,16 +88,37 @@
                     </WrapPanel>
 
                     <!-- Jitter Range -->
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                        <StackPanel Grid.Column="0" Spacing="3">
-                            <TextBlock Text="Jitter tối thiểu (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding JitterMinMs}" Minimum="0" Maximum="5000" Increment="10" FormatString="0" FontSize="12" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="3">
-                            <TextBlock Text="Jitter tối đa (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding JitterMaxMs}" Minimum="0" Maximum="5000" Increment="10" FormatString="0" FontSize="12" />
-                        </StackPanel>
-                    </Grid>
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                                <TextBlock Text="Jitter tối thiểu (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <NumericUpDown Value="{Binding JitterMinMs}"
+                                               Minimum="0"
+                                               Maximum="5000"
+                                               Increment="10"
+                                               FormatString="0"
+                                               AllowSpin="True"
+                                               ClipValueToMinMax="True"
+                                               FontSize="12" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="3">
+                                <TextBlock Text="Jitter tối đa (ms)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <NumericUpDown Value="{Binding JitterMaxMs}"
+                                               Minimum="0"
+                                               Maximum="5000"
+                                               Increment="10"
+                                               FormatString="0"
+                                               AllowSpin="True"
+                                               ClipValueToMinMax="True"
+                                               FontSize="12" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding JitterError}"
+                                   IsVisible="{Binding HasJitterError}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
@@ -107,13 +128,18 @@
                         BorderThickness="0,1,0,0"
                         Padding="20,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                        <Button Command="{Binding OpenCommand}" Padding="12,6" CornerRadius="6" FontSize="12">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" VerticalAlignment="Center" /><TextBlock Text="Làm mới danh sách đang chạy" VerticalAlignment="Center" /></StackPanel>
+                        <Button Command="{Binding OpenCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" VerticalAlignment="Center" />
+                                <TextBlock Text="Làm mới danh sách đang chạy" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
                         </Button>
                         <Button Content="{Binding ActionButtonText}"
                                 Command="{Binding ToggleSyncCommand}"
+                                IsEnabled="{Binding CanStartOrStop}"
+                                MinHeight="36"
                                 Padding="16,6"
-                                CornerRadius="6"
+                                CornerRadius="10"
                                 FontSize="12"
                                 FontWeight="SemiBold"
                                 Background="{DynamicResource AccentBrush}"

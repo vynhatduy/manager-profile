@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -58,6 +59,9 @@ public sealed partial class QuickAutoProfileViewModel : ViewModelBase
     private bool _isOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountError))]
+    [NotifyPropertyChangedFor(nameof(HasCountError))]
+    [NotifyPropertyChangedFor(nameof(CanCreate))]
     private int _count = 5;
 
     [ObservableProperty]
@@ -73,10 +77,19 @@ public sealed partial class QuickAutoProfileViewModel : ViewModelBase
     private FilterOption<AutoProfileProxyMode> _selectedProxyModeOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCreate))]
     private bool _isCreating;
 
     [ObservableProperty]
     private string _validationError = string.Empty;
+
+    public string CountError => InputValidationHelper.ValidateIntRange(
+        Count,
+        AutoProfileRequest.MinBatchCount,
+        AutoProfileRequest.MaxBatchCount,
+        "Số lượng hồ sơ");
+    public bool HasCountError => !string.IsNullOrEmpty(CountError);
+    public bool CanCreate => !IsCreating && !HasCountError;
 
     [ObservableProperty]
     private string _resultMessage = string.Empty;

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Api;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -13,20 +14,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public const string ThemeKey = "ui.theme";
     public const string ProfilesDirKey = "storage.profiles_dir";
     public const string CoresDirKey = "storage.cores_dir";
-    public const string TilingModeKey = "tiling.mode";
-    public const string TilingRowsKey = "tiling.rows";
-    public const string TilingColumnsKey = "tiling.columns";
-    public const string TilingPaddingKey = "tiling.padding";
-    public const string TilingGapKey = "tiling.gap";
-    public const string TilingCascadeOffsetXKey = "tiling.cascade_offset_x";
-    public const string TilingCascadeOffsetYKey = "tiling.cascade_offset_y";
 
     private readonly IAppSettingsRepository _settingsRepository;
     private readonly ICloudSyncService? _cloudSyncService;
     private readonly string _defaultProfilesDir;
     private readonly string _defaultCoresDir;
     private readonly Action<bool>? _onThemeChanged;
-    private readonly Action<WindowLayoutOptions>? _onTilingOptionsChanged;
     private readonly Action<Action> _dispatchToUi;
     private readonly Func<Task<string?>>? _profilesFolderPicker;
     private readonly Func<Task<string?>>? _coresFolderPicker;
@@ -36,7 +29,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         string defaultProfilesDir,
         string defaultCoresDir,
         Action<bool>? onThemeChanged = null,
-        Action<WindowLayoutOptions>? onTilingOptionsChanged = null,
         Action<Action>? dispatchToUi = null,
         ICloudSyncService? cloudSyncService = null,
         Func<Task<string?>>? profilesFolderPicker = null,
@@ -49,7 +41,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _defaultProfilesDir = defaultProfilesDir;
         _defaultCoresDir = defaultCoresDir;
         _onThemeChanged = onThemeChanged;
-        _onTilingOptionsChanged = onTilingOptionsChanged;
         _dispatchToUi = dispatchToUi ?? (action => action());
         _profilesFolderPicker = profilesFolderPicker;
         _coresFolderPicker = coresFolderPicker;
@@ -59,12 +50,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
             new("Sáng", "Light"),
             new("Tối", "Dark"),
         ];
-        TilingModeOptions =
-        [
-            new("Lưới tự động", WindowLayoutMode.AutoGrid),
-            new("Lưới tùy chỉnh (N×M)", WindowLayoutMode.CustomGrid),
-            new("Xếp chồng (Cascade)", WindowLayoutMode.Cascade),
-        ];
         CloudProviderOptions =
         [
             new("S3 / Cloudflare R2 / MinIO", CloudStorageProviderKind.S3Compatible),
@@ -72,55 +57,67 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ];
 
         _selectedThemeOption = ThemeOptions[0];
-        _selectedTilingModeOption = TilingModeOptions[0];
         _selectedCloudProviderOption = CloudProviderOptions[0];
         _profilesDirectory = defaultProfilesDir;
         _coresDirectory = defaultCoresDir;
     }
 
     public IReadOnlyList<FilterOption<string>> ThemeOptions { get; }
-    public IReadOnlyList<FilterOption<WindowLayoutMode>> TilingModeOptions { get; }
     public IReadOnlyList<FilterOption<CloudStorageProviderKind>> CloudProviderOptions { get; }
     public bool HasCloudSync => _cloudSyncService is not null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApiPortError))]
+    [NotifyPropertyChangedFor(nameof(HasApiPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private int _apiPort = LocalApiDefaults.DefaultPort;
 
     [ObservableProperty]
     private FilterOption<string> _selectedThemeOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProfilesDirectoryError))]
+    [NotifyPropertyChangedFor(nameof(HasProfilesDirectoryError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _profilesDirectory;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CoresDirectoryError))]
+    [NotifyPropertyChangedFor(nameof(HasCoresDirectoryError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _coresDirectory;
-
-    [ObservableProperty]
-    private FilterOption<WindowLayoutMode> _selectedTilingModeOption;
-
-    [ObservableProperty]
-    private int _tilingRows = 2;
-
-    [ObservableProperty]
-    private int _tilingColumns = 2;
-
-    [ObservableProperty]
-    private int _tilingPadding = 8;
-
-    [ObservableProperty]
-    private int _tilingGap = 8;
-
-    [ObservableProperty]
-    private int _cascadeOffsetX = 36;
-
-    [ObservableProperty]
-    private int _cascadeOffsetY = 32;
 
     [ObservableProperty]
     private string _validationError = string.Empty;
 
     [ObservableProperty]
     private string _feedbackMessage = string.Empty;
+
+    public string ApiPortError => InputValidationHelper.ValidateApiPort(ApiPort);
+    public bool HasApiPortError => !string.IsNullOrEmpty(ApiPortError);
+
+    public string ProfilesDirectoryError => InputValidationHelper.ValidateRequiredText(
+        ProfilesDirectory, "Thư mục hồ sơ không được để trống.");
+    public bool HasProfilesDirectoryError => !string.IsNullOrEmpty(ProfilesDirectoryError);
+
+    public string CoresDirectoryError => InputValidationHelper.ValidateRequiredText(
+        CoresDirectory, "Thư mục gói tài nguyên trình duyệt không được để trống.");
+    public bool HasCoresDirectoryError => !string.IsNullOrEmpty(CoresDirectoryError);
+
+    public string S3EndpointError => InputValidationHelper.ValidateCloudSettingsEndpoint(
+        CloudEnabled && HasCloudSync, SelectedCloudProviderOption.Value, S3Endpoint);
+    public bool HasS3EndpointError => !string.IsNullOrEmpty(S3EndpointError);
+
+    public string SftpPortError => InputValidationHelper.ValidateCloudSftpPort(
+        CloudEnabled && HasCloudSync, SelectedCloudProviderOption.Value, SftpPort);
+    public bool HasSftpPortError => !string.IsNullOrEmpty(SftpPortError);
+
+    public bool CanSave =>
+        !HasApiPortError &&
+        !HasProfilesDirectoryError &&
+        !HasCoresDirectoryError &&
+        !HasS3EndpointError &&
+        !HasSftpPortError;
 
     [RelayCommand]
     public async Task BrowseProfilesDirectoryAsync()
@@ -176,11 +173,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     // Cloud Sync settings
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(S3EndpointError))]
+    [NotifyPropertyChangedFor(nameof(HasS3EndpointError))]
+    [NotifyPropertyChangedFor(nameof(SftpPortError))]
+    [NotifyPropertyChangedFor(nameof(HasSftpPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private bool _cloudEnabled;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCloudS3Selected))]
     [NotifyPropertyChangedFor(nameof(IsCloudSftpSelected))]
+    [NotifyPropertyChangedFor(nameof(S3EndpointError))]
+    [NotifyPropertyChangedFor(nameof(HasS3EndpointError))]
+    [NotifyPropertyChangedFor(nameof(SftpPortError))]
+    [NotifyPropertyChangedFor(nameof(HasSftpPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private FilterOption<CloudStorageProviderKind> _selectedCloudProviderOption;
 
     [ObservableProperty]
@@ -190,6 +197,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private int _cloudLockLeaseSeconds = CloudSyncSettings.DefaultLockLeaseSeconds;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(S3EndpointError))]
+    [NotifyPropertyChangedFor(nameof(HasS3EndpointError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _s3Endpoint = string.Empty;
 
     [ObservableProperty]
@@ -214,6 +224,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _sftpHost = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SftpPortError))]
+    [NotifyPropertyChangedFor(nameof(HasSftpPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private int _sftpPort = CloudSyncSettings.DefaultSftpPort;
 
     [ObservableProperty]
@@ -267,30 +280,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         SftpBasePath = string.IsNullOrWhiteSpace(SftpBasePath) ? "/manager-profile" : SftpBasePath.Trim(),
     };
 
-    public WindowLayoutOptions BuildTilingOptions() => new()
-    {
-        Mode = SelectedTilingModeOption.Value,
-        Rows = Math.Max(1, TilingRows),
-        Columns = Math.Max(1, TilingColumns),
-        Padding = Math.Max(0, TilingPadding),
-        Gap = Math.Max(0, TilingGap),
-        CascadeOffsetX = Math.Max(0, CascadeOffsetX),
-        CascadeOffsetY = Math.Max(0, CascadeOffsetY),
-    };
-
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         var apiPortRaw = await _settingsRepository.GetAsync(ApiPortKey, cancellationToken).ConfigureAwait(false);
         var themeRaw = await _settingsRepository.GetAsync(ThemeKey, cancellationToken).ConfigureAwait(false);
         var profilesRaw = await _settingsRepository.GetAsync(ProfilesDirKey, cancellationToken).ConfigureAwait(false);
         var coresRaw = await _settingsRepository.GetAsync(CoresDirKey, cancellationToken).ConfigureAwait(false);
-        var modeRaw = await _settingsRepository.GetAsync(TilingModeKey, cancellationToken).ConfigureAwait(false);
-        var rowsRaw = await _settingsRepository.GetAsync(TilingRowsKey, cancellationToken).ConfigureAwait(false);
-        var colsRaw = await _settingsRepository.GetAsync(TilingColumnsKey, cancellationToken).ConfigureAwait(false);
-        var padRaw = await _settingsRepository.GetAsync(TilingPaddingKey, cancellationToken).ConfigureAwait(false);
-        var gapRaw = await _settingsRepository.GetAsync(TilingGapKey, cancellationToken).ConfigureAwait(false);
-        var offXRaw = await _settingsRepository.GetAsync(TilingCascadeOffsetXKey, cancellationToken).ConfigureAwait(false);
-        var offYRaw = await _settingsRepository.GetAsync(TilingCascadeOffsetYKey, cancellationToken).ConfigureAwait(false);
         CloudSyncSettings? cloudSettings = null;
         if (_cloudSyncService is not null)
         {
@@ -299,7 +294,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _dispatchToUi(() =>
         {
-            ApiPort = int.TryParse(apiPortRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535
+            ApiPort = int.TryParse(apiPortRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
+                      port is >= InputValidationHelper.MinApiPort and <= InputValidationHelper.MaxPort
                 ? port
                 : LocalApiDefaults.DefaultPort;
             // Light is the default; only an explicitly saved "Dark" selects dark mode.
@@ -309,25 +305,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ProfilesDirectory = string.IsNullOrWhiteSpace(profilesRaw) ? _defaultProfilesDir : profilesRaw.Trim();
             CoresDirectory = string.IsNullOrWhiteSpace(coresRaw) ? _defaultCoresDir : coresRaw.Trim();
 
-            if (Enum.TryParse<WindowLayoutMode>(modeRaw, ignoreCase: true, out var mode) && Enum.IsDefined(mode))
-            {
-                SelectedTilingModeOption = TilingModeOptions.FirstOrDefault(o => o.Value == mode) ?? TilingModeOptions[0];
-            }
-
-            TilingRows = ParseIntOrDefault(rowsRaw, 2, min: 1);
-            TilingColumns = ParseIntOrDefault(colsRaw, 2, min: 1);
-            TilingPadding = ParseIntOrDefault(padRaw, 8, min: 0);
-            TilingGap = ParseIntOrDefault(gapRaw, 8, min: 0);
-            CascadeOffsetX = ParseIntOrDefault(offXRaw, 36, min: 0);
-            CascadeOffsetY = ParseIntOrDefault(offYRaw, 32, min: 0);
             if (cloudSettings is not null)
             {
                 ApplyCloudSettings(cloudSettings);
             }
 
             ValidationError = string.Empty;
-
-            _onTilingOptionsChanged?.Invoke(BuildTilingOptions());
         });
     }
 
@@ -375,7 +358,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         CloudEnabled = s.Enabled;
         SelectedCloudProviderOption = CloudProviderOptions.FirstOrDefault(o => o.Value == s.ProviderKind) ?? CloudProviderOptions[0];
         CloudMachineId = s.MachineId;
-        CloudLockLeaseSeconds = s.LockLeaseSeconds;
+        CloudLockLeaseSeconds = Math.Clamp(s.LockLeaseSeconds, CloudSyncSettings.MinLockLeaseSeconds, CloudSyncSettings.MaxLockLeaseSeconds);
         S3Endpoint = s.S3Endpoint;
         S3Region = s.S3Region;
         S3Bucket = s.S3Bucket;
@@ -384,7 +367,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         S3SecretAccessKey = s.S3SecretAccessKey;
         S3UsePathStyle = s.S3UsePathStyle;
         SftpHost = s.SftpHost;
-        SftpPort = s.SftpPort;
+        SftpPort = Math.Clamp(s.SftpPort, InputValidationHelper.MinProxyPort, InputValidationHelper.MaxPort);
         SftpUsername = s.SftpUsername;
         SftpPassword = s.SftpPassword;
         SftpPrivateKeyPath = s.SftpPrivateKeyPath;
@@ -396,33 +379,22 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public async Task SaveAsync()
     {
         ValidationError = string.Empty;
-        if (ApiPort < 1 || ApiPort > 65535)
+        var apiPortError = InputValidationHelper.ValidateApiPort(ApiPort);
+        if (!string.IsNullOrEmpty(apiPortError))
         {
-            ValidationError = "Cổng Local API phải nằm trong khoảng 1–65535.";
+            ValidationError = apiPortError;
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(ProfilesDirectory))
+        if (!string.IsNullOrEmpty(ProfilesDirectoryError))
         {
-            ValidationError = "Thư mục hồ sơ không được để trống.";
+            ValidationError = ProfilesDirectoryError;
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(CoresDirectory))
+        if (!string.IsNullOrEmpty(CoresDirectoryError))
         {
-            ValidationError = "Thư mục gói tài nguyên trình duyệt không được để trống.";
-            return;
-        }
-
-        if (TilingRows < 1 || TilingColumns < 1)
-        {
-            ValidationError = "Số hàng và số cột lưới phải ít nhất là 1.";
-            return;
-        }
-
-        if (TilingPadding < 0 || TilingGap < 0 || CascadeOffsetX < 0 || CascadeOffsetY < 0)
-        {
-            ValidationError = "Đệm ngoài, khoảng cách lưới và độ lệch xếp chồng không được âm.";
+            ValidationError = CoresDirectoryError;
             return;
         }
 
@@ -446,29 +418,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CoresDirKey, CoresDirectory.Trim()).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingModeKey, SelectedTilingModeOption.Value.ToString()).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingRowsKey, TilingRows.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingColumnsKey, TilingColumns.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingPaddingKey, TilingPadding.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingGapKey, TilingGap.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingCascadeOffsetXKey, CascadeOffsetX.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(TilingCascadeOffsetYKey, CascadeOffsetY.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         if (_cloudSyncService is not null && cloudSettingsToSave is not null)
         {
             await _cloudSyncService.SaveSettingsAsync(cloudSettingsToSave).ConfigureAwait(false);
         }
 
-        var options = BuildTilingOptions();
         _dispatchToUi(() =>
         {
             _onThemeChanged?.Invoke(normalizedTheme == "Dark");
-            _onTilingOptionsChanged?.Invoke(options);
-            FeedbackMessage = "Đã lưu cài đặt. Giao diện, xếp cửa sổ và Cloud Sync áp dụng ngay; khởi động lại app để đổi cổng API hoặc thư mục lưu trữ.";
+            FeedbackMessage = "Đã lưu cài đặt. Giao diện và Cloud Sync áp dụng ngay; khởi động lại app để đổi cổng API hoặc thư mục lưu trữ.";
         });
     }
-
-    private static int ParseIntOrDefault(string? raw, int fallback, int min) =>
-        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed >= min
-            ? parsed
-            : fallback;
 }

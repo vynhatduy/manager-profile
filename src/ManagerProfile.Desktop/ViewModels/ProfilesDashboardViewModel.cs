@@ -5,6 +5,7 @@ using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -363,13 +364,16 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [RelayCommand]
     public void GoToPage()
     {
-        if (!int.TryParse(GoToPageText?.Trim(), out var target))
+        if (!InputValidationHelper.ValidatePageJump(GoToPageText, TotalPages, CurrentPage, out var target, out var error))
         {
+            CurrentPage = target;
             GoToPageText = CurrentPage.ToString();
+            FeedbackMessage = error;
+            RebuildCurrentPage();
             return;
         }
 
-        CurrentPage = Math.Clamp(target, 1, TotalPages);
+        CurrentPage = target;
         RebuildCurrentPage();
     }
 

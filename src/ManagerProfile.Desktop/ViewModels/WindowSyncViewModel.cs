@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -47,6 +48,7 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActionButtonText))]
+    [NotifyPropertyChangedFor(nameof(CanStartOrStop))]
     private bool _isActive;
 
     [ObservableProperty]
@@ -65,9 +67,15 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
     private bool _syncKeyboard = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JitterError))]
+    [NotifyPropertyChangedFor(nameof(HasJitterError))]
+    [NotifyPropertyChangedFor(nameof(CanStartOrStop))]
     private int _jitterMinMs;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JitterError))]
+    [NotifyPropertyChangedFor(nameof(HasJitterError))]
+    [NotifyPropertyChangedFor(nameof(CanStartOrStop))]
     private int _jitterMaxMs;
 
     [ObservableProperty]
@@ -77,6 +85,9 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
     private string _validationError = string.Empty;
 
     public string ActionButtonText => IsActive ? "Dừng đồng bộ" : "Bắt đầu đồng bộ";
+    public string JitterError => InputValidationHelper.ValidateJitterRange(JitterMinMs, JitterMaxMs);
+    public bool HasJitterError => !string.IsNullOrEmpty(JitterError);
+    public bool CanStartOrStop => IsActive || !HasJitterError;
 
     partial void OnSelectedMasterOptionChanged(FilterOption<Guid>? value) => RebuildSlaveOptions();
 
@@ -132,9 +143,10 @@ public sealed partial class WindowSyncViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (JitterMinMs < 0 || JitterMaxMs < JitterMinMs)
+        var jitterError = InputValidationHelper.ValidateJitterRange(JitterMinMs, JitterMaxMs);
+        if (!string.IsNullOrEmpty(jitterError))
         {
-            ValidationError = "Khoảng Jitter phải thỏa 0 <= Tối thiểu <= Tối đa.";
+            ValidationError = jitterError;
             return;
         }
 

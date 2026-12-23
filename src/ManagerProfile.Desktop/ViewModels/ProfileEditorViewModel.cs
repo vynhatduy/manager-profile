@@ -9,6 +9,7 @@ using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -193,6 +194,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NameLength))]
     [NotifyPropertyChangedFor(nameof(NameCounterText))]
+    [NotifyPropertyChangedFor(nameof(NameError))]
+    [NotifyPropertyChangedFor(nameof(HasNameError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _name = string.Empty;
 
     [ObservableProperty]
@@ -220,15 +224,26 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsProxyDirect))]
     [NotifyPropertyChangedFor(nameof(IsProxyFromPool))]
     [NotifyPropertyChangedFor(nameof(IsProxyQuickManual))]
+    [NotifyPropertyChangedFor(nameof(QuickProxyHostError))]
+    [NotifyPropertyChangedFor(nameof(HasQuickProxyHostError))]
+    [NotifyPropertyChangedFor(nameof(QuickProxyPortError))]
+    [NotifyPropertyChangedFor(nameof(HasQuickProxyPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private ProxyInputMode _proxyMode = ProxyInputMode.Direct;
 
     [ObservableProperty]
     private FilterOption<ProxyType> _selectedQuickProxyTypeOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickProxyHostError))]
+    [NotifyPropertyChangedFor(nameof(HasQuickProxyHostError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _quickProxyHost = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickProxyPortError))]
+    [NotifyPropertyChangedFor(nameof(HasQuickProxyPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _quickProxyPortText = string.Empty;
 
     [ObservableProperty]
@@ -301,6 +316,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private string _startupUrl = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StartupUrlsError))]
+    [NotifyPropertyChangedFor(nameof(HasStartupUrlsError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _startupUrlsText = string.Empty;
 
     [ObservableProperty]
@@ -325,6 +343,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private string _validationError = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private bool _isSaving;
 
     // Preserved for legacy Task45UxPolishUiTests compatibility.
@@ -365,6 +384,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private FilterOption<ProcessCpuPriority> _selectedCpuPriorityOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaxMemoryMbError))]
+    [NotifyPropertyChangedFor(nameof(HasMaxMemoryMbError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private int _maxMemoryMb;
 
     [ObservableProperty]
@@ -398,6 +420,33 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     public int NameLength => (Name ?? string.Empty).Length;
     public string NameCounterText => $"{NameLength}/{MaxNameLength}";
+
+    public string NameError => InputValidationHelper.ValidateProfileName(Name, MaxNameLength);
+    public bool HasNameError => !string.IsNullOrEmpty(NameError);
+
+    public string StartupUrlsError => InputValidationHelper.ValidateStartupUrls(StartupUrlsText);
+    public bool HasStartupUrlsError => !string.IsNullOrEmpty(StartupUrlsError);
+
+    public string QuickProxyHostError => ProxyMode == ProxyInputMode.QuickManual
+        ? InputValidationHelper.ValidateProxyHost(QuickProxyHost)
+        : string.Empty;
+    public bool HasQuickProxyHostError => !string.IsNullOrEmpty(QuickProxyHostError);
+
+    public string QuickProxyPortError => ProxyMode == ProxyInputMode.QuickManual
+        ? InputValidationHelper.ValidateProxyPort(QuickProxyPortText, out _)
+        : string.Empty;
+    public bool HasQuickProxyPortError => !string.IsNullOrEmpty(QuickProxyPortError);
+
+    public string MaxMemoryMbError => InputValidationHelper.ValidateNonNegativeInt(MaxMemoryMb, "Giới hạn RAM (MB)");
+    public bool HasMaxMemoryMbError => !string.IsNullOrEmpty(MaxMemoryMbError);
+
+    public bool CanSave =>
+        !IsSaving &&
+        !HasNameError &&
+        !HasStartupUrlsError &&
+        !HasQuickProxyHostError &&
+        !HasQuickProxyPortError &&
+        !HasMaxMemoryMbError;
 
     public bool IsBasicActive => ActiveSection == DrawerSection.Basic;
     public bool IsCookieActive => ActiveSection == DrawerSection.Cookie;
@@ -956,17 +1005,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
         if (ProxyMode == ProxyInputMode.QuickManual)
         {
-            if (string.IsNullOrWhiteSpace(QuickProxyHost))
+            var proxyError = InputValidationHelper.ValidateProxyHostPort(QuickProxyHost, QuickProxyPortText, out _);
+            if (!string.IsNullOrEmpty(proxyError))
             {
-                ValidationError = "Vui lòng nhập Host/IP cho Proxy nhanh.";
-                ActiveSection = DrawerSection.Proxy;
-                return;
-            }
-
-            if (!int.TryParse(QuickProxyPortText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPort) ||
-                parsedPort < 1 || parsedPort > 65535)
-            {
-                ValidationError = "Cổng Proxy phải nằm trong khoảng 1–65535.";
+                ValidationError = proxyError;
                 ActiveSection = DrawerSection.Proxy;
                 return;
             }

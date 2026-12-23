@@ -36,7 +36,7 @@ public sealed class Task44AutomationUiTests : IDisposable
         automationVm.JobCronExpression = "bad cron";
         automationVm.JobExecutablePath = "python3";
         await automationVm.SaveJobCommand.ExecuteAsync(null);
-        Assert.Contains("5 fields", automationVm.JobError);
+        Assert.Contains("5 trường", automationVm.JobError);
 
         // Save valid job & Run Now.
         automationVm.JobCronExpression = "*/15 * * * *";

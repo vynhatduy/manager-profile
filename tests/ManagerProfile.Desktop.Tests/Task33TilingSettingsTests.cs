@@ -68,18 +68,25 @@ public sealed class Task33TilingSettingsTests
     }
 
     [Fact]
-    public async Task SettingsViewModel_LoadValidateSave_PersistsToAppSettings_AndUpdatesThemeAndTiling()
+    public async Task SettingsViewModel_LoadValidateSave_PersistsToAppSettings_IgnoresLegacyTilingKeys_AndUpdatesTheme()
     {
         await using var ctx = await T33TestContext.CreateAsync();
         bool? themeApplied = null;
-        WindowLayoutOptions? tilingApplied = null;
+
+        // Legacy SQLite rows from older builds must not break Settings load.
+        await ctx.Settings.SetAsync("tiling.mode", "Cascade");
+        await ctx.Settings.SetAsync("tiling.rows", "3");
+        await ctx.Settings.SetAsync("tiling.columns", "4");
+        await ctx.Settings.SetAsync("tiling.padding", "12");
+        await ctx.Settings.SetAsync("tiling.gap", "10");
+        await ctx.Settings.SetAsync("tiling.cascade_offset_x", "44");
+        await ctx.Settings.SetAsync("tiling.cascade_offset_y", "38");
 
         var settingsVm = new SettingsViewModel(
             ctx.Settings,
             "/default/profiles",
             "/default/cores",
-            onThemeChanged: isDark => themeApplied = isDark,
-            onTilingOptionsChanged: opts => tilingApplied = opts);
+            onThemeChanged: isDark => themeApplied = isDark);
 
         await settingsVm.LoadAsync();
         Assert.Equal(19995, settingsVm.ApiPort);
@@ -87,42 +94,32 @@ public sealed class Task33TilingSettingsTests
         Assert.Equal("Sáng", settingsVm.SelectedThemeOption.Label);
         Assert.Equal("/default/profiles", settingsVm.ProfilesDirectory);
 
-        // Validation rejects invalid port and negative gap.
+        // Validation rejects privileged (<1024) and out-of-range (>65535) ports.
+        settingsVm.ApiPort = 80;
+        Assert.False(settingsVm.CanSave);
+        await settingsVm.SaveCommand.ExecuteAsync(null);
+        Assert.Contains("1024–65535", settingsVm.ValidationError);
+
         settingsVm.ApiPort = 70000;
+        Assert.False(settingsVm.CanSave);
         await settingsVm.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("1–65535", settingsVm.ValidationError);
+        Assert.Contains("1024–65535", settingsVm.ValidationError);
 
+        // Valid save persists and triggers live theme callback.
         settingsVm.ApiPort = 20001;
-        settingsVm.TilingGap = -5;
-        await settingsVm.SaveCommand.ExecuteAsync(null);
-        Assert.Contains("không được âm", settingsVm.ValidationError);
-
-        // Valid save persists and triggers live callbacks.
         settingsVm.SelectedThemeOption = settingsVm.ThemeOptions.Single(o => o.Value == "Light");
         settingsVm.ProfilesDirectory = "/custom/profiles";
         settingsVm.CoresDirectory = "/custom/cores";
-        settingsVm.SelectedTilingModeOption = settingsVm.TilingModeOptions.Single(o => o.Value == WindowLayoutMode.Cascade);
-        settingsVm.TilingRows = 3;
-        settingsVm.TilingColumns = 4;
-        settingsVm.TilingPadding = 12;
-        settingsVm.TilingGap = 10;
-        settingsVm.CascadeOffsetX = 44;
-        settingsVm.CascadeOffsetY = 38;
+        Assert.True(settingsVm.CanSave);
 
         await settingsVm.SaveCommand.ExecuteAsync(null);
         Assert.Equal(string.Empty, settingsVm.ValidationError);
         Assert.Equal(false, themeApplied);
-        Assert.NotNull(tilingApplied);
-        Assert.Equal(12, tilingApplied.Padding);
-        Assert.Equal(10, tilingApplied.Gap);
-        Assert.Equal(44, tilingApplied.CascadeOffsetX);
-        Assert.Equal(38, tilingApplied.CascadeOffsetY);
 
         Assert.Equal("20001", await ctx.Settings.GetAsync(SettingsViewModel.ApiPortKey));
         Assert.Equal("Light", await ctx.Settings.GetAsync(SettingsViewModel.ThemeKey));
         Assert.Equal("/custom/profiles", await ctx.Settings.GetAsync(SettingsViewModel.ProfilesDirKey));
         Assert.Equal("/custom/cores", await ctx.Settings.GetAsync(SettingsViewModel.CoresDirKey));
-        Assert.Equal("Cascade", await ctx.Settings.GetAsync(SettingsViewModel.TilingModeKey));
     }
 
     [Fact]

@@ -2,12 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:ManagerProfile.Desktop.Controls"
         xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
-        xmlns:conv="using:ManagerProfile.Desktop.Converters"
         x:Class="ManagerProfile.Desktop.Views.FirstRunSetupDialog"
         x:DataType="vm:FirstRunSetupViewModel"
         Title="Thiết lập lần đầu — ManagerProfile"
         Width="560"
-        Height="390"
+        MinHeight="390"
+        SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBgBrush}">
@@ -15,6 +15,7 @@
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12">
             <Border Background="{DynamicResource AccentBgBrush}" CornerRadius="10" Width="44" Height="44">
                 <controls:AppIcon Width="22" Height="22"
+                          VerticalAlignment="Center"
                           Data="{x:Static vm:AppIconCatalog.NavProfiles}"
                           Foreground="{DynamicResource AccentBrush}" />
             </Border>
@@ -48,15 +49,16 @@
                         <Button Grid.Column="1"
                                 Content="Chọn thư mục..."
                                 Command="{Binding BrowseFolderCommand}"
-                                Padding="12,6"
+                                Padding="14,6"
                                 CornerRadius="10"
                                 MinHeight="36"
                                 FontSize="12" />
                     </Grid>
                     <Button Content="Dùng đường dẫn mặc định gợi ý"
                             Command="{Binding UseDefaultPathCommand}"
-                            Padding="8,4"
-                            CornerRadius="6"
+                            MinHeight="32"
+                            Padding="12,4"
+                            CornerRadius="8"
                             FontSize="11"
                             HorizontalAlignment="Left"
                             Background="{DynamicResource BadgeBgBrush}"
@@ -85,22 +87,25 @@
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
             <Button Content="Thoát ứng dụng"
                     Command="{Binding ExitAppCommand}"
-                    Padding="14,8"
-                    CornerRadius="6"
+                    MinHeight="36"
+                    Padding="14,6"
+                    CornerRadius="10"
                     FontSize="12" />
             <Button Command="{Binding ConfirmCommand}"
                     IsEnabled="{Binding !IsBusy}"
-                    Padding="18,8"
-                    CornerRadius="6"
+                    MinHeight="36"
+                    Padding="18,6"
+                    CornerRadius="10"
                     FontSize="12"
                     FontWeight="SemiBold"
                     Background="{DynamicResource AccentBrush}"
                     Foreground="{DynamicResource AccentForegroundBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <controls:AppIcon Width="13" Height="13"
+                              VerticalAlignment="Center"
                               Data="{x:Static vm:AppIconCatalog.CheckCircle}"
                               Foreground="{DynamicResource AccentForegroundBrush}" />
-                    <TextBlock Text="Xác nhận &amp; Bắt đầu" />
+                    <TextBlock Text="Xác nhận &amp; Bắt đầu" VerticalAlignment="Center" TextWrapping="NoWrap" />
                 </StackPanel>
             </Button>
         </StackPanel>
