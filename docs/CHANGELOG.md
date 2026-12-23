@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`feat/ui-folder-picker-rounded-inputs` (2026-12-23):** Bắt buộc chọn thư mục qua hộp thoại native (khóa nhập text thường) cho toàn bộ ô đường dẫn thư mục local và bo góc đồng bộ cho các ô nhập.
+  - **Folder picker bắt buộc (`IsReadOnly="True"` + nút `Chọn thư mục...`):** Áp dụng cho `FirstRunSetupDialog.axaml` (thư mục lưu Profile), `SettingsView.axaml` / `SettingsViewModel` (thư mục hồ sơ & thư mục gói tài nguyên trình duyệt) và `ExtensionsView.axaml` / `ExtensionsViewModel` (thư mục Extension). Wire `StorageProvider.OpenFolderPickerAsync` trong `App.axaml.cs`.
+  - **Bo góc đồng bộ (`App.axaml`):** Tăng `CornerRadius="10"` cho `TextBox` (kèm `Padding="11,7"`), `ComboBox`, `NumericUpDown`, `Button.primary` và các nút `Chọn thư mục...`.
+  - **Test:** `Task48UiRedesignTests.FolderPickers_UpdateExtensionAndSettingsPathsWithoutTyping`.
+
 ### Fixed
 - **`fix/fast-deb-extract-cache-and-linux-launch` (2026-12-23):** Tăng tốc giải nén `.deb`/`.tar.xz` trên Linux/macOS, cache tải về atomic, phục hồi thư mục đã giải nén mồ côi, tách rõ trạng thái tải/giải nén/mở và tự gắn `--no-sandbox` cho bản portable Linux thiếu SUID `chrome-sandbox`.
   - **Giải nén native nhanh (`CoreArchiveExtractor`):** Trên Linux/macOS ưu tiên `dpkg-deb -x` (cho `.deb`) và `tar -xJf` (cho `.tar.xz`) qua `ProcessStartInfo.ArgumentList` kèm timeout `3 phút`, hủy sạch khi cancel và kiểm tra an toàn đường dẫn/symlink sau giải nén (xóa symlink tuyệt đối nội bộ Debian, chặn symlink tương đối thoát root); tự fallback về `SharpCompress` thuần C# trên Windows hoặc khi thiếu công cụ native.
