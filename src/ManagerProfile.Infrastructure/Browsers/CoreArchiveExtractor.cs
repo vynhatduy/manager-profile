@@ -5,14 +5,29 @@ using System.Text;
 using ManagerProfile.Core.Browsers;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Platform.Browsers;
+using SharpCompress.Common;
 using SharpCompress.Compressors.Xz;
 
 namespace ManagerProfile.Infrastructure.Browsers;
 
 public sealed class CoreArchiveExtractor
 {
+    internal const long MinimumLzma2DictionaryLimitBytes = 256L * 1024 * 1024;
     private const int UnixFileTypeMask = 0xF000;
     private const int UnixSymlinkType = 0xA000;
+
+    static CoreArchiveExtractor()
+    {
+        EnsureLzma2DictionaryLimit();
+    }
+
+    internal static void EnsureLzma2DictionaryLimit()
+    {
+        if (DictionarySizeLimits.Lzma2 < MinimumLzma2DictionaryLimitBytes)
+        {
+            DictionarySizeLimits.Lzma2 = MinimumLzma2DictionaryLimitBytes;
+        }
+    }
 
     private readonly IFileSystemProbe _fileSystemProbe;
 
@@ -103,6 +118,7 @@ public sealed class CoreArchiveExtractor
 
     private async Task ExtractTarXzAsync(string archivePath, string destinationDirectory, CancellationToken cancellationToken)
     {
+        EnsureLzma2DictionaryLimit();
         await using var fileStream = File.OpenRead(archivePath);
         using var xzStream = new XZStream(fileStream);
         await ExtractTarStreamAsync(xzStream, destinationDirectory, cancellationToken).ConfigureAwait(false);
@@ -158,6 +174,7 @@ public sealed class CoreArchiveExtractor
                 switch (memberName)
                 {
                     case "data.tar.xz":
+                        EnsureLzma2DictionaryLimit();
                         using (var xzStream = new XZStream(boundedStream))
                         {
                             await ExtractTarStreamAsync(xzStream, destinationDirectory, cancellationToken, skipInternalAbsoluteSymlinks: true)

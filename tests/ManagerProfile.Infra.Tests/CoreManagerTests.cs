@@ -337,6 +337,34 @@ public sealed class CoreManagerTests : IAsyncLifetime
         Assert.Equal(".deb", CoreArchiveFormatDetector.GetFileExtension(CoreArchiveFormat.Deb));
     }
 
+    [Fact]
+    public void CoreArchiveExtractor_EnsuresLzma2DictionaryLimitAtLeast256MiB()
+    {
+        const long expectedMinBytes = 256L * 1024 * 1024;
+        var original = SharpCompress.Common.DictionarySizeLimits.Lzma2;
+        try
+        {
+            _ = new CoreArchiveExtractor();
+            Assert.True(SharpCompress.Common.DictionarySizeLimits.Lzma2 >= expectedMinBytes);
+            Assert.True(SharpCompress.Common.DictionarySizeLimits.Lzma2 > 67_108_865L);
+
+            // Must raise if lowered below 256 MiB.
+            SharpCompress.Common.DictionarySizeLimits.Lzma2 = 16L * 1024 * 1024;
+            CoreArchiveExtractor.EnsureLzma2DictionaryLimit();
+            Assert.Equal(expectedMinBytes, SharpCompress.Common.DictionarySizeLimits.Lzma2);
+
+            // Must NOT lower if app already configured a larger limit.
+            const long customHigher = 512L * 1024 * 1024;
+            SharpCompress.Common.DictionarySizeLimits.Lzma2 = customHigher;
+            CoreArchiveExtractor.EnsureLzma2DictionaryLimit();
+            Assert.Equal(customHigher, SharpCompress.Common.DictionarySizeLimits.Lzma2);
+        }
+        finally
+        {
+            SharpCompress.Common.DictionarySizeLimits.Lzma2 = Math.Max(original, expectedMinBytes);
+        }
+    }
+
     private static byte[] CreateArArchive(params (string Name, byte[] Data)[] members)
     {
         using var ms = new MemoryStream();
