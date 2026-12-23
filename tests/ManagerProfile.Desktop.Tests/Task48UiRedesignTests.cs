@@ -8,6 +8,7 @@ using ManagerProfile.Desktop.ViewModels;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Profiles;
 using ManagerProfile.Infrastructure.Storage;
 
 namespace ManagerProfile.Desktop.Tests;
@@ -279,6 +280,119 @@ public sealed class Task48UiRedesignTests : IDisposable
         dashboard.DismissLaunchErrorCommand.Execute(null);
         Assert.False(dashboard.HasLaunchError);
         Assert.Equal(string.Empty, dashboard.LaunchErrorDetails);
+
+        connFactory.ClearPools();
+    }
+
+    [Fact]
+    public async Task QuickCreate_WithoutAnyBrowser_CreatesPortableChromiumWithUuid_AndOnlyCallsEnsureReadyOnStart()
+    {
+        var dbPath = Path.Combine(_tempRoot, "lazy-deps.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-lazy");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var fpGen = new FingerprintGenerator();
+        var configurator = new AutoProfileConfigurator(profiles, proxies, cores, storage, fpGen);
+        var launcher = new RecordingLauncher();
+        var deps = new FakeDependencyService();
+
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, launcher,
+            settingsRepository: settings,
+            fingerprintGenerator: fpGen,
+            autoProfileConfigurator: configurator,
+            browserDependencyService: deps);
+
+        await dashboard.LoadAsync();
+        await dashboard.QuickCreateOneProfileCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, dashboard.TotalCount);
+        var row = dashboard.FilteredProfiles.Single();
+        Assert.Equal(BrowserEngineType.PortableChromium, row.EngineType);
+        Assert.True(Guid.TryParse(row.Name, out _));
+        Assert.Empty(deps.EnsureReadyEngines);
+        Assert.Equal(0, launcher.LaunchCount);
+
+        // Dependency download is triggered only when clicking Start.
+        await dashboard.StartProfileAsync(row);
+        Assert.Equal([BrowserEngineType.PortableChromium], deps.EnsureReadyEngines);
+        Assert.Equal(1, launcher.LaunchCount);
+        Assert.Equal(ProfileStatus.Running, row.Status);
+
+        connFactory.ClearPools();
+    }
+
+    [Fact]
+    public async Task DependencyDownload_DisposedCtsAndDeferredDispatcher_DoesNotCrashWithObjectDisposedException()
+    {
+        // 1. Direct guard: Begin with an already-disposed CancellationTokenSource must not throw or open modal.
+        var vm = new DependencyDownloadViewModel();
+        var disposedCts = new CancellationTokenSource();
+        disposedCts.Dispose();
+        var token = vm.Begin("Portable Chromium", disposedCts);
+        Assert.False(token.CanBeCanceled);
+        Assert.False(vm.IsOpen);
+
+        // 2. End-to-end race simulation: queued UI actions run only AFTER StartProfileAsync returns.
+        var dbPath = Path.Combine(_tempRoot, "cts-race.db");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-cts-race");
+        Directory.CreateDirectory(profilesDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var profiles = new SqliteProfileRepository(connFactory);
+        var groups = new SqliteGroupRepository(connFactory);
+        var tags = new SqliteTagRepository(connFactory);
+        var proxies = new SqliteProxyRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var launcher = new RecordingLauncher();
+        var deps = new FakeDependencyService();
+        var queuedUiActions = new Queue<Action>();
+
+        var profile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Race Profile",
+            BrowserEngine = BrowserEngineType.PortableChromium,
+            UserDataDir = Path.Combine(profilesDir, "race-one"),
+        });
+
+        using var dashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, launcher,
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator(),
+            browserDependencyService: deps,
+            dispatchToUi: action => queuedUiActions.Enqueue(action));
+
+        await dashboard.LoadAsync();
+        while (queuedUiActions.TryDequeue(out var act)) act();
+
+        var row = dashboard.FilteredProfiles.Single(r => r.Id == profile.Id);
+        await dashboard.StartProfileAsync(row);
+
+        // Drain all deferred UI actions after StartProfileAsync has already exited.
+        while (queuedUiActions.TryDequeue(out var act))
+        {
+            act();
+        }
+
+        Assert.False(dashboard.DependencyDownload.IsOpen);
+        Assert.Equal(ProfileStatus.Running, row.Status);
+        Assert.Equal(1, launcher.LaunchCount);
 
         connFactory.ClearPools();
     }

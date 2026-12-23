@@ -133,7 +133,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateQuickProfiles_SkipsMissingPortableCore_AutoSyncs_AndWarnsInVietnameseWhenNoBrowserExists()
+    public async Task CreateQuickProfiles_SkipsMissingPortableCore_AndFallsBackToPortableChromiumWithUuidWhenNoBrowserExists()
     {
         var dbPath = Path.Combine(_tempRoot, "fallback.db");
         var profilesRoot = Path.Combine(_tempRoot, "profiles-fb");
@@ -149,7 +149,7 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
         var storage = new ProfileStorageService(new ProfileStorageOptions(profilesRoot), profiles, extensions);
         var fpGen = new FingerprintGenerator();
 
-        // 1. Stale PortableChromium row missing on disk + no system browser rows -> auto-sync finds Brave.
+        // 1. Stale PortableChromium row missing on disk + existing Brave row -> skips stale core and selects Brave without scanning.
         await cores.CreateAsync(new BrowserCore
         {
             Name = "Stale Portable",
@@ -163,42 +163,54 @@ public sealed class AutoProfileConfiguratorTests : IDisposable
 
         var bravePath = Path.Combine(_tempRoot, "real-brave");
         await File.WriteAllTextAsync(bravePath, "stub");
+        await cores.CreateAsync(new BrowserCore
+        {
+            Name = "Brave Browser",
+            EngineType = BrowserEngineType.Brave,
+            Version = "131.0.0",
+            ExecutablePath = bravePath,
+            IsSystemBrowser = true,
+            IsDefault = true,
+            IsInstalled = true,
+        });
 
-        var detector = new StubBrowserDetector(cores, [
-            new BrowserCore
-            {
-                Name = "Brave Browser",
-                EngineType = BrowserEngineType.Brave,
-                Version = "131.0.0",
-                ExecutablePath = bravePath,
-                IsSystemBrowser = true,
-                IsDefault = true,
-                IsInstalled = true,
-            },
-        ]);
-
+        var detector = new StubBrowserDetector(cores, []);
         var configurator = new AutoProfileConfigurator(profiles, proxies, cores, storage, fpGen, browserDetector: detector);
         var created = await configurator.CreateQuickProfilesAsync(new AutoProfileRequest { Count = 1 });
-        Assert.Equal(1, detector.SyncCalls);
+        Assert.Equal(0, detector.SyncCalls);
         Assert.Equal(BrowserEngineType.Brave, created.AssignedEngine);
+        Assert.True(Guid.TryParse(created.CreatedProfiles[0].Name, out _));
 
-        // 2. When no browser exists on disk at all -> throws clear Vietnamese error mentioning 'gói tài nguyên'.
+        // 2. When no browser exists on disk at all -> does NOT throw, falls back to PortableChromium with unique UUID names.
         var emptyDbPath = Path.Combine(_tempRoot, "empty.db");
         var emptyFactory = new SqliteConnectionFactory(new SqliteOptions(emptyDbPath));
         await new DatabaseMigrator(emptyFactory).InitializeAsync();
+        var emptyProfiles = new SqliteProfileRepository(emptyFactory);
+        var emptyExtensions = new SqliteExtensionRepository(emptyFactory);
         var emptyDetector = new StubBrowserDetector(new SqliteBrowserCoreRepository(emptyFactory), []);
         var emptyConfigurator = new AutoProfileConfigurator(
-            new SqliteProfileRepository(emptyFactory),
+            emptyProfiles,
             new SqliteProxyRepository(emptyFactory),
             new SqliteBrowserCoreRepository(emptyFactory),
-            new ProfileStorageService(new ProfileStorageOptions(Path.Combine(_tempRoot, "p-empty")), new SqliteProfileRepository(emptyFactory), new SqliteExtensionRepository(emptyFactory)),
+            new ProfileStorageService(new ProfileStorageOptions(Path.Combine(_tempRoot, "p-empty")), emptyProfiles, emptyExtensions),
             fpGen,
             browserDetector: emptyDetector);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            emptyConfigurator.CreateQuickProfilesAsync(new AutoProfileRequest { Count = 1 }));
-        Assert.Contains("gói tài nguyên", ex.Message);
-        Assert.Equal(1, emptyDetector.SyncCalls);
+        var fallbackResult = await emptyConfigurator.CreateQuickProfilesAsync(new AutoProfileRequest
+        {
+            Count = 2,
+            NamePrefix = string.Empty,
+        });
+        Assert.Equal(BrowserEngineType.PortableChromium, fallbackResult.AssignedEngine);
+        Assert.Equal(2, fallbackResult.CreatedProfiles.Count);
+        Assert.All(fallbackResult.CreatedProfiles, p =>
+        {
+            Assert.Equal(BrowserEngineType.PortableChromium, p.BrowserEngine);
+            Assert.Null(p.BrowserCoreId);
+            Assert.True(Guid.TryParse(p.Name, out _));
+        });
+        Assert.NotEqual(fallbackResult.CreatedProfiles[0].Name, fallbackResult.CreatedProfiles[1].Name);
+        Assert.Equal(0, emptyDetector.SyncCalls);
 
         connFactory.ClearPools();
         emptyFactory.ClearPools();

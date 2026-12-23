@@ -62,14 +62,25 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
 
     public CancellationToken Begin(string engineDisplayName, CancellationTokenSource? externalCts = null)
     {
+        CancellationToken token;
         if (externalCts is not null)
         {
+            try
+            {
+                token = externalCts.Token;
+            }
+            catch (ObjectDisposedException)
+            {
+                return CancellationToken.None;
+            }
+
             _activeCts = externalCts;
         }
         else
         {
             _activeCts?.Dispose();
             _activeCts = new CancellationTokenSource();
+            token = _activeCts.Token;
         }
 
         EngineDisplayName = engineDisplayName;
@@ -81,7 +92,7 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
         ErrorMessage = string.Empty;
         SetStageFlags(BrowserDependencyStage.Checking);
         IsOpen = true;
-        return _activeCts.Token;
+        return token;
     }
 
     public void ReportProgress(BrowserDependencyProgress progress)

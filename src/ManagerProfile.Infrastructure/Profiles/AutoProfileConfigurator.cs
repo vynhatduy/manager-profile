@@ -14,7 +14,6 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
     private readonly IBrowserCoreRepository _coreRepository;
     private readonly IProfileStorageService _profileStorage;
     private readonly IFingerprintGenerator _fingerprintGenerator;
-    private readonly IBrowserDetector? _browserDetector;
     private readonly Func<string, bool> _fileExists;
 
     public AutoProfileConfigurator(
@@ -37,7 +36,7 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
         _coreRepository = coreRepository;
         _profileStorage = profileStorage;
         _fingerprintGenerator = fingerprintGenerator;
-        _browserDetector = browserDetector;
+        _ = browserDetector;
         _fileExists = fileExists ?? File.Exists;
     }
 
@@ -51,7 +50,9 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
         var proxies = await _proxyRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
 
         var targetOs = AutoProfileEngineSelector.SelectHostFriendlyOs(req.TargetOs);
-        var name = AutoProfileNameHelper.NextNames(existingProfiles.Select(p => p.Name), req.NamePrefix, 1)[0];
+        var name = string.IsNullOrWhiteSpace(req.NamePrefix)
+            ? Guid.NewGuid().ToString()
+            : AutoProfileNameHelper.NextNames(existingProfiles.Select(p => p.Name), req.NamePrefix, 1)[0];
 
         ProxyServer? assignedProxy = null;
         if (req.ProxyMode == AutoProfileProxyMode.BalancedLiveProxies)
@@ -113,7 +114,9 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
         var allProxies = await _proxyRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
 
         var targetOs = AutoProfileEngineSelector.SelectHostFriendlyOs(request.TargetOs);
-        var names = AutoProfileNameHelper.NextNames(existingProfiles.Select(p => p.Name), request.NamePrefix, request.Count);
+        var names = string.IsNullOrWhiteSpace(request.NamePrefix)
+            ? Enumerable.Range(0, request.Count).Select(_ => Guid.NewGuid().ToString()).ToList()
+            : AutoProfileNameHelper.NextNames(existingProfiles.Select(p => p.Name), request.NamePrefix, request.Count);
 
         var usage = BuildUsageMap(existingProfiles);
         var created = new List<Profile>(request.Count);
@@ -190,35 +193,27 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
         return new AutoProfileCreationResult(created, engine, assignedProxyCount, summary);
     }
 
-    private async Task<(BrowserEngineType Engine, BrowserCore Core)> EnsureAndSelectCoreAsync(
+    private async Task<(BrowserEngineType Engine, BrowserCore? Core)> EnsureAndSelectCoreAsync(
         BrowserEngineType? preferredEngine,
         CancellationToken cancellationToken)
     {
         var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        var hasUsableSystemBrowser = cores.Any(c =>
-            c.IsSystemBrowser &&
-            c.IsInstalled &&
-            !string.IsNullOrWhiteSpace(c.ExecutablePath) &&
-            _fileExists(c.ExecutablePath));
 
-        if (!hasUsableSystemBrowser && _browserDetector is not null)
+        if (preferredEngine.HasValue && Enum.IsDefined(preferredEngine.Value))
         {
-            await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
-            cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            var preferredCore = AutoProfileEngineSelector.SelectCoreForEngine(cores, preferredEngine.Value, _fileExists);
+            return (preferredEngine.Value, preferredCore);
         }
 
-        if (AutoProfileEngineSelector.TrySelectBestAvailableCore(cores, preferredEngine, _fileExists, out var selectedCore) &&
+        if (AutoProfileEngineSelector.TrySelectBestAvailableCore(cores, preferred: null, _fileExists, out var selectedCore) &&
             selectedCore is not null)
         {
             return (selectedCore.EngineType, selectedCore);
         }
 
-        if (preferredEngine.HasValue && Enum.IsDefined(preferredEngine.Value))
-        {
-            throw new InvalidOperationException(BrowserCoreAvailabilityMessages.MissingExecutable(preferredEngine.Value));
-        }
-
-        throw new InvalidOperationException(BrowserCoreAvailabilityMessages.NoBrowserAvailableMessage);
+        // Fallback immediately to PortableChromium without blocking profile creation;
+        // dependency checks and downloads run lazily on Start.
+        return (BrowserEngineType.PortableChromium, null);
     }
 
     private static Dictionary<Guid, int> BuildUsageMap(IReadOnlyList<Profile> existingProfiles)

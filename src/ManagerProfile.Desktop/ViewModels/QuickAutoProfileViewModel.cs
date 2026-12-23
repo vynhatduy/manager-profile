@@ -61,7 +61,7 @@ public sealed partial class QuickAutoProfileViewModel : ViewModelBase
     private int _count = 5;
 
     [ObservableProperty]
-    private string _namePrefix = "Profile";
+    private string _namePrefix = string.Empty;
 
     [ObservableProperty]
     private FilterOption<Guid?>? _selectedGroupOption;
@@ -123,7 +123,7 @@ public sealed partial class QuickAutoProfileViewModel : ViewModelBase
             var result = await _configurator.CreateQuickProfilesAsync(new AutoProfileRequest
             {
                 Count = Count,
-                NamePrefix = string.IsNullOrWhiteSpace(NamePrefix) ? "Profile" : NamePrefix.Trim(),
+                NamePrefix = NamePrefix?.Trim() ?? string.Empty,
                 PreferredEngine = SelectedEngineOption.Value,
                 GroupId = SelectedGroupOption?.Value,
                 ProxyMode = SelectedProxyModeOption.Value,

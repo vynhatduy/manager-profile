@@ -49,7 +49,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
                             <TextBlock Text="Tiền tố tên" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBox Text="{Binding NamePrefix}" Watermark="VD: Shop US, Ads, Profile" FontSize="13" />
+                            <TextBox Text="{Binding NamePrefix}" Watermark="Để trống = tự sinh UUID cho từng hồ sơ" FontSize="13" />
                         </StackPanel>
                     </Grid>
 

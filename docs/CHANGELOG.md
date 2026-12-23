@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`fix/quick-create-uuid-lazy-deps` (2026-12-23):** Gỡ chặn kiểm tra trình duyệt khi Tạo nhanh / Tạo hàng loạt, tự điền UUID cho tên hồ sơ mới, chỉ tải tài nguyên khi bấm Mở, sửa crash `ObjectDisposedException` ở modal tải tài nguyên và tích hợp bộ logo/icon chính thức.
+  - **Tạo nhanh tức thì & fallback `PortableChromium`:** `AutoProfileConfigurator` không còn gọi `SyncSystemBrowsersAsync` hay ném `InvalidOperationException` khi máy chưa có trình duyệt; vẫn ưu tiên chọn theo thứ tự (`PortableChromium` → `Chrome` → `Brave` → `Edge` → `CocCoc`) nếu có sẵn trên máy, và fallback ngay sang `(BrowserEngineType.PortableChromium, null)` khi chưa có core nào để tạo hồ sơ tức thì.
+  - **Lazy dependency check khi bấm Mở:** Cả nút **Mở** từng dòng DataGrid (`StartProfileAsync`), mở hàng loạt (`StartSelectedAsync`) và Local API `/start` (`ProfileEndpoints.StartProfileAsync`) đều đi qua `IBrowserDependencyService.IsReadyAsync` / `EnsureReadyAsync` và chỉ tải/giải nén khi bấm Mở.
+  - **Tự động điền UUID cho tên hồ sơ:** `AutoProfileRequest.NamePrefix` và `QuickAutoProfileViewModel.NamePrefix` mặc định `string.Empty`; Tạo nhanh 1 chạm và Tạo hàng loạt để trống tiền tố đều tự sinh UUID v4 (`Guid.NewGuid().ToString()`) riêng cho từng hồ sơ (nếu có nhập tiền tố vẫn giữ cơ chế đánh số cũ). `ProfileEditorViewModel.OpenForCreateAsync` điền sẵn UUID vào ô **Tên hồ sơ** và `RandomFingerprintCommand` tự sinh UUID nếu ô tên đang trống.
+  - **Sửa crash `ObjectDisposedException` khi mở hồ sơ cần tải tài nguyên (lỗi tái hiện trên GUI thật):**
+    - **Nguyên nhân gốc rễ:** `ProfilesDashboardViewModel.StartProfileAsync` dùng `using var downloadCts` ở thread nền và post `DependencyDownload.Begin(..., downloadCts)` bất đồng bộ sang UI thread. Khi `EnsureReadyAsync` kết thúc trước lúc UI thread xử lý lệnh `Begin`, `downloadCts` đã bị `Dispose()`, khiến `externalCts.Token` ném `ObjectDisposedException` và làm sập app (exit code `134`).
+    - **Cách xử lý tận gốc:** Chuyển việc `downloadCts.Dispose()` vào cùng callback UI thread ngay sau `DependencyDownload.Close(ownsCts: false)` kèm cờ `Volatile`/`Interlocked` `downloadCompleted` để không bao giờ mở modal hay báo tiến độ sau khi tải xong; đồng thời thêm guard bắt `ObjectDisposedException` trong `DependencyDownloadViewModel.Begin`.
+  - **Regression tests:** `AutoProfileHelpersTests.SelectBestAvailableEngine_FollowsPriorityOrder_AndRespectsPreferred`, `AutoProfileConfiguratorTests.CreateQuickProfiles_SkipsMissingPortableCore_AndFallsBackToPortableChromiumWithUuidWhenNoBrowserExists`, `Task45UxPolishUiTests.AutoProfile_QuickSingle_Batch_BasicAdvancedEditor_EmptyStates_AndThemeIconSync`, `Task48UiRedesignTests.QuickCreate_WithoutAnyBrowser_CreatesPortableChromiumWithUuid_AndOnlyCallsEnsureReadyOnStart`, `Task48UiRedesignTests.DependencyDownload_DisposedCtsAndDeferredDispatcher_DoesNotCrashWithObjectDisposedException`.
+
+### Added
+- **`fix/quick-create-uuid-lazy-deps` (2026-12-23):** Tích hợp bộ logo & app icon chính thức từ `access/app-icon/` vào `src/ManagerProfile.Desktop/Assets/` (`icon.ico`, `icon-16.png`..`icon-1024.png`, `logo.svg`), cấu hình `<ApplicationIcon>` + `<AvaloniaResource>` trong `ManagerProfile.Desktop.csproj`, gắn window icon & logo sidebar trong `MainWindow.axaml`, và cập nhật `packaging/linux/manager-profile.svg`.
+
+### Fixed
 - **`fix/browser-dependency-download-launch` (2026-12-22):** Khắc phục tận gốc 5 nguyên nhân khiến tính năng tải tài nguyên tối thiểu Chromium rồi mở profile bị lỗi (đặc biệt trên WSL/Docker).
   - **Nguyên nhân gốc rễ:**
     1. Cả 3 URL mặc định `PortableChromium` (`adryfish/fingerprint-chromium` `131.0.6778.85`) trong `DefaultBrowserDependencyCatalog` đã trả về `HTTP 404`.
