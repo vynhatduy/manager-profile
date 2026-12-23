@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 
@@ -185,20 +186,20 @@ public sealed class CdpClient : ICdpClient
 
         var sessionId = await EnsurePageSessionIdAsync(cancellationToken).ConfigureAwait(false);
 
-        if (!string.IsNullOrWhiteSpace(overrides.TimezoneId))
+        if (!TimezoneLocaleHelper.IsAutoOrEmpty(overrides.TimezoneId))
         {
             await SendCommandCoreAsync(
                 "Emulation.setTimezoneOverride",
-                new { timezoneId = overrides.TimezoneId.Trim() },
+                new { timezoneId = overrides.TimezoneId!.Trim() },
                 sessionId,
                 cancellationToken).ConfigureAwait(false);
         }
 
-        if (!string.IsNullOrWhiteSpace(overrides.Locale))
+        if (!TimezoneLocaleHelper.IsAutoOrEmpty(overrides.Locale))
         {
             await SendCommandCoreAsync(
                 "Emulation.setLocaleOverride",
-                new { locale = overrides.Locale.Trim() },
+                new { locale = overrides.Locale!.Trim() },
                 sessionId,
                 cancellationToken).ConfigureAwait(false);
         }

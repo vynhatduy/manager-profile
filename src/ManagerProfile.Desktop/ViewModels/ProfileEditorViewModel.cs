@@ -9,6 +9,7 @@ using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Proxies;
 using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -38,6 +39,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly Action<Action> _dispatchToUi;
 
     private List<BrowserCore> _allCores = [];
+    private List<ProxyServer> _allProxies = [];
+    private string? _timezoneAutoFilledFromProxy;
+    private string? _localeAutoFilledFromProxy;
     private FingerprintProfile? _currentFingerprint;
     private BrowserEngineType _sourceEngine;
     private bool _suppressEngineSideEffects;
@@ -306,11 +310,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
-    private string _timezone = "UTC";
+    private string _timezone = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FingerprintSummaryChips))]
-    private string _locale = "en-US";
+    private string _locale = string.Empty;
 
     [ObservableProperty]
     private string _startupUrl = string.Empty;
@@ -590,12 +594,16 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 chips.Add($"{fp.Screen.Width}×{fp.Screen.Height}");
             }
 
-            if (!string.IsNullOrWhiteSpace(Timezone))
+            if (!TimezoneLocaleHelper.IsAutoOrEmpty(Timezone))
             {
                 chips.Add(Timezone.Trim());
             }
+            else
+            {
+                chips.Add("Timezone: Auto");
+            }
 
-            if (!string.IsNullOrWhiteSpace(Locale))
+            if (!TimezoneLocaleHelper.IsAutoOrEmpty(Locale))
             {
                 chips.Add(Locale.Trim());
             }
@@ -693,10 +701,79 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             return;
         }
 
-        if (value?.Value is not null && ProxyMode == ProxyInputMode.Direct)
+        if (value?.Value is Guid proxyId)
         {
-            ProxyMode = ProxyInputMode.FromPool;
+            if (ProxyMode == ProxyInputMode.Direct)
+            {
+                ProxyMode = ProxyInputMode.FromPool;
+            }
+
+            ApplyProxyGeoIpIfAuto(proxyId);
         }
+    }
+
+    partial void OnProxyModeChanged(ProxyInputMode value)
+    {
+        if (_suppressEngineSideEffects)
+        {
+            return;
+        }
+
+        if (value == ProxyInputMode.Direct)
+        {
+            ClearAutoFilledProxyGeoIp();
+        }
+        else if (value == ProxyInputMode.FromPool && SelectedProxyOption?.Value is Guid proxyId)
+        {
+            ApplyProxyGeoIpIfAuto(proxyId);
+        }
+    }
+
+    private void ApplyProxyGeoIpIfAuto(Guid proxyId)
+    {
+        var proxy = _allProxies.FirstOrDefault(p => p.Id == proxyId);
+        if (proxy is null || proxy.ProxyType == ProxyType.Direct)
+        {
+            return;
+        }
+
+        var proxyTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
+        if (proxyTimezone is not null &&
+            (TimezoneLocaleHelper.IsAutoOrEmpty(Timezone) ||
+             string.Equals(Timezone.Trim(), _timezoneAutoFilledFromProxy, StringComparison.OrdinalIgnoreCase)))
+        {
+            Timezone = proxyTimezone;
+            _timezoneAutoFilledFromProxy = proxyTimezone;
+        }
+
+        var proxyLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+            proxy.Locale,
+            CountryToLocaleMapper.Resolve(proxy.CountryCode));
+        if (proxyLocale is not null &&
+            (TimezoneLocaleHelper.IsAutoOrEmpty(Locale) ||
+             string.Equals(Locale.Trim(), _localeAutoFilledFromProxy, StringComparison.OrdinalIgnoreCase)))
+        {
+            Locale = proxyLocale;
+            _localeAutoFilledFromProxy = proxyLocale;
+        }
+    }
+
+    private void ClearAutoFilledProxyGeoIp()
+    {
+        if (_timezoneAutoFilledFromProxy is not null &&
+            string.Equals(Timezone.Trim(), _timezoneAutoFilledFromProxy, StringComparison.OrdinalIgnoreCase))
+        {
+            Timezone = string.Empty;
+        }
+
+        if (_localeAutoFilledFromProxy is not null &&
+            string.Equals(Locale.Trim(), _localeAutoFilledFromProxy, StringComparison.OrdinalIgnoreCase))
+        {
+            Locale = string.Empty;
+        }
+
+        _timezoneAutoFilledFromProxy = null;
+        _localeAutoFilledFromProxy = null;
     }
 
     partial void OnStartupUrlsTextChanged(string value)
@@ -745,7 +822,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 CopyUuidFeedback = string.Empty;
                 Name = Guid.NewGuid().ToString();
                 SelectedEngineOption = EngineOptions.First(o => o.Value == BrowserEngineType.Chrome);
-                SelectedOsOption = OsOptions[0];
+                SelectedOsOption = OsOptions.FirstOrDefault(o => o.Value == AutoProfileEngineSelector.SelectHostFriendlyOs()) ?? OsOptions[0];
+                Timezone = string.Empty;
+                Locale = string.Empty;
+                _timezoneAutoFilledFromProxy = null;
+                _localeAutoFilledFromProxy = null;
                 SelectedGroupOption = GroupOptions.FirstOrDefault();
                 SelectedProxyOption = ProxyOptions.FirstOrDefault();
                 ProxyMode = ProxyInputMode.Direct;
@@ -1244,6 +1325,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _suppressEngineSideEffects = true;
         try
         {
+            _timezoneAutoFilledFromProxy = null;
+            _localeAutoFilledFromProxy = null;
+
             Mode = mode;
             Title = mode == ProfileEditorMode.Clone ? "Nhân bản hồ sơ" : "Chỉnh sửa hồ sơ";
             ActiveSection = DrawerSection.Basic;
@@ -1383,8 +1467,12 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 WebRtcPolicy: SelectedWebRtcOption.Value));
 
         fp.Seed = seed;
-        fp.Timezone = string.IsNullOrWhiteSpace(Timezone) ? "UTC" : Timezone.Trim();
-        fp.Locale = string.IsNullOrWhiteSpace(Locale) ? "en-US" : Locale.Trim();
+        fp.Timezone = TimezoneLocaleHelper.NormalizeForStorage(Timezone);
+        fp.Locale = TimezoneLocaleHelper.NormalizeForStorage(Locale);
+        if (string.IsNullOrEmpty(fp.Locale))
+        {
+            fp.AcceptLanguage = string.Empty;
+        }
         fp.WebRtcPolicy = SelectedWebRtcOption.Value;
 
         if (IsPortableCoreSelected)
@@ -1446,6 +1534,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _dispatchToUi(() =>
         {
             _allCores = cores.ToList();
+            _allProxies = proxies.ToList();
 
             GroupOptions.Clear();
             GroupOptions.Add(new("Chưa phân nhóm", null));

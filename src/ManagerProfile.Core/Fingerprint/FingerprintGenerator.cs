@@ -51,8 +51,9 @@ public sealed class FingerprintGenerator : IFingerprintGenerator
         var brands = BuildBrands(options.EngineType, majorVersion);
         var secChUa = string.Join(", ", brands.Select(b => $"\"{b.Brand}\";v=\"{b.Version}\""));
         var userAgent = BuildUserAgent(preset.UserAgentOsToken, options.EngineType, browserVersion);
-        var locale = string.IsNullOrWhiteSpace(options.Locale) ? "en-US" : options.Locale.Trim();
-        var timezone = string.IsNullOrWhiteSpace(options.Timezone) ? "UTC" : options.Timezone.Trim();
+        var locale = TimezoneLocaleHelper.NormalizeForStorage(options.Locale);
+        var timezone = TimezoneLocaleHelper.NormalizeForStorage(options.Timezone);
+        var acceptLanguage = string.IsNullOrEmpty(locale) ? string.Empty : BuildAcceptLanguage(locale);
 
         var profile = new FingerprintProfile
         {
@@ -76,7 +77,7 @@ public sealed class FingerprintGenerator : IFingerprintGenerator
             WebRtcPolicy = options.WebRtcPolicy,
             Timezone = timezone,
             Locale = locale,
-            AcceptLanguage = BuildAcceptLanguage(locale),
+            AcceptLanguage = acceptLanguage,
         };
 
         var violations = FingerprintConsistencyValidator.Validate(profile);

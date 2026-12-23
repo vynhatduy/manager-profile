@@ -939,11 +939,11 @@
                                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" Margin="0,12,0,0">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="Múi giờ (Timezone)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding Timezone}" FontSize="12" />
+                                            <TextBox Text="{Binding Timezone}" Watermark="Auto (theo OS / Proxy)" FontSize="12" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="Ngôn ngữ (Locale)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding Locale}" FontSize="12" />
+                                            <TextBox Text="{Binding Locale}" Watermark="Auto (theo OS / Proxy)" FontSize="12" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4">
                                             <TextBlock Text="Chính sách WebRTC" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />

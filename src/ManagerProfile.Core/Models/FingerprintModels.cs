@@ -62,9 +62,9 @@ public sealed class FingerprintProfile
     public int HardwareConcurrency { get; set; }
     public int DeviceMemoryGb { get; set; }
     public WebRtcPolicy WebRtcPolicy { get; set; } = WebRtcPolicy.DisableNonProxiedUdp;
-    public string Timezone { get; set; } = "UTC";
-    public string Locale { get; set; } = "en-US";
-    public string AcceptLanguage { get; set; } = "en-US,en;q=0.9";
+    public string Timezone { get; set; } = string.Empty;
+    public string Locale { get; set; } = string.Empty;
+    public string AcceptLanguage { get; set; } = string.Empty;
 
     public string ToJson() => JsonSerializer.Serialize(this, SerializerOptions);
 

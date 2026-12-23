@@ -6,6 +6,7 @@ using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Proxies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -237,8 +238,13 @@ internal static class ProfileEndpoints
             if (req.ProxyId.HasValue)
             {
                 var proxy = await deps.Proxies.GetByIdAsync(req.ProxyId.Value, ct).ConfigureAwait(false);
-                proxyTimezone = proxy?.Timezone;
-                proxyLocale = proxy?.Locale;
+                if (proxy is not null && proxy.ProxyType != ProxyType.Direct)
+                {
+                    proxyTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
+                    proxyLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                        proxy.Locale,
+                        CountryToLocaleMapper.Resolve(proxy.CountryCode));
+                }
             }
 
             var targetOs = req.TargetOs ?? GetDefaultFingerprintOs();
@@ -246,8 +252,8 @@ internal static class ProfileEndpoints
                 Seed: seed,
                 TargetOs: targetOs,
                 EngineType: engine,
-                Timezone: req.Timezone ?? proxyTimezone,
-                Locale: req.Locale ?? proxyLocale));
+                Timezone: TimezoneLocaleHelper.FirstNonEmptyNonAuto(req.Timezone, proxyTimezone),
+                Locale: TimezoneLocaleHelper.FirstNonEmptyNonAuto(req.Locale, proxyLocale)));
             fingerprintJson = generated.ToJson();
         }
 

@@ -1,5 +1,6 @@
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
@@ -63,9 +64,11 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
 
         var profileId = Guid.NewGuid();
         var seed = GenerateSeed();
-        var locale = assignedProxy is not null ? CountryToLocaleMapper.Resolve(assignedProxy.CountryCode) : null;
-        var timezone = assignedProxy is not null && !string.IsNullOrWhiteSpace(assignedProxy.Timezone)
-            ? assignedProxy.Timezone
+        var locale = assignedProxy is not null
+            ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(assignedProxy.Locale, CountryToLocaleMapper.Resolve(assignedProxy.CountryCode))
+            : null;
+        var timezone = assignedProxy is not null
+            ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(assignedProxy.Timezone)
             : null;
 
         var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(
@@ -139,9 +142,11 @@ public sealed class AutoProfileConfigurator : IAutoProfileConfigurator
 
             var profileId = Guid.NewGuid();
             var seed = GenerateSeed();
-            var locale = proxy is not null ? CountryToLocaleMapper.Resolve(proxy.CountryCode) : null;
-            var timezone = proxy is not null && !string.IsNullOrWhiteSpace(proxy.Timezone)
-                ? proxy.Timezone
+            var locale = proxy is not null
+                ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Locale, CountryToLocaleMapper.Resolve(proxy.CountryCode))
+                : null;
+            var timezone = proxy is not null
+                ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone)
                 : null;
 
             var fp = _fingerprintGenerator.Generate(new FingerprintGenerationOptions(

@@ -165,4 +165,43 @@ public sealed class FingerprintGeneratorTests
         Assert.Equal("en-US,en;q=0.9", en.AcceptLanguage);
         Assert.Equal("fr,en-US;q=0.8,en;q=0.7", fr.AcceptLanguage);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Auto")]
+    [InlineData("  auto  ")]
+    public void Generate_DirectOrAutoTimezoneAndLocale_NeverHardcodesUtcOrEnUs(string? input)
+    {
+        var fp = _generator.Generate(new FingerprintGenerationOptions(
+            Seed: "direct-auto-seed",
+            TargetOs: FingerprintOs.Linux,
+            EngineType: BrowserEngineType.PortableChromium,
+            Timezone: input,
+            Locale: input));
+
+        Assert.Equal(string.Empty, fp.Timezone);
+        Assert.Equal(string.Empty, fp.Locale);
+        Assert.Equal(string.Empty, fp.AcceptLanguage);
+        Assert.NotEqual("UTC", fp.Timezone);
+        Assert.Empty(FingerprintConsistencyValidator.Validate(fp));
+    }
+
+    [Fact]
+    public void TimezoneLocaleHelper_NormalizesAndSelectsFirstNonAutoValue()
+    {
+        Assert.True(TimezoneLocaleHelper.IsAutoOrEmpty(null));
+        Assert.True(TimezoneLocaleHelper.IsAutoOrEmpty(""));
+        Assert.True(TimezoneLocaleHelper.IsAutoOrEmpty("  AUTO "));
+        Assert.False(TimezoneLocaleHelper.IsAutoOrEmpty("Asia/Ho_Chi_Minh"));
+
+        Assert.Equal(string.Empty, TimezoneLocaleHelper.NormalizeForStorage("Auto"));
+        Assert.Equal("Europe/Berlin", TimezoneLocaleHelper.NormalizeForStorage(" Europe/Berlin "));
+
+        Assert.Equal(
+            "Asia/Ho_Chi_Minh",
+            TimezoneLocaleHelper.FirstNonEmptyNonAuto("Auto", "  ", "Asia/Ho_Chi_Minh", "UTC"));
+        Assert.Null(TimezoneLocaleHelper.FirstNonEmptyNonAuto(null, "", "Auto"));
+    }
 }

@@ -1,5 +1,10 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using ManagerProfile.Core.Browsers;
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
@@ -137,7 +142,7 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
                 break;
 
             case BrowserEngineType.PortableChromium:
-                AddPortableAntidetectFlags(args, context.Fingerprint);
+                AddPortableAntidetectFlags(args, context.Fingerprint, context.BrowserVersion);
                 break;
         }
 
@@ -251,21 +256,53 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
         }
     }
 
-    private static void AddPortableAntidetectFlags(List<string> args, FingerprintProfile? fp)
+    public static int ToPositiveFingerprintSeed(string seed)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(seed);
+        var trimmed = seed.Trim();
+        if (int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+        {
+            return parsed;
+        }
+
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(trimmed));
+        var value = BinaryPrimitives.ReadUInt32LittleEndian(digest.AsSpan(0, 4)) & 0x7FFF_FFFFu;
+        return value == 0 ? 1 : (int)value;
+    }
+
+    private static string? ResolveRealBinaryVersion(string? rawVersion)
+    {
+        if (string.IsNullOrWhiteSpace(rawVersion) ||
+            string.Equals(rawVersion.Trim(), "Unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return BrowserVersionParser.Parse(rawVersion);
+    }
+
+    private static void AddPortableAntidetectFlags(
+        List<string> args,
+        FingerprintProfile? fp,
+        string? realBrowserVersion)
     {
         args.Add("--disable-blink-features=AutomationControlled");
 
-        if (fp is null)
+        if (fp is not null && !string.IsNullOrWhiteSpace(fp.Seed))
         {
-            return;
+            args.Add($"--fingerprint={ToPositiveFingerprintSeed(fp.Seed)}");
         }
 
-        if (!string.IsNullOrWhiteSpace(fp.Seed))
+        args.Add("--fingerprint-brand=Chrome");
+
+        var parsedBinaryVersion = ResolveRealBinaryVersion(realBrowserVersion);
+        if (!string.IsNullOrWhiteSpace(parsedBinaryVersion))
         {
-            args.Add($"--fingerprint={fp.Seed}");
+            args.Add($"--fingerprint-brand-version={parsedBinaryVersion}");
         }
 
-        var platformToken = fp.TargetOs switch
+        var targetOs = fp?.TargetOs ?? AutoProfileEngineSelector.SelectHostFriendlyOs();
+        var platformToken = targetOs switch
         {
             FingerprintOs.Windows => "windows",
             FingerprintOs.MacOS => "macos",
@@ -274,19 +311,19 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
         };
         args.Add($"--fingerprint-platform={platformToken}");
 
-        if (!string.IsNullOrWhiteSpace(fp.UserAgent))
+        if (fp is null)
         {
-            args.Add($"--user-agent={fp.UserAgent}");
+            return;
         }
 
-        if (!string.IsNullOrWhiteSpace(fp.Locale))
+        if (!TimezoneLocaleHelper.IsAutoOrEmpty(fp.Locale))
         {
-            args.Add($"--lang={fp.Locale}");
+            args.Add($"--lang={fp.Locale.Trim()}");
         }
 
-        if (!string.IsNullOrWhiteSpace(fp.Timezone))
+        if (!TimezoneLocaleHelper.IsAutoOrEmpty(fp.Timezone))
         {
-            args.Add($"--timezone={fp.Timezone}");
+            args.Add($"--timezone={fp.Timezone.Trim()}");
         }
 
         if (!string.IsNullOrWhiteSpace(fp.WebGl.UnmaskedVendor))
