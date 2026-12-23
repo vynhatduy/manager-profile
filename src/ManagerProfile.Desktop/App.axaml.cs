@@ -94,7 +94,6 @@ public partial class App : Application
                 services.ProfileStorageOptions.ProfilesRootDirectory,
                 services.CoreManagerOptions.CoresDirectory,
                 onThemeChanged: isDark => viewModel?.ApplyTheme(isDark),
-                onTilingOptionsChanged: dashboard.ApplyTilingOptions,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 cloudSyncService: services.CloudSync,
                 profilesFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục lưu hồ sơ"),

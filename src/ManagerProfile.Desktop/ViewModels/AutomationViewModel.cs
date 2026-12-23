@@ -5,6 +5,7 @@ using ManagerProfile.Core.Automation;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -152,9 +153,15 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
     private ScheduledJobItemViewModel? _selectedJob;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JobNameError))]
+    [NotifyPropertyChangedFor(nameof(HasJobNameError))]
+    [NotifyPropertyChangedFor(nameof(CanSaveJob))]
     private string _jobName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JobCronError))]
+    [NotifyPropertyChangedFor(nameof(HasJobCronError))]
+    [NotifyPropertyChangedFor(nameof(CanSaveJob))]
     private string _jobCronExpression = "*/30 * * * *";
 
     [ObservableProperty]
@@ -164,6 +171,9 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
     private FilterOption<Guid?>? _selectedGroupOption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JobExecutableError))]
+    [NotifyPropertyChangedFor(nameof(HasJobExecutableError))]
+    [NotifyPropertyChangedFor(nameof(CanSaveJob))]
     private string _jobExecutablePath = string.Empty;
 
     [ObservableProperty]
@@ -194,9 +204,15 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
     private RemoteNodeItemViewModel? _selectedNode;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NodeNameError))]
+    [NotifyPropertyChangedFor(nameof(HasNodeNameError))]
+    [NotifyPropertyChangedFor(nameof(CanSaveNode))]
     private string _nodeName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NodeBaseUrlError))]
+    [NotifyPropertyChangedFor(nameof(HasNodeBaseUrlError))]
+    [NotifyPropertyChangedFor(nameof(CanSaveNode))]
     private string _nodeBaseUrl = string.Empty;
 
     [ObservableProperty]
@@ -215,6 +231,26 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
     private string _nodeError = string.Empty;
 
     private Guid? _editingNodeId;
+
+    public string JobNameError => InputValidationHelper.ValidateRequiredText(JobName, "Tên job không được để trống.");
+    public bool HasJobNameError => !string.IsNullOrEmpty(JobNameError);
+
+    public string JobCronError => InputValidationHelper.ValidateCronExpression(JobCronExpression);
+    public bool HasJobCronError => !string.IsNullOrEmpty(JobCronError);
+
+    public string JobExecutableError => InputValidationHelper.ValidateRequiredText(
+        JobExecutablePath, "Đường dẫn tệp thực thi không được để trống.");
+    public bool HasJobExecutableError => !string.IsNullOrEmpty(JobExecutableError);
+
+    public bool CanSaveJob => !HasJobNameError && !HasJobCronError && !HasJobExecutableError;
+
+    public string NodeNameError => InputValidationHelper.ValidateRequiredText(NodeName, "Tên Node không được để trống.");
+    public bool HasNodeNameError => !string.IsNullOrEmpty(NodeNameError);
+
+    public string NodeBaseUrlError => InputValidationHelper.ValidateHttpUrl(NodeBaseUrl, "URL gốc Node", required: true);
+    public bool HasNodeBaseUrlError => !string.IsNullOrEmpty(NodeBaseUrlError);
+
+    public bool CanSaveNode => !HasNodeNameError && !HasNodeBaseUrlError;
 
     partial void OnSelectedJobChanged(ScheduledJobItemViewModel? value)
     {
@@ -312,9 +348,9 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!CronExpression.TryParse(JobCronExpression, out _, out var cronError))
+        if (!string.IsNullOrEmpty(JobCronError))
         {
-            JobError = cronError ?? "Biểu thức Cron không hợp lệ.";
+            JobError = JobCronError;
             return;
         }
 
@@ -468,12 +504,14 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!Uri.TryCreate(NodeBaseUrl?.Trim(), UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        var urlError = InputValidationHelper.ValidateHttpUrl(NodeBaseUrl, "URL gốc Node", required: true);
+        if (!string.IsNullOrEmpty(urlError))
         {
-            NodeError = "URL gốc phải là URL http:// hoặc https:// tuyệt đối.";
+            NodeError = urlError;
             return;
         }
+
+        var uri = new Uri(NodeBaseUrl.Trim(), UriKind.Absolute);
 
         try
         {

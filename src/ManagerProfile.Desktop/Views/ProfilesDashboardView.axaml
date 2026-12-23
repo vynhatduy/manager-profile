@@ -4,6 +4,7 @@
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:views="using:ManagerProfile.Desktop.Views"
              xmlns:conv="using:ManagerProfile.Desktop.Converters"
+             xmlns:behaviors="using:ManagerProfile.Desktop.Behaviors"
              x:Class="ManagerProfile.Desktop.Views.ProfilesDashboardView"
              x:DataType="vm:ProfilesDashboardViewModel">
     <UserControl.Styles>
@@ -11,7 +12,8 @@
             <Setter Property="Background" Value="{DynamicResource AccentButtonBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
             <Setter Property="CornerRadius" Value="20" />
-            <Setter Property="Padding" Value="18,8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="18,6" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="BorderThickness" Value="0" />
@@ -25,7 +27,8 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0,0,0,2" />
             <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="4,8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="6,6" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
@@ -53,7 +56,8 @@
             <Setter Property="Background" Value="{DynamicResource AccentButtonBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="12,4" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="BorderThickness" Value="0" />
@@ -90,10 +94,12 @@
                         </Button.Flyout>
                         <StackPanel Orientation="Horizontal" Spacing="7">
                             <controls:AppIcon Width="13" Height="13"
+                                      VerticalAlignment="Center"
                                       Data="{x:Static vm:AppIconCatalog.Plus}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
-                            <TextBlock Text="Tạo hồ sơ" VerticalAlignment="Center" />
+                            <TextBlock Text="Tạo hồ sơ" VerticalAlignment="Center" TextWrapping="NoWrap" />
                             <controls:AppIcon Width="10" Height="10"
+                                      VerticalAlignment="Center"
                                       Data="{x:Static vm:AppIconCatalog.ChevronDown}"
                                       Foreground="{DynamicResource AccentForegroundBrush}" />
                         </StackPanel>
@@ -121,8 +127,10 @@
                                      BorderThickness="0"
                                      Background="Transparent"
                                      FontSize="12"
+                                     MinHeight="34"
                                      VerticalAlignment="Center"
-                                     Padding="4,5" />
+                                     VerticalContentAlignment="Center"
+                                     Padding="8,0" />
                             <Button Grid.Column="2"
                                     Classes="icon-tool"
                                     Command="{Binding ToggleFilterPanelCommand}"
@@ -220,8 +228,9 @@
                                     </MenuFlyout>
                                 </Button.Flyout>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBlock Text="Thêm" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="Thêm" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                     <controls:AppIcon Width="10" Height="10"
+                                              VerticalAlignment="Center"
                                               Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
                                 </StackPanel>
                             </Button>
@@ -248,11 +257,11 @@
                             CornerRadius="10"
                             Padding="12,8">
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox ItemsSource="{Binding GroupFilters}" SelectedItem="{Binding SelectedGroupFilter}" Width="145" Margin="0,0,8,0" FontSize="12" />
-                            <ComboBox ItemsSource="{Binding TagFilters}" SelectedItem="{Binding SelectedTagFilter}" Width="130" Margin="0,0,8,0" FontSize="12" />
-                            <ComboBox ItemsSource="{Binding EngineFilters}" SelectedItem="{Binding SelectedEngineFilter}" Width="140" Margin="0,0,8,0" FontSize="12" />
-                            <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}" Width="125" Margin="0,0,8,0" FontSize="12" />
-                            <Button Content="Xóa lọc" Command="{Binding ClearFiltersCommand}" Padding="10,5" CornerRadius="8" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding GroupFilters}" SelectedItem="{Binding SelectedGroupFilter}" MinWidth="150" Margin="0,0,8,0" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding TagFilters}" SelectedItem="{Binding SelectedTagFilter}" MinWidth="140" Margin="0,0,8,0" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding EngineFilters}" SelectedItem="{Binding SelectedEngineFilter}" MinWidth="160" Margin="0,0,8,0" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}" MinWidth="150" Margin="0,0,8,0" FontSize="12" />
+                            <Button Content="Xóa lọc" Command="{Binding ClearFiltersCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" />
                         </WrapPanel>
                     </Border>
                 </StackPanel>
@@ -477,7 +486,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Hành động" Width="116" CanUserResize="False">
+                            <DataGridTemplateColumn Header="Hành động" Width="136" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -488,9 +497,10 @@
                                                     ToolTip.Tip="{Binding EngineDisplayName}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <controls:AppIcon Width="13" Height="13"
+                                                              VerticalAlignment="Center"
                                                               IsVisible="{Binding !IsActionLoading}"
                                                               Data="{Binding ActionIconPath}" />
-                                                    <TextBlock Text="{Binding ActionButtonDisplayText}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding ActionButtonDisplayText}" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                                 </StackPanel>
                                             </Button>
 
@@ -542,14 +552,16 @@
                                         Command="{Binding QuickCreateOneProfileCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:AppIcon Width="13" Height="13"
+                                                  VerticalAlignment="Center"
                                                   Data="{x:Static vm:AppIconCatalog.Sparkles}"
                                                   Foreground="{DynamicResource AccentForegroundBrush}" />
-                                        <TextBlock Text="Tạo nhanh 1 chạm" />
+                                        <TextBlock Text="Tạo nhanh 1 chạm" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                     </StackPanel>
                                 </Button>
                                 <Button Content="Tạo tùy chỉnh"
                                         Command="{Binding NewProfileCommand}"
-                                        Padding="14,8"
+                                        MinHeight="36"
+                                        Padding="14,6"
                                         CornerRadius="20" />
                             </StackPanel>
                         </StackPanel>
@@ -609,14 +621,14 @@
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource AccentBrush}" />
                                 </Border>
-                                <Button Content="Mở" Command="{Binding StartSelectedCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Đóng" Command="{Binding StopSelectedCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Đồng bộ" Command="{Binding OpenWindowSyncCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Xóa" Command="{Binding RequestDeleteSelectedCommand}" Padding="10,4" CornerRadius="8" FontSize="12"
+                                <Button Content="Mở" Command="{Binding StartSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Đóng" Command="{Binding StopSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Đồng bộ" Command="{Binding OpenWindowSyncCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Xóa" Command="{Binding RequestDeleteSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12"
                                         Foreground="{DynamicResource DangerBrush}" />
-                                <Button Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
                             </StackPanel>
                         </StackPanel>
 
@@ -638,7 +650,9 @@
 
                             <ComboBox ItemsSource="{Binding PageSizeOptions}"
                                       SelectedItem="{Binding SelectedPageSizeOption}"
-                                      Width="122"
+                                      MinWidth="136"
+                                      MinHeight="32"
+                                      Padding="10,0"
                                       FontSize="12"
                                       VerticalAlignment="Center" />
 
@@ -670,10 +684,13 @@
 
                             <TextBlock Text="Tới" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             <TextBox Text="{Binding GoToPageText}"
-                                     Width="46"
+                                     behaviors:InputValidationBehaviors.NumericMode="IntegerOnly"
+                                     MinWidth="52"
+                                     MinHeight="32"
                                      FontSize="12"
                                      TextAlignment="Center"
-                                     Padding="4,3"
+                                     VerticalContentAlignment="Center"
+                                     Padding="6,0"
                                      VerticalAlignment="Center">
                                 <TextBox.KeyBindings>
                                     <KeyBinding Gesture="Enter" Command="{Binding GoToPageCommand}" />
@@ -710,11 +727,13 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
                         <Button Content="Hủy"
                                 Command="{Binding CancelDeleteCommand}"
-                                Padding="14,7"
+                                MinHeight="36"
+                                Padding="14,6"
                                 CornerRadius="8" />
                         <Button Content="Xóa vĩnh viễn"
                                 Command="{Binding ConfirmDeleteSelectedCommand}"
-                                Padding="14,7"
+                                MinHeight="36"
+                                Padding="14,6"
                                 CornerRadius="8"
                                 Background="{DynamicResource DangerBgBrush}"
                                 Foreground="{DynamicResource DangerBrush}"
@@ -791,19 +810,22 @@
                     </Border>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
                         <Button Command="{Binding CopyLaunchErrorCommand}"
-                                Padding="12,7"
+                                MinHeight="36"
+                                Padding="14,6"
                                 CornerRadius="8"
                                 FontSize="12">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <controls:AppIcon Width="13" Height="13"
+                                                  VerticalAlignment="Center"
                                                   Data="{x:Static vm:AppIconCatalog.Copy}"
                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="Sao chép lỗi" />
+                                <TextBlock Text="Sao chép lỗi" VerticalAlignment="Center" TextWrapping="NoWrap" />
                             </StackPanel>
                         </Button>
                         <Button Content="Đóng"
                                 Command="{Binding DismissLaunchErrorCommand}"
-                                Padding="16,7"
+                                MinHeight="36"
+                                Padding="16,6"
                                 CornerRadius="8"
                                 FontSize="12"
                                 FontWeight="SemiBold"

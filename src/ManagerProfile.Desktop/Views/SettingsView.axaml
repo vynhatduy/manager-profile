@@ -5,7 +5,7 @@
              x:Class="ManagerProfile.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
     <ScrollViewer Padding="20,16">
-        <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
+        <StackPanel Spacing="16" MaxWidth="780" HorizontalAlignment="Left">
             <!-- Validation Banner -->
             <Border IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     Background="{DynamicResource DangerBgBrush}"
@@ -20,7 +20,7 @@
             <Border Background="{DynamicResource CardBgBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="10"
                     Padding="16">
                 <StackPanel Spacing="12">
                     <TextBlock Text="Chung &amp; Local API (REST)" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -33,8 +33,20 @@
                                       FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Cổng Local API (127.0.0.1)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding ApiPort}" Minimum="1" Maximum="65535" Increment="1" FormatString="0" FontSize="12" />
+                            <TextBlock Text="Cổng Local API (127.0.0.1, 1024–65535)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <NumericUpDown Value="{Binding ApiPort}"
+                                           Minimum="1024"
+                                           Maximum="65535"
+                                           Increment="1"
+                                           FormatString="0"
+                                           AllowSpin="True"
+                                           ClipValueToMinMax="True"
+                                           FontSize="12" />
+                            <TextBlock Text="{Binding ApiPortError}"
+                                       IsVisible="{Binding HasApiPortError}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                     <TextBlock Text="Thay đổi cổng API có hiệu lực sau khi khởi động lại ManagerProfile."
@@ -47,7 +59,7 @@
             <Border Background="{DynamicResource CardBgBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="10"
                     Padding="16">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Thư mục lưu trữ" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -63,11 +75,16 @@
                             <Button Grid.Column="1"
                                     Content="Chọn thư mục..."
                                     Command="{Binding BrowseProfilesDirectoryCommand}"
-                                    Padding="12,6"
+                                    Padding="14,6"
                                     CornerRadius="10"
                                     MinHeight="36"
                                     FontSize="12" />
                         </Grid>
+                        <TextBlock Text="{Binding ProfilesDirectoryError}"
+                                   IsVisible="{Binding HasProfilesDirectoryError}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock Text="Thư mục gói tài nguyên trình duyệt" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -81,58 +98,20 @@
                             <Button Grid.Column="1"
                                     Content="Chọn thư mục..."
                                     Command="{Binding BrowseCoresDirectoryCommand}"
-                                    Padding="12,6"
+                                    Padding="14,6"
                                     CornerRadius="10"
                                     MinHeight="36"
                                     FontSize="12" />
                         </Grid>
+                        <TextBlock Text="{Binding CoresDirectoryError}"
+                                   IsVisible="{Binding HasCoresDirectoryError}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
                     <TextBlock Text="Thay đổi thư mục lưu trữ có hiệu lực sau khi khởi động lại ManagerProfile."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                </StackPanel>
-            </Border>
-
-            <!-- Window Tiling Defaults -->
-            <Border Background="{DynamicResource CardBgBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Mặc định xếp cửa sổ" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="10">
-                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Chế độ mặc định" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <ComboBox ItemsSource="{Binding TilingModeOptions}"
-                                      SelectedItem="{Binding SelectedTilingModeOption}"
-                                      HorizontalAlignment="Stretch"
-                                      FontSize="12" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Số hàng lưới tùy chỉnh (N)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding TilingRows}" Minimum="1" Maximum="10" Increment="1" FormatString="0" FontSize="12" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
-                            <TextBlock Text="Số cột lưới tùy chỉnh (M)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding TilingColumns}" Minimum="1" Maximum="10" Increment="1" FormatString="0" FontSize="12" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Đệm ngoài (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding TilingPadding}" Minimum="0" Maximum="200" Increment="2" FormatString="0" FontSize="12" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Khoảng cách lưới (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding TilingGap}" Minimum="0" Maximum="200" Increment="2" FormatString="0" FontSize="12" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
-                            <TextBlock Text="Độ lệch xếp chồng (Cascade) X / Y (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-                                <NumericUpDown Grid.Column="0" Value="{Binding CascadeOffsetX}" Minimum="0" Maximum="300" Increment="4" FormatString="0" FontSize="11" />
-                                <NumericUpDown Grid.Column="1" Value="{Binding CascadeOffsetY}" Minimum="0" Maximum="300" Increment="4" FormatString="0" FontSize="11" />
-                            </Grid>
-                        </StackPanel>
-                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -141,7 +120,7 @@
                     Background="{DynamicResource CardBgBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="10"
                     Padding="16">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto">
@@ -155,7 +134,7 @@
                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloudEnabled}" OnContent="Bật" OffContent="Tắt" FontSize="12" />
                     </Grid>
 
-                    <Grid ColumnDefinitions="1.3*,1.2*,0.9*" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="1.3*,1.1*,1*" ColumnSpacing="12">
                         <StackPanel Grid.Column="0" Spacing="4">
                             <TextBlock Text="Nhà cung cấp" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <ComboBox ItemsSource="{Binding CloudProviderOptions}"
@@ -169,7 +148,15 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2" Spacing="4">
                             <TextBlock Text="Thời gian giữ khóa (giây)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <NumericUpDown Value="{Binding CloudLockLeaseSeconds}" Minimum="30" Maximum="86400" Increment="30" FormatString="0" FontSize="12" />
+                            <NumericUpDown Value="{Binding CloudLockLeaseSeconds}"
+                                           Minimum="30"
+                                           Maximum="86400"
+                                           Increment="30"
+                                           FormatString="0"
+                                           AllowSpin="True"
+                                           ClipValueToMinMax="True"
+                                           MinWidth="150"
+                                           FontSize="12" />
                         </StackPanel>
                     </Grid>
 
@@ -179,6 +166,11 @@
                             <StackPanel Grid.Column="0" Spacing="4">
                                 <TextBlock Text="Endpoint URL" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding S3Endpoint}" FontSize="12" Watermark="https://&lt;account&gt;.r2.cloudflarestorage.com" />
+                                <TextBlock Text="{Binding S3EndpointError}"
+                                           IsVisible="{Binding HasS3EndpointError}"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
                                 <TextBlock Text="Vùng (Region)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -212,14 +204,27 @@
 
                     <!-- SFTP / VPS Fields -->
                     <StackPanel IsVisible="{Binding IsCloudSftpSelected}" Spacing="10">
-                        <Grid ColumnDefinitions="2*,0.7*,1.3*" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="1.6*,1*,1.2*" ColumnSpacing="12">
                             <StackPanel Grid.Column="0" Spacing="4">
                                 <TextBlock Text="Máy chủ SFTP" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBox Text="{Binding SftpHost}" FontSize="12" Watermark="vps.example.com" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
                                 <TextBlock Text="Cổng" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <NumericUpDown Value="{Binding SftpPort}" Minimum="1" Maximum="65535" Increment="1" FormatString="0" FontSize="12" />
+                                <NumericUpDown Value="{Binding SftpPort}"
+                                               Minimum="1"
+                                               Maximum="65535"
+                                               Increment="1"
+                                               FormatString="0"
+                                               AllowSpin="True"
+                                               ClipValueToMinMax="True"
+                                               MinWidth="140"
+                                               FontSize="12" />
+                                <TextBlock Text="{Binding SftpPortError}"
+                                           IsVisible="{Binding HasSftpPortError}"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="4">
                                 <TextBlock Text="Đường dẫn gốc" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -249,16 +254,19 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button
-                                Command="{Binding TestCloudConnectionCommand}"
+                        <Button Command="{Binding TestCloudConnectionCommand}"
                                 IsEnabled="{Binding !IsTestingCloudConnection}"
-                                Padding="12,6"
-                                CornerRadius="6"
+                                MinHeight="36"
+                                Padding="14,6"
+                                CornerRadius="10"
                                 FontSize="12"
                                 Background="{DynamicResource AccentBgBrush}"
                                 Foreground="{DynamicResource AccentBrush}"
                                 FontWeight="SemiBold">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.SyncLink}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" /><TextBlock Text="Kiểm tra kết nối" VerticalAlignment="Center" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.SyncLink}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Kiểm tra kết nối" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
                         </Button>
                         <TextBlock IsVisible="{Binding HasCloudTestMessage}"
                                    Text="{Binding CloudTestMessage}"
@@ -277,15 +285,19 @@
 
             <!-- Save Action -->
             <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button
-                        Command="{Binding SaveCommand}"
-                        Padding="18,8"
-                        CornerRadius="6"
+                <Button Command="{Binding SaveCommand}"
+                        IsEnabled="{Binding CanSave}"
+                        MinHeight="36"
+                        Padding="18,6"
+                        CornerRadius="10"
                         FontSize="13"
                         FontWeight="SemiBold"
                         Background="{DynamicResource AccentButtonBrush}"
                         Foreground="{DynamicResource AccentForegroundBrush}">
-                    <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.CheckCircle}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" /><TextBlock Text="Lưu cài đặt" VerticalAlignment="Center" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.CheckCircle}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Lưu cài đặt" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                    </StackPanel>
                 </Button>
                 <TextBlock Text="{Binding FeedbackMessage}"
                            VerticalAlignment="Center"
