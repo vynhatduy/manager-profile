@@ -26,6 +26,7 @@ public sealed class AppServices : IAsyncDisposable
     public const string ThemeSettingKey = "ui.theme";
 
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _phoneApkHttpClient;
     private readonly LocalProxyBridge _proxyBridge;
     private int _disposed;
 
@@ -94,7 +95,15 @@ public sealed class AppServices : IAsyncDisposable
 
         MobileDeviceSpecGenerator = new MobileDeviceSpecGenerator();
         PhoneAppCatalog = new PhoneAppCatalogService(AppSettings);
-        PhoneAppPackageManager = new PhoneAppPackageManager(ProfileStoragePathProvider, _httpClient);
+        _phoneApkHttpClient = new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 10,
+        })
+        {
+            Timeout = TimeSpan.FromMinutes(10),
+        };
+        PhoneAppPackageManager = new PhoneAppPackageManager(ProfileStoragePathProvider, _phoneApkHttpClient);
         var commandRunner = new ProcessCommandRunner();
         ScrcpyLauncher = new ScrcpyLauncher(commandRunner);
         var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
@@ -260,6 +269,7 @@ public sealed class AppServices : IAsyncDisposable
         try { await _proxyBridge.DisposeAsync().ConfigureAwait(false); } catch { }
 
         _httpClient.Dispose();
+        _phoneApkHttpClient.Dispose();
         ConnectionFactory.ClearPools();
     }
 

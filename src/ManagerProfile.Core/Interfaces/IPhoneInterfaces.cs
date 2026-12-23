@@ -137,6 +137,12 @@ public interface IPhoneManagerService
         Guid id,
         CancellationToken cancellationToken = default);
 
+    PhoneBootstrapInstallSummary? GetLastBootstrapSummary(Guid id);
+
+    Task<PhoneBootstrapInstallSummary> RetryBootstrapAppsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
     Task<bool> StopAsync(
         Guid id,
         CancellationToken cancellationToken = default);

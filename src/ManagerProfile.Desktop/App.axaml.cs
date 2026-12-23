@@ -115,13 +115,15 @@ public partial class App : Application
                     if (mainWindow is null) return null;
                     var files = await mainWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                     {
-                        Title = "Chọn file Android APK cục bộ",
+                        Title = "Chọn file Android APK / XAPK / APKM cục bộ",
                         AllowMultiple = false,
-                        FileTypeFilter = [new FilePickerFileType("Android Package (*.apk)") { Patterns = ["*.apk"] }],
+                        FileTypeFilter = [new FilePickerFileType("Android Package (*.apk, *.xapk, *.apkm)") { Patterns = ["*.apk", "*.xapk", "*.apkm"] }],
                     }).ConfigureAwait(true);
 
                     return files.Count > 0 ? files[0].TryGetLocalPath() : null;
-                });
+                },
+                appPackageManager: services.PhoneAppPackageManager,
+                openSharedApkFolder: () => OpenFolderInOsExplorer(services.PhoneAppPackageManager.SharedApkRootDirectory));
 
             cloudPhonesVm.ScreenRequested += (_, phone) =>
                 Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));
@@ -244,6 +246,42 @@ public partial class App : Application
         {
             _openPhoneWindows.Remove(phoneId);
             window.Close();
+        }
+    }
+
+    private static void OpenFolderInOsExplorer(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(folderPath);
+            if (OperatingSystem.IsWindows())
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", folderPath)
+                {
+                    UseShellExecute = true,
+                });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                var info = new System.Diagnostics.ProcessStartInfo("open") { UseShellExecute = false };
+                info.ArgumentList.Add(folderPath);
+                System.Diagnostics.Process.Start(info);
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                var info = new System.Diagnostics.ProcessStartInfo("xdg-open") { UseShellExecute = false };
+                info.ArgumentList.Add(folderPath);
+                System.Diagnostics.Process.Start(info);
+            }
+        }
+        catch
+        {
+            // Safe no-op on headless environments without a desktop file manager.
         }
     }
 

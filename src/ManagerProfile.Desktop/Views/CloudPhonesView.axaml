@@ -72,7 +72,7 @@
                 CornerRadius="14"
                 BoxShadow="0 2 10 0 #140F172A"
                 ClipToBounds="True">
-            <Grid RowDefinitions="Auto,Auto,*,Auto">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
                 <!-- Row 0: Primary Actions & Search -->
                 <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="20,16,20,10" ColumnSpacing="10">
                     <Button Grid.Column="0" Classes="cta-primary" ToolTip.Tip="Tạo Cloud Phone mới">
@@ -162,8 +162,71 @@
                     </Button>
                 </Grid>
 
-                <!-- Row 2: DataGrid + Empty State -->
-                <Grid Grid.Row="2">
+                <!-- Row 2: Bootstrap Install Result Banner -->
+                <Grid Grid.Row="2" IsVisible="{Binding HasBootstrapBanner}" Margin="20,0,20,8">
+                    <Border IsVisible="{Binding BootstrapBannerIsError}"
+                            Background="{DynamicResource WarningBgBrush}"
+                            BorderBrush="{DynamicResource WarningBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,9">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                            <controls:AppIcon Grid.Column="0" Width="16" Height="16"
+                                              Data="{x:Static vm:AppIconCatalog.Warning}"
+                                              Foreground="{DynamicResource WarningBrush}"
+                                              VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding BootstrapBannerMessage}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource WarningBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="2"
+                                    IsVisible="{Binding CanRetryBootstrapFromBanner}"
+                                    Classes="secondary-pill"
+                                    Content="Thử cài lại app chưa xong"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    Command="{Binding RetryBootstrapAppsCommand}" />
+                            <Button Grid.Column="3"
+                                    Command="{Binding DismissBootstrapBannerCommand}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="6"
+                                    ToolTip.Tip="Đóng thông báo">
+                                <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.CloseX}" Foreground="{DynamicResource WarningBrush}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Border IsVisible="{Binding IsBootstrapBannerSuccess}"
+                            Background="{DynamicResource SuccessBgBrush}"
+                            BorderBrush="{DynamicResource SuccessBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,9">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding BootstrapBannerMessage}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SuccessBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Command="{Binding DismissBootstrapBannerCommand}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="6"
+                                    ToolTip.Tip="Đóng thông báo">
+                                <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.CloseX}" Foreground="{DynamicResource SuccessBrush}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Row 3: DataGrid + Empty State -->
+                <Grid Grid.Row="3">
                     <DataGrid ItemsSource="{Binding PagedRows}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
@@ -321,6 +384,11 @@
                                                                   IsEnabled="{Binding IsRunning}"
                                                                   Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).RebootPhoneCommand}"
                                                                   CommandParameter="{Binding}" />
+                                                        <MenuItem Header="Thử cài lại app chưa xong"
+                                                                  IsVisible="{Binding HasPendingBootstrapApps}"
+                                                                  IsEnabled="{Binding IsRunning}"
+                                                                  Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).RetryBootstrapAppsCommand}"
+                                                                  CommandParameter="{Binding}" />
                                                         <Separator />
                                                         <MenuItem Header="Xóa thiết bị"
                                                                   Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).DeletePhoneCommand}"
@@ -371,8 +439,8 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Row 3: Footer (Bulk Actions + Pagination) -->
-                <Border Grid.Row="3"
+                <!-- Row 4: Footer (Bulk Actions + Pagination) -->
+                <Border Grid.Row="4"
                         Background="{DynamicResource TopbarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"

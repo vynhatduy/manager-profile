@@ -33,7 +33,9 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         IPhoneProviderRepository? providerRepository = null,
         IScrcpyLauncher? scrcpyLauncher = null,
         IPhoneAppCatalogService? appCatalogService = null,
-        Func<Task<string?>>? apkFilePicker = null)
+        Func<Task<string?>>? apkFilePicker = null,
+        IPhoneAppPackageManager? appPackageManager = null,
+        Action? openSharedApkFolder = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -57,7 +59,9 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
             tagRepository,
             _dispatchToUi,
             appCatalogService,
-            apkFilePicker);
+            apkFilePicker,
+            appPackageManager,
+            openSharedApkFolder);
 
         _phoneManager.BootstrapProgressChanged += (_, args) =>
             _dispatchToUi(() => StatusMessage = args.Message);
@@ -154,6 +158,26 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _hasErrorModal;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetryBootstrapFromBanner))]
+    [NotifyPropertyChangedFor(nameof(IsBootstrapBannerSuccess))]
+    private bool _hasBootstrapBanner;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetryBootstrapFromBanner))]
+    [NotifyPropertyChangedFor(nameof(IsBootstrapBannerSuccess))]
+    private bool _bootstrapBannerIsError;
+
+    [ObservableProperty]
+    private string _bootstrapBannerMessage = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetryBootstrapFromBanner))]
+    private Guid? _bootstrapBannerPhoneId;
+
+    public bool IsBootstrapBannerSuccess => HasBootstrapBanner && !BootstrapBannerIsError;
+    public bool CanRetryBootstrapFromBanner => HasBootstrapBanner && BootstrapBannerIsError && BootstrapBannerPhoneId.HasValue;
 
     [ObservableProperty]
     private string _errorModalTitle = string.Empty;
@@ -345,12 +369,40 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         {
             var session = await _phoneManager.StartAsync(row.Id).ConfigureAwait(false);
             var tel = await _phoneManager.GetTelemetryAsync(row.Id).ConfigureAwait(false);
+            var summary = _phoneManager.GetLastBootstrapSummary(row.Id);
+            var refreshed = await _phoneManager.GetByIdAsync(row.Id).ConfigureAwait(false);
             _dispatchToUi(() =>
             {
                 row.Status = session.Status;
                 row.ApplyTelemetry(tel);
+                row.RefreshPendingBootstrapApps(refreshed);
                 RunningCount = _allRows.Count(r => r.IsRunning);
-                StatusMessage = $"Đã khởi động '{row.Name}' ({session.ControlEndpoint}).";
+
+                if (summary is { TotalCount: > 0 })
+                {
+                    var summaryText = summary.FormatSummaryMessage();
+                    if (summary.HasFailures)
+                    {
+                        StatusMessage = summaryText;
+                        BootstrapBannerIsError = true;
+                        BootstrapBannerPhoneId = row.Id;
+                        BootstrapBannerMessage = $"{row.Name}: {summaryText}";
+                        HasBootstrapBanner = true;
+                    }
+                    else
+                    {
+                        StatusMessage = $"Đã khởi động '{row.Name}' ({session.ControlEndpoint}) • {summaryText}";
+                        BootstrapBannerIsError = false;
+                        BootstrapBannerPhoneId = row.Id;
+                        BootstrapBannerMessage = $"{row.Name}: {summaryText}";
+                        HasBootstrapBanner = true;
+                    }
+                }
+                else
+                {
+                    StatusMessage = $"Đã khởi động '{row.Name}' ({session.ControlEndpoint}).";
+                }
+
                 if (row.SupportsScreenStream)
                 {
                     ScreenRequested?.Invoke(this, row.Model);
@@ -365,6 +417,50 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         {
             _dispatchToUi(() => row.IsBusy = false);
         }
+    }
+
+    [RelayCommand]
+    public async Task RetryBootstrapAppsAsync(PhoneRowViewModel? row = null)
+    {
+        var targetId = row?.Id ?? BootstrapBannerPhoneId;
+        if (!targetId.HasValue) return;
+
+        var targetRow = row ?? _allRows.FirstOrDefault(r => r.Id == targetId.Value);
+        if (targetRow is not null) _dispatchToUi(() => targetRow.IsBusy = true);
+        try
+        {
+            var summary = await _phoneManager.RetryBootstrapAppsAsync(targetId.Value).ConfigureAwait(false);
+            var refreshed = await _phoneManager.GetByIdAsync(targetId.Value).ConfigureAwait(false);
+            var displayName = targetRow?.Name ?? refreshed?.Name ?? targetId.Value.ToString("N")[..8];
+            var summaryText = summary.FormatSummaryMessage();
+
+            _dispatchToUi(() =>
+            {
+                targetRow?.RefreshPendingBootstrapApps(refreshed);
+                StatusMessage = summaryText;
+                BootstrapBannerIsError = summary.HasFailures;
+                BootstrapBannerPhoneId = targetId.Value;
+                BootstrapBannerMessage = $"{displayName}: {summaryText}";
+                HasBootstrapBanner = true;
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowError("Thử cài lại ứng dụng thất bại", ex.Message);
+        }
+        finally
+        {
+            if (targetRow is not null) _dispatchToUi(() => targetRow.IsBusy = false);
+        }
+    }
+
+    [RelayCommand]
+    public void DismissBootstrapBanner()
+    {
+        HasBootstrapBanner = false;
+        BootstrapBannerIsError = false;
+        BootstrapBannerMessage = string.Empty;
+        BootstrapBannerPhoneId = null;
     }
 
     [RelayCommand]

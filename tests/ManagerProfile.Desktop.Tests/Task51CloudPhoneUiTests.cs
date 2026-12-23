@@ -196,6 +196,142 @@ public sealed partial class Task51CloudPhoneUiTests
         Assert.False(editor.CanSave);
         editor.Imei = originalImei;
         Assert.True(editor.CanSave);
+        await editor.OpenForCreateAsync(PhoneOsType.Android);
+
+        // Verify direct-download vs local-only badges, shared folder detection, and basic preset selection.
+        var openFolderCalled = false;
+        var tempApkRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"ui-apk-store-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempApkRoot, "downloads", "apks", "com.android.chrome"));
+        try
+        {
+            var fakeChromeApk = new byte[64 * 1024];
+            fakeChromeApk[0] = 0x50; fakeChromeApk[1] = 0x4B; fakeChromeApk[2] = 0x03; fakeChromeApk[3] = 0x04;
+            await File.WriteAllBytesAsync(Path.Combine(tempApkRoot, "downloads", "apks", "com.android.chrome", "chrome.apk"), fakeChromeApk);
+
+            using var dummyHttp = new HttpClient();
+            var pkgMgr = new PhoneAppPackageManager(new ProfileStoragePathProvider(tempApkRoot), dummyHttp);
+            var editorWithStore = new PhoneEditorViewModel(
+                env.PhoneManager,
+                env.SpecGenerator,
+                env.Proxies,
+                env.Groups,
+                env.Tags,
+                dispatchToUi: action => action(),
+                appCatalogService: new PhoneAppCatalogService(),
+                appPackageManager: pkgMgr,
+                openSharedApkFolder: () => openFolderCalled = true);
+            await editorWithStore.OpenForCreateAsync(PhoneOsType.Android);
+
+            var chromeRow = editorWithStore.BootstrapAppItems.First(i => i.AppId == "chrome");
+            Assert.True(chromeRow.FoundInSharedStore);
+            Assert.Equal("Có sẵn trong kho", chromeRow.AvailabilityBadgeText);
+
+            var fbRow = editorWithStore.BootstrapAppItems.First(i => i.AppId == "facebook");
+            Assert.False(fbRow.FoundInSharedStore);
+            Assert.True(fbRow.NeedsLocalApk);
+            Assert.Equal("Cần .apk cục bộ", fbRow.AvailabilityBadgeText);
+
+            var fdroidRow = editorWithStore.BootstrapAppItems.First(i => i.AppId == "fdroid");
+            Assert.True(fdroidRow.IsDirectDownloadAvailable);
+            Assert.Equal("Tải trực tiếp", fdroidRow.AvailabilityBadgeText);
+
+            editorWithStore.SelectBasicBootstrapAppsCommand.Execute(null);
+            Assert.True(editorWithStore.BootstrapAppItems.First(i => i.AppId == "cromite").IsSelected);
+            Assert.True(editorWithStore.BootstrapAppItems.First(i => i.AppId == "aurora-store").IsSelected);
+            Assert.True(editorWithStore.BootstrapAppItems.First(i => i.AppId == "fdroid").IsSelected);
+            Assert.False(editorWithStore.BootstrapAppItems.First(i => i.AppId == "chrome").IsSelected);
+
+            editorWithStore.OpenSharedApkFolderCommand.Execute(null);
+            Assert.True(openFolderCalled);
+        }
+        finally
+        {
+            if (Directory.Exists(tempApkRoot)) Directory.Delete(tempApkRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CloudPhonesViewModel_ShowsBootstrapFailureBanner_AndRetriesPendingApps()
+    {
+        await using var env = await PhoneUiTestEnv.CreateAsync();
+        var phone = await env.PhoneManager.CreateAsync(new CreatePhoneProfileRequest
+        {
+            Name = "Banner Test Phone",
+            OsType = PhoneOsType.Android,
+            ProviderId = BuiltInPhoneProviders.SimulatedId,
+            BootstrapApps = [new("chrome", "com.android.chrome", "Google Chrome", "131.0", 131, "")],
+        });
+
+        var failSummary = new PhoneBootstrapInstallSummary(
+            phone.Id,
+            1,
+            0,
+            1,
+            [new PhoneBootstrapInstallItemResult("chrome", "com.android.chrome", "Google Chrome", "131.0", false, "Không có nguồn tải trực tiếp")]);
+        var okSummary = new PhoneBootstrapInstallSummary(
+            phone.Id,
+            1,
+            1,
+            0,
+            [new PhoneBootstrapInstallItemResult("chrome", "com.android.chrome", "Google Chrome", "131.0", true)]);
+
+        var fakeMgr = new BootstrapBannerPhoneManager(env.PhoneManager, failSummary, okSummary);
+        var vm = new CloudPhonesViewModel(fakeMgr, env.SpecGenerator, env.Proxies, env.Groups, env.Tags, a => a());
+        await vm.LoadAsync();
+        var row = Assert.Single(vm.PagedRows);
+
+        await vm.StartPhoneCommand.ExecuteAsync(row);
+        Assert.True(vm.HasBootstrapBanner);
+        Assert.True(vm.BootstrapBannerIsError);
+        Assert.True(vm.CanRetryBootstrapFromBanner);
+        Assert.Contains("Google Chrome", vm.BootstrapBannerMessage, StringComparison.Ordinal);
+        Assert.Contains("Đã cài xong 0/1", vm.StatusMessage, StringComparison.Ordinal);
+
+        await vm.RetryBootstrapAppsCommand.ExecuteAsync(null);
+        Assert.True(vm.HasBootstrapBanner);
+        Assert.False(vm.BootstrapBannerIsError);
+        Assert.True(vm.IsBootstrapBannerSuccess);
+        Assert.Contains("Đã cài xong 1/1", vm.BootstrapBannerMessage, StringComparison.Ordinal);
+    }
+
+    private sealed class BootstrapBannerPhoneManager(
+        IPhoneManagerService inner,
+        PhoneBootstrapInstallSummary initialSummary,
+        PhoneBootstrapInstallSummary retrySummary) : IPhoneManagerService
+    {
+        private PhoneBootstrapInstallSummary? _last;
+        public event EventHandler<PhoneBootstrapProgressEventArgs>? BootstrapProgressChanged { add { } remove { } }
+        public Task<IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)>> GetProvidersAsync(CancellationToken ct = default) => inner.GetProvidersAsync(ct);
+        public Task<PhoneProviderTestResult> TestProviderConnectionAsync(Guid providerId, CancellationToken ct = default) => inner.TestProviderConnectionAsync(providerId, ct);
+        public Task<IReadOnlyList<PhoneProfile>> ListAsync(PhoneQueryFilter? filter = null, CancellationToken ct = default) => inner.ListAsync(filter, ct);
+        public Task<PhoneProfile?> GetByIdAsync(Guid id, CancellationToken ct = default) => inner.GetByIdAsync(id, ct);
+        public Task<PhoneProfile> CreateAsync(CreatePhoneProfileRequest request, CancellationToken ct = default) => inner.CreateAsync(request, ct);
+        public Task<PhoneProfile> UpdateAsync(Guid id, UpdatePhoneProfileRequest request, CancellationToken ct = default) => inner.UpdateAsync(id, request, ct);
+        public Task<PhoneProfile> CloneAsync(Guid id, string? newName = null, CancellationToken ct = default) => inner.CloneAsync(id, newName, ct);
+        public Task<bool> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default) => inner.DeleteAsync(id, force, ct);
+        public async Task<PhoneRuntimeSession> StartAsync(Guid id, CancellationToken ct = default)
+        {
+            var s = await inner.StartAsync(id, ct);
+            _last = initialSummary;
+            return s;
+        }
+        public PhoneBootstrapInstallSummary? GetLastBootstrapSummary(Guid id) => _last;
+        public Task<PhoneBootstrapInstallSummary> RetryBootstrapAppsAsync(Guid id, CancellationToken ct = default)
+        {
+            _last = retrySummary;
+            return Task.FromResult(retrySummary);
+        }
+        public Task<bool> StopAsync(Guid id, CancellationToken ct = default) => inner.StopAsync(id, ct);
+        public Task<PhoneRuntimeSession> RebootAsync(Guid id, CancellationToken ct = default) => inner.RebootAsync(id, ct);
+        public PhoneRuntimeSession? GetSession(Guid id) => inner.GetSession(id);
+        public Task<PhoneTelemetry?> GetTelemetryAsync(Guid id, CancellationToken ct = default) => inner.GetTelemetryAsync(id, ct);
+        public Task<IReadOnlyList<InstalledPhoneApp>> ListAppsAsync(Guid id, CancellationToken ct = default) => inner.ListAppsAsync(id, ct);
+        public Task<InstalledPhoneApp> InstallAppAsync(Guid id, PhoneInstallAppRequest request, CancellationToken ct = default) => inner.InstallAppAsync(id, request, ct);
+        public Task<bool> UninstallAppAsync(Guid id, string packageId, CancellationToken ct = default) => inner.UninstallAppAsync(id, packageId, ct);
+        public Task SendInputAsync(Guid id, PhoneInputCommand command, CancellationToken ct = default) => inner.SendInputAsync(id, command, ct);
+        public Task<PhoneScreenCaptureResult> CaptureScreenAsync(Guid id, CancellationToken ct = default) => inner.CaptureScreenAsync(id, ct);
+        public Task<IReadOnlyList<PhoneEventLogEntry>> GetEventLogAsync(Guid id, CancellationToken ct = default) => inner.GetEventLogAsync(id, ct);
+        public Task StopAllAsync(CancellationToken ct = default) => inner.StopAllAsync(ct);
     }
 
     [Fact]
@@ -476,6 +612,8 @@ public sealed partial class Task51CloudPhoneUiTests
         public Task<PhoneProfile> CloneAsync(Guid id, string? newName = null, CancellationToken ct = default) => inner.CloneAsync(id, newName, ct);
         public Task<bool> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default) => inner.DeleteAsync(id, force, ct);
         public Task<PhoneRuntimeSession> StartAsync(Guid id, CancellationToken ct = default) => inner.StartAsync(id, ct);
+        public PhoneBootstrapInstallSummary? GetLastBootstrapSummary(Guid id) => inner.GetLastBootstrapSummary(id);
+        public Task<PhoneBootstrapInstallSummary> RetryBootstrapAppsAsync(Guid id, CancellationToken ct = default) => inner.RetryBootstrapAppsAsync(id, ct);
         public Task<bool> StopAsync(Guid id, CancellationToken ct = default) => inner.StopAsync(id, ct);
         public Task<PhoneRuntimeSession> RebootAsync(Guid id, CancellationToken ct = default) => inner.RebootAsync(id, ct);
         public Task<InstalledPhoneApp> InstallAppAsync(Guid id, PhoneInstallAppRequest request, CancellationToken ct = default) => inner.InstallAppAsync(id, request, ct);

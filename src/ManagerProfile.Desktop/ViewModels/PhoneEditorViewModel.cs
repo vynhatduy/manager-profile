@@ -37,7 +37,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
     private readonly IPhoneAppCatalogService? _appCatalogService;
+    private readonly IPhoneAppPackageManager? _appPackageManager;
     private readonly Func<Task<string?>>? _apkFilePicker;
+    private readonly Action? _openSharedApkFolder;
     private readonly Action<Action> _dispatchToUi;
 
     private IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)> _allProviders = [];
@@ -53,7 +55,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         ITagRepository tagRepository,
         Action<Action>? dispatchToUi = null,
         IPhoneAppCatalogService? appCatalogService = null,
-        Func<Task<string?>>? apkFilePicker = null)
+        Func<Task<string?>>? apkFilePicker = null,
+        IPhoneAppPackageManager? appPackageManager = null,
+        Action? openSharedApkFolder = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -67,7 +71,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
         _appCatalogService = appCatalogService;
+        _appPackageManager = appPackageManager;
         _apkFilePicker = apkFilePicker;
+        _openSharedApkFolder = openSharedApkFolder;
         _dispatchToUi = dispatchToUi ?? (action => action());
     }
 
@@ -90,6 +96,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     public bool IsRamBalanced => SelectedRamMode == PhoneRamOptimizationMode.Balanced;
     public bool IsRamUltraLow => SelectedRamMode == PhoneRamOptimizationMode.UltraLowRam;
     public bool HasBootstrapCatalog => BootstrapAppItems.Count > 0;
+    public bool CanOpenSharedApkFolder => _openSharedApkFolder is not null || _appPackageManager is not null;
+    public string SharedApkDirectoryDisplay => _appPackageManager?.SharedApkRootDirectory ?? string.Empty;
 
     [ObservableProperty]
     private bool _isOpen;
@@ -411,8 +419,25 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     {
         foreach (var item in BootstrapAppItems)
         {
-            item.IsSelected = item.AppId is "chrome" or "apkpure";
+            item.IsSelected = item.AppId is "cromite" or "aurora-store" or "fdroid";
         }
+    }
+
+    [RelayCommand]
+    public void OpenSharedApkFolder()
+    {
+        if (_appPackageManager is not null)
+        {
+            try
+            {
+                Directory.CreateDirectory(_appPackageManager.SharedApkRootDirectory);
+            }
+            catch
+            {
+            }
+        }
+
+        _openSharedApkFolder?.Invoke();
     }
 
     [RelayCommand]
@@ -780,8 +805,14 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
             foreach (var t in tags) AvailableTags.Add(new PhoneTagOptionViewModel(t));
 
             BootstrapAppItems.Clear();
-            foreach (var item in catalog) BootstrapAppItems.Add(new PhoneBootstrapAppItemViewModel(item));
+            foreach (var item in catalog)
+            {
+                var sharedPath = _appPackageManager?.FindLocalSharedPackage(item.PackageId);
+                BootstrapAppItems.Add(new PhoneBootstrapAppItemViewModel(item, sharedPath));
+            }
             OnPropertyChanged(nameof(HasBootstrapCatalog));
+            OnPropertyChanged(nameof(CanOpenSharedApkFolder));
+            OnPropertyChanged(nameof(SharedApkDirectoryDisplay));
         });
     }
 

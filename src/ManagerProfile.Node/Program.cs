@@ -56,7 +56,14 @@ var fingerprint = new FingerprintGenerator();
 await using var proxyBridge = new LocalProxyBridge();
 var phoneSpecGenerator = new MobileDeviceSpecGenerator();
 var phoneAppCatalog = new PhoneAppCatalogService(settings);
-using var phoneHttpClient = new HttpClient();
+using var phoneHttpClient = new HttpClient(new HttpClientHandler
+{
+    AllowAutoRedirect = true,
+    MaxAutomaticRedirections = 10,
+})
+{
+    Timeout = TimeSpan.FromMinutes(10),
+};
 var phoneAppPackageManager = new PhoneAppPackageManager(storagePathProvider, phoneHttpClient);
 var commandRunner = new ProcessCommandRunner();
 var scrcpyLauncher = new ScrcpyLauncher(commandRunner);
