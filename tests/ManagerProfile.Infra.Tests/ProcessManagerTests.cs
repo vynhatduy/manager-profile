@@ -342,6 +342,41 @@ public sealed class ProcessManagerTests
     }
 
     [Fact]
+    public void LinuxProcMemoryReader_PrefersSmapsRollupPss_ThenRssAnon_ThenVmRss_ThenStatm()
+    {
+        var tempProc = CreateTempDir();
+        try
+        {
+            // PID 100: has smaps_rollup Pss (1024 kB) AND inflated VmRSS (4096 kB) -> must use Pss!
+            WriteFakeProc(
+                tempProc, 100,
+                "100 (chrome) S 1 100 100 0 -1",
+                statusText: "Name:\tchrome\nRssAnon:\t    1500 kB\nVmRSS:\t    4096 kB\n",
+                smapsRollupText: "55c42e800000-7fffa1200000 ---p 00000000 00:00 0 [rollup]\nRss:                4096 kB\nPss:                1024 kB\nShared_Clean:       3000 kB\n");
+
+            // PID 101: no smaps_rollup, has RssAnon (512 kB) + VmRSS (3000 kB) -> must use RssAnon!
+            WriteFakeProc(
+                tempProc, 101,
+                "101 (renderer) S 100 100 100 0 -1",
+                statusText: "Name:\trenderer\nRssAnon:\t     512 kB\nVmRSS:\t    3000 kB\n");
+
+            // PID 102: no smaps_rollup, no RssAnon, only VmRSS (256 kB) -> fallback VmRSS!
+            WriteFakeProc(
+                tempProc, 102,
+                "102 (zygote) S 100 100 100 0 -1",
+                statusText: "Name:\tzygote\nVmRSS:\t     256 kB\n");
+
+            var measurement = LinuxProcMemoryReader.MeasureProcessTree(rootPid: 100, targetPgid: 100, parentPgid: 999, procRoot: tempProc);
+            Assert.Equal(3, measurement.ProcessCount);
+            Assert.Equal((1024L + 512L + 256L) * 1024L, measurement.MemoryBytes);
+        }
+        finally
+        {
+            DeleteTempDir(tempProc);
+        }
+    }
+
+    [Fact]
     public void MacOsProcessMemoryReader_ParsePsOutput_HandlesGroupAndExcludesZombies()
     {
         const string psOutput = """
@@ -360,7 +395,7 @@ public sealed class ProcessManagerTests
         Assert.DoesNotContain(200, measurement.Pids);
     }
 
-    private static void WriteFakeProc(string procRoot, int pid, string statLine, string? statusText, string? statmText = null)
+    private static void WriteFakeProc(string procRoot, int pid, string statLine, string? statusText, string? statmText = null, string? smapsRollupText = null)
     {
         var dir = Path.Combine(procRoot, pid.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
@@ -373,6 +408,11 @@ public sealed class ProcessManagerTests
         if (statmText is not null)
         {
             File.WriteAllText(Path.Combine(dir, "statm"), statmText);
+        }
+
+        if (smapsRollupText is not null)
+        {
+            File.WriteAllText(Path.Combine(dir, "smaps_rollup"), smapsRollupText);
         }
     }
 

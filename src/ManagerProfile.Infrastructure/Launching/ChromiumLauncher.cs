@@ -143,15 +143,26 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             throw new FileNotFoundException($"Browser executable not found: '{executablePath}'.", executablePath);
         }
 
-        var userDataDir = string.IsNullOrWhiteSpace(request.UserDataDirOverride)
+        var rawUserDataDir = string.IsNullOrWhiteSpace(request.UserDataDirOverride)
             ? request.Profile.UserDataDir
             : request.UserDataDirOverride.Trim();
-        if (string.IsNullOrWhiteSpace(userDataDir))
+        if (string.IsNullOrWhiteSpace(rawUserDataDir))
         {
             throw new ArgumentException("UserDataDir cannot be empty.", nameof(request));
         }
 
-        var engineType = request.BrowserCore.EngineType;
+        var userDataDir = Path.GetFullPath(rawUserDataDir);
+        EnsureNotSystemBrowserConfigDir(userDataDir);
+        Directory.CreateDirectory(userDataDir);
+        Directory.CreateDirectory(Path.Combine(userDataDir, "Default"));
+
+        if (request.BrowserCore.EngineType != request.Profile.BrowserEngine)
+        {
+            throw new InvalidOperationException(
+                $"Browser core engine mismatch for profile '{request.Profile.Name}': expected '{request.Profile.BrowserEngine}', got '{request.BrowserCore.EngineType}'.");
+        }
+
+        var engineType = request.Profile.BrowserEngine;
         if (engineType == BrowserEngineType.PortableChromium)
         {
             _fileSystemProbe.EnsureExecutable(executablePath);
@@ -181,6 +192,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
             var args = _argumentBuilder.Build(new ChromiumArgumentContext
             {
+                ProfileId = profileId,
                 EngineType = engineType,
                 UserDataDir = userDataDir,
                 RemoteDebuggingPort = debugPort,
@@ -470,6 +482,34 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
             pollCts.Cancel();
             try { await pollTask.ConfigureAwait(false); } catch { }
+        }
+    }
+
+    private static void EnsureNotSystemBrowserConfigDir(string fullUserDataDir)
+    {
+        var normalized = fullUserDataDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home))
+        {
+            return;
+        }
+
+        string[] forbidden =
+        [
+            Path.Combine(home, ".config", "google-chrome"),
+            Path.Combine(home, ".config", "chromium"),
+            Path.Combine(home, ".config", "BraveSoftware", "Brave-Browser"),
+            Path.Combine(home, ".config", "microsoft-edge"),
+            Path.Combine(home, ".config", "coccoc-browser"),
+        ];
+
+        foreach (var sysDir in forbidden)
+        {
+            var fullSys = Path.GetFullPath(sysDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(normalized, fullSys, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Refusing to launch profile using shared system browser config directory: '{fullUserDataDir}'.");
+            }
         }
     }
 

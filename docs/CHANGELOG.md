@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`fix/profile-engine-isolation-and-ram` (2026-12-23):** Khóa chặt `BrowserEngineType` giữa các profile, cô lập 100% thư mục `user-data-dir`, sửa đo RAM Linux sang `Pss:` (`smaps_rollup`) và bổ sung cờ giảm RAM + Low-RAM Mode.
+  - **Khóa chặt Engine (ngăn ghi đè / chạy nhầm binary):** `ProfilesDashboardViewModel.ResolveBrowserCoreAsync` và `ProfileEndpoints.StartProfileAsync` bỏ qua `BrowserCoreId` nếu lệch `EngineType` và phân giải lại đúng core cùng `profile.BrowserEngine`. `ChromiumLauncher.LaunchAsync` kiểm tra nghiêm ngặt `BrowserCore.EngineType == Profile.BrowserEngine` (ném `InvalidOperationException` nếu lệch).
+  - **Cô lập 100% Profile (`ProfileStorageService`, `ChromiumLauncher`, `ChromiumArgumentBuilder`):** Đổi cấu trúc thư mục sang `<profiles_root>/<profile_id>/<engine_type>` (tự dọn thư mục gốc rỗng khi xóa hết engine); chặn trỏ vào thư mục cấu hình trình duyệt hệ thống (`~/.config/google-chrome`, …); luôn gắn `--profile-directory=Default`, `--disable-sync`, và trên Linux thêm `--password-store=basic`, `--disable-dev-shm-usage`, `--class=ManagerProfile-<short_id>`.
+  - **Đo RAM chính xác trên Linux (`LinuxProcMemoryReader`):** Ưu tiên đọc `Pss:` từ `/proc/<pid>/smaps_rollup` (chống cộng lặp `VmRSS` gấp 3–4 lần), fallback `RssAnon:` → `VmRSS:` → `statm` và bắt êm ngoại lệ khi tiến trình con vừa thoát.
+  - **Tối ưu RAM thật cho Chromium (`ResourceLimitModels`, `ChromiumArgumentBuilder`):** Thêm nhóm cờ tắt dịch vụ nền an toàn, gộp duy nhất 1 cờ `--disable-features=...` (không để Brave/Edge ghi đè), và thêm **Low-RAM Mode** mặc định bật (`--renderer-process-limit=3`, `--disk-cache-size=52428800`).
+  - **Regression tests:** `ChromiumArgumentBuilderTests.Build_IsolationAndLowRamFlags_LinuxAndMergedDisableFeatures`, `ProcessManagerTests.LinuxProcMemoryReader_PrefersSmapsRollupPss_ThenRssAnon_ThenVmRss_ThenStatm`, `ChromiumLauncherTests.LaunchAsync_IsolatesCocCocAndChromeProfiles_AndRejectsMismatchedCoreEngine`, `Task48UiRedesignTests.Dashboard_IgnoresMismatchedBrowserCoreId_AndKeepsCocCocAndChromeIsolated`.
+
 ### Changed
 - **`feat/ui-folder-picker-rounded-inputs` (2026-12-23):** Bắt buộc chọn thư mục qua hộp thoại native (khóa nhập text thường) cho toàn bộ ô đường dẫn thư mục local và bo góc đồng bộ cho các ô nhập.
   - **Folder picker bắt buộc (`IsReadOnly="True"` + nút `Chọn thư mục...`):** Áp dụng cho `FirstRunSetupDialog.axaml` (thư mục lưu Profile), `SettingsView.axaml` / `SettingsViewModel` (thư mục hồ sơ & thư mục gói tài nguyên trình duyệt) và `ExtensionsView.axaml` / `ExtensionsViewModel` (thư mục Extension). Wire `StorageProvider.OpenFolderPickerAsync` trong `App.axaml.cs`.

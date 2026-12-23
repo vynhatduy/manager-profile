@@ -1575,7 +1575,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         if (profile.BrowserCoreId.HasValue)
         {
             var specific = await _coreRepository.GetByIdAsync(profile.BrowserCoreId.Value).ConfigureAwait(false);
-            if (specific is not null)
+            if (specific is not null && specific.EngineType == profile.BrowserEngine)
             {
                 return specific;
             }

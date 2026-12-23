@@ -200,24 +200,33 @@ internal static class LinuxProcMemoryReader
         return true;
     }
 
-    internal static bool TryParseVmRssBytes(string statusText, out long bytes)
+    internal static bool TryParseSmapsRollupPssBytes(string smapsRollupText, out long bytes) =>
+        TryParseProcKilobytesField(smapsRollupText, "Pss:", out bytes);
+
+    internal static bool TryParseRssAnonBytes(string statusText, out long bytes) =>
+        TryParseProcKilobytesField(statusText, "RssAnon:", out bytes);
+
+    internal static bool TryParseVmRssBytes(string statusText, out long bytes) =>
+        TryParseProcKilobytesField(statusText, "VmRSS:", out bytes);
+
+    private static bool TryParseProcKilobytesField(string text, string fieldPrefix, out long bytes)
     {
         bytes = 0;
-        if (string.IsNullOrEmpty(statusText))
+        if (string.IsNullOrEmpty(text))
         {
             return false;
         }
 
-        using var reader = new StringReader(statusText);
+        using var reader = new StringReader(text);
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
-            if (!line.StartsWith("VmRSS:", StringComparison.Ordinal))
+            if (!line.StartsWith(fieldPrefix, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var parts = line[6..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var parts = line[fieldPrefix.Length..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 1 &&
                 long.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb) &&
                 kb >= 0)
@@ -254,27 +263,59 @@ internal static class LinuxProcMemoryReader
 
     private static long ReadProcessRssBytes(string procPidDir, long pageSize)
     {
+        // 1. Prefer PSS from smaps_rollup (avoids 3-4x double-counting of shared Chromium pages).
         try
         {
-            var statusText = File.ReadAllText(Path.Combine(procPidDir, "status"));
-            if (TryParseVmRssBytes(statusText, out var bytes))
+            var smapsRollupPath = Path.Combine(procPidDir, "smaps_rollup");
+            if (File.Exists(smapsRollupPath))
             {
-                return bytes;
+                var smapsText = File.ReadAllText(smapsRollupPath);
+                if (TryParseSmapsRollupPssBytes(smapsText, out var pssBytes))
+                {
+                    return pssBytes;
+                }
             }
         }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or IOException)
         {
         }
 
+        // 2. Fallback to RssAnon (private anonymous memory) then VmRSS from /proc/<pid>/status.
         try
         {
-            var statmText = File.ReadAllText(Path.Combine(procPidDir, "statm"));
-            if (TryParseStatmRssBytes(statmText, pageSize, out var bytes))
+            var statusPath = Path.Combine(procPidDir, "status");
+            if (File.Exists(statusPath))
             {
-                return bytes;
+                var statusText = File.ReadAllText(statusPath);
+                if (TryParseRssAnonBytes(statusText, out var anonBytes))
+                {
+                    return anonBytes;
+                }
+
+                if (TryParseVmRssBytes(statusText, out var rssBytes))
+                {
+                    return rssBytes;
+                }
             }
         }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or IOException)
+        {
+        }
+
+        // 3. Final fallback to resident pages in /proc/<pid>/statm.
+        try
+        {
+            var statmPath = Path.Combine(procPidDir, "statm");
+            if (File.Exists(statmPath))
+            {
+                var statmText = File.ReadAllText(statmPath);
+                if (TryParseStatmRssBytes(statmText, pageSize, out var bytes))
+                {
+                    return bytes;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or IOException)
         {
         }
 
