@@ -139,9 +139,12 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
         new(BrowserEngineType.Chrome, "osx-x64", "Google Chrome", "stable",
             "https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg",
             PackageKind: BrowserDependencyPackageKind.Installer),
-        new(BrowserEngineType.Chrome, "linux-x64", "Google Chrome", "stable",
-            "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-            PackageKind: BrowserDependencyPackageKind.Installer),
+        new(BrowserEngineType.Chrome, "linux-x64", "Google Chrome (Portable)", "159.0.8154.112",
+            "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-linux64.zip",
+            ExpectedSha256: "6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb",
+            ArchiveFormat: CoreArchiveFormat.Zip,
+            PackageKind: BrowserDependencyPackageKind.PortableArchive,
+            RelativeExecutablePath: "chrome"),
 
         // Brave Browser official installers
         new(BrowserEngineType.Brave, "win-x64", "Brave Browser", "stable",
@@ -176,17 +179,20 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
             "https://files.coccoc.com/browser/mac/coccoc.dmg",
             PackageKind: BrowserDependencyPackageKind.Installer),
 
-        // Portable Chromium (self-hosted mirror / override recommended for pinned SHA-256)
-        new(BrowserEngineType.PortableChromium, "linux-x64", "Portable Chromium", "131.0.6778.85",
-            "https://github.com/adryfish/fingerprint-chromium/releases/download/131.0.6778.85/ungoogled-chromium-131.0.6778.85-1-x86_64_linux.tar.xz",
+        // Portable Chromium (adryfish/fingerprint-chromium pinned with verified SHA-256 digests)
+        new(BrowserEngineType.PortableChromium, "linux-x64", "Portable Chromium", "148.0.7778.215",
+            "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium-148.0.7778.215-1-x86_64_linux.tar.xz",
+            ExpectedSha256: "70d239830332e5820aa34dfcb284161cac0429eee25da642830afe04bda717f4",
             ArchiveFormat: CoreArchiveFormat.TarXz,
             PackageKind: BrowserDependencyPackageKind.PortableArchive),
-        new(BrowserEngineType.PortableChromium, "win-x64", "Portable Chromium", "131.0.6778.85",
-            "https://github.com/adryfish/fingerprint-chromium/releases/download/131.0.6778.85/ungoogled-chromium-131.0.6778.85-1.1_windows_x64.zip",
+        new(BrowserEngineType.PortableChromium, "win-x64", "Portable Chromium", "148.0.7778.215",
+            "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
+            ExpectedSha256: "9ef3f471b7a6641b4224532522b29141ce3746e27d55788d88e2fd951f362579",
             ArchiveFormat: CoreArchiveFormat.Zip,
             PackageKind: BrowserDependencyPackageKind.PortableArchive),
-        new(BrowserEngineType.PortableChromium, "osx-arm64", "Portable Chromium", "131.0.6778.85",
-            "https://github.com/adryfish/fingerprint-chromium/releases/download/131.0.6778.85/ungoogled-chromium-131.0.6778.85-1.1_arm64-macos.dmg",
+        new(BrowserEngineType.PortableChromium, "osx-arm64", "Portable Chromium", "148.0.7778.215",
+            "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_macos.dmg",
+            ExpectedSha256: "b72f091e2e1a7583eed389c4b8e3534ed355e568af8c8bbf8fc30a25e23ca679",
             PackageKind: BrowserDependencyPackageKind.Installer),
     ];
 }

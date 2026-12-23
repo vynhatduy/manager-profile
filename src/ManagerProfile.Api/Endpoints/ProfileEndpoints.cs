@@ -628,6 +628,18 @@ internal static class ProfileEndpoints
         {
             return BadRequest("validation_error", ex.Message);
         }
+        catch (TimeoutException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("browser_launch_timeout", ex.Message),
+                statusCode: StatusCodes.Status504GatewayTimeout);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("browser_launch_failed", ex.Message),
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
     }
 
     private static async Task<IResult> StopProfileAsync(

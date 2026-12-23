@@ -186,6 +186,8 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 WindowBounds = request.WindowBounds,
                 Headless = request.Headless,
                 DisableBraveShieldsAndRewards = request.DisableBraveShieldsAndRewards,
+                DisableSandbox = _options.DisableSandbox,
+                DisableDevShmUsage = _options.DisableDevShmUsage,
                 StartUrl = string.IsNullOrWhiteSpace(request.StartUrl) ? request.Profile.StartupUrl : request.StartUrl,
                 StartupUrls = effectiveStartupUrls,
                 ExtraArguments = request.ExtraArguments,
@@ -201,8 +203,13 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
             cdpClient = _cdpClientFactory();
 
-            var versionInfo = await cdpClient
-                .WaitForEndpointAsync(debugPort, _options.CdpReadyTimeout, cancellationToken)
+            var versionInfo = await WaitForCdpOrProcessExitAsync(
+                    cdpClient,
+                    debugPort,
+                    processHandle,
+                    executablePath,
+                    _options.CdpReadyTimeout,
+                    cancellationToken)
                 .ConfigureAwait(false);
 
             await cdpClient
@@ -368,6 +375,126 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         SessionStopped?.Invoke(
             this,
             new BrowserSessionStoppedEventArgs(profileId, processId, exitCode, stoppedAt, wasRequestedStop));
+    }
+
+    private static async Task<CdpVersionInfo> WaitForCdpOrProcessExitAsync(
+        ICdpClient cdpClient,
+        int debugPort,
+        IBrowserProcessHandle processHandle,
+        string executablePath,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        if (processHandle.HasExited)
+        {
+            await Task.Delay(120, cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException(BuildEarlyExitMessage(executablePath, processHandle));
+        }
+
+        using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var processExited = 0;
+
+        void OnExited(object? sender, ManagedProcessExitedEventArgs e)
+        {
+            Interlocked.Exchange(ref processExited, 1);
+            try { waitCts.Cancel(); } catch (ObjectDisposedException) { }
+        }
+
+        var managed = processHandle as IManagedProcessHandle;
+        if (managed is not null)
+        {
+            managed.Exited += OnExited;
+        }
+
+        using var pollCts = CancellationTokenSource.CreateLinkedTokenSource(waitCts.Token);
+        var pollTask = managed is null
+            ? Task.Run(async () =>
+            {
+                while (!pollCts.IsCancellationRequested)
+                {
+                    if (processHandle.HasExited)
+                    {
+                        Interlocked.Exchange(ref processExited, 1);
+                        try { waitCts.Cancel(); } catch (ObjectDisposedException) { }
+                        return;
+                    }
+
+                    try
+                    {
+                        await Task.Delay(100, pollCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                }
+            }, CancellationToken.None)
+            : Task.CompletedTask;
+
+        try
+        {
+            if (processHandle.HasExited)
+            {
+                Interlocked.Exchange(ref processExited, 1);
+                throw new OperationCanceledException(waitCts.Token);
+            }
+
+            return await cdpClient
+                .WaitForEndpointAsync(debugPort, timeout, waitCts.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (
+            !cancellationToken.IsCancellationRequested &&
+            (Volatile.Read(ref processExited) != 0 || processHandle.HasExited))
+        {
+            // Give async stderr reader a brief moment to capture the final crash line.
+            if (string.IsNullOrWhiteSpace(processHandle.StandardErrorTail))
+            {
+                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            }
+
+            throw new InvalidOperationException(BuildEarlyExitMessage(executablePath, processHandle));
+        }
+        finally
+        {
+            if (managed is not null)
+            {
+                managed.Exited -= OnExited;
+            }
+
+            pollCts.Cancel();
+            try { await pollTask.ConfigureAwait(false); } catch { }
+        }
+    }
+
+    private static string BuildEarlyExitMessage(string executablePath, IBrowserProcessHandle processHandle)
+    {
+        var exitText = processHandle.ExitCode.HasValue
+            ? $"mã thoát {processHandle.ExitCode.Value}"
+            : "không rõ mã thoát";
+        var stderr = processHandle.StandardErrorTail;
+        var hint = string.Empty;
+
+        if (!string.IsNullOrWhiteSpace(stderr))
+        {
+            if (stderr.Contains("error while loading shared libraries", StringComparison.OrdinalIgnoreCase))
+            {
+                hint = " Gợi ý: thiếu thư viện runtime của Chromium. Nếu chạy trong Docker, hãy rebuild image mới (docker compose --profile gui build desktop).";
+            }
+            else if (stderr.Contains("No usable sandbox", StringComparison.OrdinalIgnoreCase) ||
+                     stderr.Contains("setuid sandbox", StringComparison.OrdinalIgnoreCase) ||
+                     stderr.Contains("Running as root without --no-sandbox", StringComparison.OrdinalIgnoreCase) ||
+                     stderr.Contains("Failed to move to new namespace", StringComparison.OrdinalIgnoreCase))
+            {
+                hint = " Gợi ý: môi trường container chặn sandbox của Chromium. Hãy bật MP_DISABLE_CHROMIUM_SANDBOX=1.";
+            }
+        }
+
+        var detail = string.IsNullOrWhiteSpace(stderr)
+            ? string.Empty
+            : $" Chi tiết: {stderr}";
+
+        return $"Trình duyệt '{Path.GetFileName(executablePath)}' đã thoát sớm trước khi mở cổng CDP ({exitText}).{hint}{detail}";
     }
 
     private static FingerprintProfile? ResolveFingerprint(BrowserLaunchRequest request)

@@ -178,4 +178,52 @@ public sealed class ChromiumArgumentBuilderTests
         Assert.DoesNotContain(args, a => a.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(1, args.Count(a => a == "https://first.example/page"));
     }
+
+    [Fact]
+    public void Build_ContainerFlags_EmittedOnlyWhenExplicitlyEnabled_AndReadFromEnvironment()
+    {
+        var defaultArgs = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.Chrome,
+            UserDataDir = "/profiles/default",
+            RemoteDebuggingPort = 9250,
+        });
+
+        Assert.DoesNotContain("--no-sandbox", defaultArgs);
+        Assert.DoesNotContain("--disable-dev-shm-usage", defaultArgs);
+
+        var containerArgs = _builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.Chrome,
+            UserDataDir = "/profiles/container",
+            RemoteDebuggingPort = 9251,
+            DisableSandbox = true,
+            DisableDevShmUsage = true,
+        });
+
+        Assert.Contains("--no-sandbox", containerArgs);
+        Assert.Contains("--disable-dev-shm-usage", containerArgs);
+
+        var prevSandbox = Environment.GetEnvironmentVariable(ChromiumLauncherOptions.DisableSandboxEnvVar);
+        var prevShm = Environment.GetEnvironmentVariable(ChromiumLauncherOptions.DisableDevShmUsageEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableSandboxEnvVar, "1");
+            Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableDevShmUsageEnvVar, "true");
+            var opts = ChromiumLauncherOptions.FromEnvironment();
+            Assert.True(opts.DisableSandbox);
+            Assert.True(opts.DisableDevShmUsage);
+
+            Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableSandboxEnvVar, "0");
+            Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableDevShmUsageEnvVar, null);
+            var offOpts = ChromiumLauncherOptions.FromEnvironment();
+            Assert.False(offOpts.DisableSandbox);
+            Assert.False(offOpts.DisableDevShmUsage);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableSandboxEnvVar, prevSandbox);
+            Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableDevShmUsageEnvVar, prevShm);
+        }
+    }
 }

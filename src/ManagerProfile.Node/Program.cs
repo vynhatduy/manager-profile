@@ -51,6 +51,7 @@ await using var proxyBridge = new LocalProxyBridge();
 await using var processManager = ProcessManagerFactory.Create();
 await using var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
+    options: ChromiumLauncherOptions.FromEnvironment(),
     processManager: processManager,
     profileRepository: profiles);
 

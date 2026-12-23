@@ -731,6 +731,87 @@
         <!-- Quick Auto-Profile Batch Modal -->
         <views:QuickAutoProfileDialog DataContext="{Binding QuickAutoProfile}" ZIndex="50" />
 
+        <!-- Launch / Dependency Error Modal (non-truncated full details) -->
+        <Border IsVisible="{Binding HasLaunchError}"
+                Background="{DynamicResource OverlayBackdropBrush}"
+                Padding="24"
+                ZIndex="55">
+            <Border Background="{DynamicResource CardBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="22,18"
+                    Width="520"
+                    MaxWidth="640"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <Border Grid.Column="0"
+                                Width="36" Height="36"
+                                CornerRadius="10"
+                                Background="{DynamicResource DangerBgBrush}">
+                            <controls:AppIcon Width="18" Height="18"
+                                              Data="{x:Static vm:AppIconCatalog.Warning}"
+                                              Foreground="{DynamicResource DangerBrush}" />
+                        </Border>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding LaunchErrorTitle}"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="2"
+                                Command="{Binding DismissLaunchErrorCommand}"
+                                Width="28" Height="28"
+                                Padding="0"
+                                CornerRadius="8"
+                                Background="Transparent"
+                                ToolTip.Tip="Đóng">
+                            <controls:AppIcon Width="13" Height="13"
+                                              Data="{x:Static vm:AppIconCatalog.CloseX}"
+                                              Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+                    </Grid>
+                    <Border Background="{DynamicResource InputBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10">
+                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                            <TextBlock Text="{Binding LaunchErrorDetails}"
+                                       TextWrapping="Wrap"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </ScrollViewer>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                        <Button Command="{Binding CopyLaunchErrorCommand}"
+                                Padding="12,7"
+                                CornerRadius="8"
+                                FontSize="12">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="13" Height="13"
+                                                  Data="{x:Static vm:AppIconCatalog.Copy}"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Sao chép lỗi" />
+                            </StackPanel>
+                        </Button>
+                        <Button Content="Đóng"
+                                Command="{Binding DismissLaunchErrorCommand}"
+                                Padding="16,7"
+                                CornerRadius="8"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Background="{DynamicResource AccentButtonBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
         <!-- Compact Opening / Dependency Download Progress Modal -->
         <views:DependencyDownloadDialog DataContext="{Binding DependencyDownload}" ZIndex="60" />
     </Grid>

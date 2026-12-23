@@ -592,9 +592,31 @@ public sealed class LocalApiServerTests
                     using var doc = JsonDocument.Parse(text);
                     var id = doc.RootElement.GetProperty("id").GetInt32();
                     var method = doc.RootElement.GetProperty("method").GetString();
-                    var reply = method == "Browser.getVersion"
-                        ? "{\"id\":" + id + ",\"result\":{\"product\":\"Chrome/131.0.0.0\"}}"
-                        : "{\"id\":" + id + ",\"result\":{}}";
+                    var sessionId = doc.RootElement.TryGetProperty("sessionId", out var sidProp) ? sidProp.GetString() : null;
+                    string reply;
+                    if (method == "Browser.getVersion")
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"product\":\"Chrome/131.0.0.0\"}}";
+                    }
+                    else if (method == "Target.getTargets")
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"targetInfos\":[{\"targetId\":\"mock-page-api\",\"type\":\"page\",\"url\":\"chrome://newtab/\"}]}}";
+                    }
+                    else if (method == "Target.attachToTarget")
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{\"sessionId\":\"mock-api-session\"}}";
+                    }
+                    else if (method is not null &&
+                             (method.StartsWith("Emulation.", StringComparison.Ordinal) || method.StartsWith("Network.", StringComparison.Ordinal)) &&
+                             string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        reply = "{\"id\":" + id + ",\"error\":{\"code\":-32601,\"message\":\"'" + method + "' wasn't found\"}}";
+                    }
+                    else
+                    {
+                        reply = "{\"id\":" + id + ",\"result\":{}}";
+                    }
+
                     await SendTextFrameAsync(stream, reply);
                 }
             }

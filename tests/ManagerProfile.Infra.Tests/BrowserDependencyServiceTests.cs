@@ -116,6 +116,122 @@ public sealed class BrowserDependencyServiceTests : IDisposable
         connFactory.ClearPools();
     }
 
+    [Fact]
+    public async Task DefaultCatalog_UsesPortableZipForChromeLinux_AndValidPinnedPortableChromiumUrls()
+    {
+        var dbPath = Path.Combine(_tempRoot, "catalog.db");
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var catalog = new DefaultBrowserDependencyCatalog(settings);
+
+        var linuxChrome = await catalog.ResolveAsync(BrowserEngineType.Chrome, "linux-x64");
+        Assert.NotNull(linuxChrome);
+        Assert.Equal(BrowserDependencyPackageKind.PortableArchive, linuxChrome!.PackageKind);
+        Assert.Equal(CoreArchiveFormat.Zip, linuxChrome.ArchiveFormat);
+        Assert.StartsWith("https://", linuxChrome.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".zip", linuxChrome.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(".deb", linuxChrome.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(linuxChrome.ExpectedSha256);
+        Assert.Equal(64, linuxChrome.ExpectedSha256!.Length);
+
+        foreach (var rid in new[] { "linux-x64", "win-x64", "osx-arm64" })
+        {
+            var portable = await catalog.ResolveAsync(BrowserEngineType.PortableChromium, rid);
+            Assert.NotNull(portable);
+            Assert.DoesNotContain("131.0.6778.85", portable!.DownloadUrl, StringComparison.Ordinal);
+            Assert.DoesNotContain("131.0.6778.85", portable.Version, StringComparison.Ordinal);
+            Assert.StartsWith("https://", portable.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+            Assert.NotNull(portable.ExpectedSha256);
+            Assert.Equal(64, portable.ExpectedSha256!.Length);
+        }
+
+        connFactory.ClearPools();
+    }
+
+    [Fact]
+    public async Task EnsureReady_ReusesExistingInstaller_AndFormatsVietnameseHttp404Error()
+    {
+        var dbPath = Path.Combine(_tempRoot, "reuse.db");
+        var coresDir = Path.Combine(_tempRoot, "cores2");
+        var profilesDir = Path.Combine(_tempRoot, "profiles2");
+        var downloadsDir = Path.Combine(_tempRoot, "downloads2");
+        Directory.CreateDirectory(profilesDir);
+        Directory.CreateDirectory(downloadsDir);
+
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var profiles = new SqliteProfileRepository(connFactory);
+        var cores = new SqliteBrowserCoreRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
+        var catalog = new DefaultBrowserDependencyCatalog(settings);
+        var rid = catalog.GetCurrentRuntimeId();
+
+        // 1. Pre-existing installer matching ExpectedSha256 is reused without making an HTTP call.
+        var installerBytes = Encoding.UTF8.GetBytes("fake-installer-payload");
+        var installerSha = Convert.ToHexString(SHA256.HashData(installerBytes)).ToLowerInvariant();
+        var cachedPath = Path.Combine(downloadsDir, $"edge-{rid}.deb");
+        await File.WriteAllBytesAsync(cachedPath, installerBytes);
+
+        var edgePrefix = $"dependencies.edge.{rid}";
+        await settings.SetAsync($"{edgePrefix}.url", "https://mirror.local/edge.deb");
+        await settings.SetAsync($"{edgePrefix}.sha256", installerSha);
+        await settings.SetAsync($"{edgePrefix}.kind", "Installer");
+
+        var counterHandler = new CountingStatusHandler(HttpStatusCode.NotFound);
+        using var httpClient = new HttpClient(counterHandler);
+        var coreManager = new CoreManager(new CoreManagerOptions(coresDir), cores, httpClient);
+        var service = new BrowserDependencyService(catalog, coreManager, new NoOpDetector(), cores, storage, httpClient, downloadsDirectory: downloadsDir);
+
+        var edgeProfile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Cached Installer Edge",
+            BrowserEngine = BrowserEngineType.Edge,
+            UserDataDir = storage.GetUserDataDirectory(Guid.NewGuid(), BrowserEngineType.Edge),
+        });
+
+        var reused = await service.EnsureReadyAsync(edgeProfile);
+        Assert.False(reused.Success);
+        Assert.True(reused.RequiresManualInstall);
+        Assert.Equal(cachedPath, reused.DownloadedFilePath);
+        Assert.Contains("đã có sẵn", reused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, counterHandler.CallCount);
+
+        // 2. HTTP 404 on PortableArchive produces clear Vietnamese message mentioning HTTP 404.
+        var portablePrefix = $"dependencies.portablechromium.{rid}";
+        await settings.SetAsync($"{portablePrefix}.url", "https://mirror.local/missing-core.tar.xz");
+        await settings.SetAsync($"{portablePrefix}.format", "TarXz");
+        await settings.SetAsync($"{portablePrefix}.kind", "PortableArchive");
+
+        var portableProfile = await profiles.CreateAsync(new Profile
+        {
+            Name = "Missing 404 Portable",
+            BrowserEngine = BrowserEngineType.PortableChromium,
+            UserDataDir = storage.GetUserDataDirectory(Guid.NewGuid(), BrowserEngineType.PortableChromium),
+        });
+
+        var notFound = await service.EnsureReadyAsync(portableProfile);
+        Assert.False(notFound.Success);
+        Assert.Contains("HTTP 404", notFound.Message, StringComparison.Ordinal);
+        Assert.Equal(1, counterHandler.CallCount);
+
+        connFactory.ClearPools();
+    }
+
+    private sealed class CountingStatusHandler(HttpStatusCode statusCode) : HttpMessageHandler
+    {
+        public int CallCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            CallCount++;
+            return Task.FromResult(new HttpResponseMessage(statusCode));
+        }
+    }
+
     private static byte[] CreateTinyCoreZip(string entryName, string content)
     {
         using var ms = new MemoryStream();

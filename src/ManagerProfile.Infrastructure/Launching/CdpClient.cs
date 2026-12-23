@@ -20,9 +20,12 @@ public sealed class CdpClient : ICdpClient
     private readonly bool _ownsHttpClient;
     private readonly ClientWebSocket _webSocket = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly SemaphoreSlim _attachLock = new(1, 1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _pending = new();
     private CancellationTokenSource? _receiveCts;
     private Task? _receiveTask;
+    private bool _connectedIsBrowserTarget;
+    private string? _pageSessionId;
     private int _nextId;
     private int _closed;
 
@@ -107,14 +110,23 @@ public sealed class CdpClient : ICdpClient
         }
 
         await _webSocket.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+        _connectedIsBrowserTarget = uri.AbsolutePath.Contains("/devtools/browser/", StringComparison.OrdinalIgnoreCase);
+        _pageSessionId = null;
         _receiveCts = new CancellationTokenSource();
         _receiveTask = Task.Run(() => ReceiveLoopAsync(_receiveCts.Token));
     }
 
-    public async Task<JsonElement> SendCommandAsync(
+    public Task<JsonElement> SendCommandAsync(
         string method,
         object? parameters = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SendCommandCoreAsync(method, parameters, sessionId: null, cancellationToken);
+
+    private async Task<JsonElement> SendCommandCoreAsync(
+        string method,
+        object? parameters,
+        string? sessionId,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(method);
         if (!IsConnected)
@@ -129,6 +141,7 @@ public sealed class CdpClient : ICdpClient
         var payload = JsonSerializer.SerializeToUtf8Bytes(new CdpRequestEnvelope
         {
             Id = id,
+            SessionId = sessionId,
             Method = method,
             Params = parameters,
         }, SerializerOptions);
@@ -170,25 +183,29 @@ public sealed class CdpClient : ICdpClient
     {
         ArgumentNullException.ThrowIfNull(overrides);
 
+        var sessionId = await EnsurePageSessionIdAsync(cancellationToken).ConfigureAwait(false);
+
         if (!string.IsNullOrWhiteSpace(overrides.TimezoneId))
         {
-            await SendCommandAsync(
+            await SendCommandCoreAsync(
                 "Emulation.setTimezoneOverride",
                 new { timezoneId = overrides.TimezoneId.Trim() },
+                sessionId,
                 cancellationToken).ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(overrides.Locale))
         {
-            await SendCommandAsync(
+            await SendCommandCoreAsync(
                 "Emulation.setLocaleOverride",
                 new { locale = overrides.Locale.Trim() },
+                sessionId,
                 cancellationToken).ConfigureAwait(false);
         }
 
         if (overrides.Geolocation is not null)
         {
-            await SendCommandAsync(
+            await SendCommandCoreAsync(
                 "Emulation.setGeolocationOverride",
                 new
                 {
@@ -196,13 +213,14 @@ public sealed class CdpClient : ICdpClient
                     longitude = overrides.Geolocation.Longitude,
                     accuracy = overrides.Geolocation.Accuracy,
                 },
+                sessionId,
                 cancellationToken).ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(overrides.UserAgent))
         {
             var metadata = BuildUserAgentMetadata(overrides.FingerprintForMetadata);
-            await SendCommandAsync(
+            await SendCommandCoreAsync(
                 "Emulation.setUserAgentOverride",
                 new
                 {
@@ -211,6 +229,7 @@ public sealed class CdpClient : ICdpClient
                     platform = overrides.Platform,
                     userAgentMetadata = metadata,
                 },
+                sessionId,
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -231,8 +250,89 @@ public sealed class CdpClient : ICdpClient
             return;
         }
 
-        await SendCommandAsync("Network.enable", new { }, cancellationToken).ConfigureAwait(false);
-        await SendCommandAsync("Network.setBlockedURLs", new { urls = cleaned }, cancellationToken).ConfigureAwait(false);
+        var sessionId = await EnsurePageSessionIdAsync(cancellationToken).ConfigureAwait(false);
+        await SendCommandCoreAsync("Network.enable", new { }, sessionId, cancellationToken).ConfigureAwait(false);
+        await SendCommandCoreAsync("Network.setBlockedURLs", new { urls = cleaned }, sessionId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string?> EnsurePageSessionIdAsync(CancellationToken cancellationToken)
+    {
+        // Page-scoped domains (Emulation.*, Network.*) do not exist on Chrome's browser-level
+        // WebSocket (/devtools/browser/...). Attach to the first page target with flatten=true.
+        if (!_connectedIsBrowserTarget)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_pageSessionId))
+        {
+            return _pageSessionId;
+        }
+
+        await _attachLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_pageSessionId))
+            {
+                return _pageSessionId;
+            }
+
+            string? pageTargetId = null;
+            var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(2);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                var targetsResult = await SendCommandCoreAsync("Target.getTargets", new { }, sessionId: null, cancellationToken)
+                    .ConfigureAwait(false);
+                if (targetsResult.ValueKind == JsonValueKind.Object &&
+                    targetsResult.TryGetProperty("targetInfos", out var infos) &&
+                    infos.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var info in infos.EnumerateArray())
+                    {
+                        var type = ReadString(info, "type");
+                        if (string.Equals(type, "page", StringComparison.OrdinalIgnoreCase))
+                        {
+                            pageTargetId = ReadString(info, "targetId");
+                            if (!string.IsNullOrWhiteSpace(pageTargetId))
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(pageTargetId))
+                {
+                    break;
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (string.IsNullOrWhiteSpace(pageTargetId))
+            {
+                throw new InvalidOperationException("No active CDP page target was found to apply emulation/network overrides.");
+            }
+
+            var attachResult = await SendCommandCoreAsync(
+                "Target.attachToTarget",
+                new { targetId = pageTargetId, flatten = true },
+                sessionId: null,
+                cancellationToken).ConfigureAwait(false);
+
+            var sessionId = ReadString(attachResult, "sessionId");
+            if (string.IsNullOrWhiteSpace(sessionId))
+            {
+                throw new InvalidOperationException($"CDP Target.attachToTarget did not return a sessionId for target '{pageTargetId}'.");
+            }
+
+            _pageSessionId = sessionId;
+            return sessionId;
+        }
+        finally
+        {
+            _attachLock.Release();
+        }
     }
 
     public async Task CloseAsync(CancellationToken cancellationToken = default)
@@ -279,6 +379,7 @@ public sealed class CdpClient : ICdpClient
         _webSocket.Dispose();
         _receiveCts?.Dispose();
         _sendLock.Dispose();
+        _attachLock.Dispose();
 
         if (_ownsHttpClient)
         {
@@ -439,6 +540,9 @@ public sealed class CdpClient : ICdpClient
     {
         [JsonPropertyName("id")]
         public int Id { get; set; }
+
+        [JsonPropertyName("sessionId")]
+        public string? SessionId { get; set; }
 
         [JsonPropertyName("method")]
         public string Method { get; set; } = string.Empty;

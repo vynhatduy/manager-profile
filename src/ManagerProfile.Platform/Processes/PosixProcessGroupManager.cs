@@ -59,6 +59,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
         {
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardError = true,
         };
 
         if (!string.IsNullOrWhiteSpace(workingDirectory))
@@ -83,8 +84,13 @@ public sealed class PosixProcessGroupManager : IProcessManager
             startInfo.ArgumentList.Add(arg);
         }
 
-        var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Failed to start process '{executablePath}'.");
+        var stderrBuffer = new StderrTailBuffer();
+        var process = new Process { StartInfo = startInfo };
+        if (!process.Start())
+        {
+            process.Dispose();
+            throw new InvalidOperationException($"Failed to start process '{executablePath}'.");
+        }
 
         int? isolatedPgid = null;
         try
@@ -113,7 +119,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
 
             var startedAt = DateTimeOffset.UtcNow;
             var maxMemoryBytes = launchOptions is { MaxMemoryMb: > 0 } ? launchOptions.MaxMemoryMb * 1024L * 1024L : 0L;
-            var entry = new ManagedEntry(this, profileId, process, isolatedPgid, startedAt, maxMemoryBytes);
+            var entry = new ManagedEntry(this, profileId, process, isolatedPgid, startedAt, maxMemoryBytes, stderrBuffer);
             if (!_entries.TryAdd(profileId, entry))
             {
                 TryForceKillRaw(process, isolatedPgid);
@@ -360,6 +366,9 @@ public sealed class PosixProcessGroupManager : IProcessManager
         private readonly TaskCompletionSource _parentExitedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _completionTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly object _processLock = new();
+        private readonly StderrTailBuffer _stderrBuffer;
+        private readonly CancellationTokenSource _stderrCts = new();
+        private Task _stderrTask = Task.CompletedTask;
         private int _state = StateRunning;
         private int _wasStopRequested;
         private bool _disposed;
@@ -373,7 +382,8 @@ public sealed class PosixProcessGroupManager : IProcessManager
             Process process,
             int? processGroupId,
             DateTimeOffset startedAt,
-            long maxMemoryBytes)
+            long maxMemoryBytes,
+            StderrTailBuffer stderrBuffer)
         {
             _owner = owner;
             ProfileId = profileId;
@@ -382,6 +392,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
             ProcessGroupId = processGroupId;
             StartedAt = startedAt;
             MaxMemoryBytes = maxMemoryBytes;
+            _stderrBuffer = stderrBuffer;
             Handle = new PosixProcessHandle(this);
         }
 
@@ -392,6 +403,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
         public long MaxMemoryBytes { get; }
         public DateTimeOffset StartedAt { get; }
         public PosixProcessHandle Handle { get; }
+        public string? StandardErrorTail => _stderrBuffer.GetTail();
         public bool WasStopRequested => Volatile.Read(ref _wasStopRequested) != 0;
         public DateTimeOffset? ExitedAt =>
             Volatile.Read(ref _exitedAtTicks) is var ticks && ticks > 0
@@ -402,7 +414,19 @@ public sealed class PosixProcessGroupManager : IProcessManager
         public Task ParentExitedTask => _parentExitedTcs.Task;
         public Task CompletionTask => _completionTcs.Task;
 
-        public void StartMonitoring() => _ = Task.Run(MonitorExitAsync);
+        public void StartMonitoring()
+        {
+            try
+            {
+                _stderrTask = Task.Run(() => StderrTailBuffer.PumpAsync(Process.StandardError, _stderrBuffer, _stderrCts.Token));
+            }
+            catch
+            {
+                _stderrTask = Task.CompletedTask;
+            }
+
+            _ = Task.Run(MonitorExitAsync);
+        }
 
         public bool TryBeginStopByRequest()
         {
@@ -422,12 +446,15 @@ public sealed class PosixProcessGroupManager : IProcessManager
 
         public void DisposeProcess()
         {
+            try { _stderrCts.Cancel(); } catch { }
             lock (_processLock)
             {
                 if (_disposed) return;
                 _disposed = true;
                 try { Process.Dispose(); } catch { }
             }
+
+            _stderrCts.Dispose();
         }
 
         public void CompleteAndRaiseExited(ManagedProcessExitedEventArgs args)
@@ -439,9 +466,26 @@ public sealed class PosixProcessGroupManager : IProcessManager
 
         private async Task MonitorExitAsync()
         {
+            // Poll Process.HasExited instead of Process.WaitForExitAsync() so orphan grandchildren
+            // inheriting the redirected stderr pipe fd cannot block exit detection.
+            var pollMs = Math.Clamp((int)_owner._options.PollInterval.TotalMilliseconds, 10, 50);
             try
             {
-                await Process.WaitForExitAsync().ConfigureAwait(false);
+                while (true)
+                {
+                    bool exited;
+                    lock (_processLock)
+                    {
+                        exited = _disposed || Process.HasExited;
+                    }
+
+                    if (exited)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(pollMs).ConfigureAwait(false);
+                }
             }
             catch
             {
@@ -460,6 +504,14 @@ public sealed class PosixProcessGroupManager : IProcessManager
                             this,
                             _owner._options.UnexpectedExitGroupGraceTimeout,
                             CancellationToken.None).ConfigureAwait(false);
+                    }
+
+                    try
+                    {
+                        await _stderrTask.WaitAsync(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
+                    }
+                    catch
+                    {
                     }
                 }
                 finally
@@ -498,6 +550,7 @@ public sealed class PosixProcessGroupManager : IProcessManager
         public DateTimeOffset StartedAt => entry.StartedAt;
         public DateTimeOffset? ExitedAt => entry.ExitedAt;
         public int? ExitCode => entry.ExitCode;
+        public string? StandardErrorTail => entry.StandardErrorTail;
         public bool WasStopRequested => entry.WasStopRequested;
         public bool HasExited => entry.HasExited;
 

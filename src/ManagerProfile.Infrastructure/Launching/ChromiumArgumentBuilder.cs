@@ -71,6 +71,16 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
             args.Add("--headless=new");
         }
 
+        if (context.DisableSandbox)
+        {
+            args.Add("--no-sandbox");
+        }
+
+        if (context.DisableDevShmUsage)
+        {
+            args.Add("--disable-dev-shm-usage");
+        }
+
         switch (context.EngineType)
         {
             case BrowserEngineType.Brave:
