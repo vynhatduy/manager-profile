@@ -482,6 +482,28 @@
                                                         Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).TestProviderCommand}"
                                                         CommandParameter="{Binding}" />
                                             </Grid>
+                                            <StackPanel Spacing="6" IsVisible="{Binding IsRedroid}" Margin="0,4,0,0">
+                                                <Grid ColumnDefinitions="2*,*,Auto" ColumnSpacing="8">
+                                                    <TextBox Grid.Column="0"
+                                                             Text="{Binding RedroidImageName}"
+                                                             Watermark="redroid/redroid:12.0.0_64only-latest"
+                                                             FontSize="12" />
+                                                    <ComboBox Grid.Column="1"
+                                                              ItemsSource="{Binding RedroidGpuModes}"
+                                                              SelectedItem="{Binding RedroidGpuMode}"
+                                                              HorizontalAlignment="Stretch" />
+                                                    <Button Grid.Column="2"
+                                                            Classes="secondary-pill"
+                                                            Content="Lưu"
+                                                            Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).SaveProviderSettingsCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </Grid>
+                                                <TextBlock IsVisible="{Binding HasSaveStatus}"
+                                                           Text="{Binding SaveStatusMessage}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource SuccessBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
                                             <TextBlock IsVisible="{Binding HasTestResult}"
                                                        Text="{Binding TestResultMessage}"
                                                        FontSize="12"

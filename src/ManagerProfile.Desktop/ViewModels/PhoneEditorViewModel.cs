@@ -714,7 +714,10 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                 continue;
             }
 
-            var tag = config.ProviderType == PhoneProviderType.Simulated ? "Sẵn sàng" : "Giai đoạn 2";
+            var isReady = config.IsEnabled &&
+                          (config.ProviderType == PhoneProviderType.Simulated ||
+                           config.ProviderType == PhoneProviderType.RedroidDocker);
+            var tag = isReady ? "Sẵn sàng" : "Giai đoạn 2";
             AvailableProviders.Add(new FilterOption<Guid?>($"{config.Name} [{tag}]", config.Id));
         }
 

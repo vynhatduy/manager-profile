@@ -44,17 +44,17 @@ public sealed class PhoneRepositoryAndMigrationTests : IAsyncLifetime
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(5, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(6, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             // Browser profile preserved intact.
             var loadedBrowser = await legacyProfileRepo.GetByIdAsync(existingProfile.Id);
             Assert.NotNull(loadedBrowser);
             Assert.Equal("Browser V4 Profile", loadedBrowser!.Name);
 
-            // Seeded 5 built-in phone providers.
+            // Seeded 6 built-in phone providers (Simulated + RedroidDocker + 4 Stage-2 stubs).
             var providerRepo = new SqlitePhoneProviderRepository(factory);
             var providers = await providerRepo.GetAllAsync();
-            Assert.Equal(5, providers.Count);
+            Assert.Equal(6, providers.Count);
 
             var simulated = providers.Single(p => p.ProviderType == PhoneProviderType.Simulated);
             Assert.Equal(BuiltInPhoneProviders.SimulatedId, simulated.Id);
@@ -62,8 +62,14 @@ public sealed class PhoneRepositoryAndMigrationTests : IAsyncLifetime
             Assert.True(simulated.IsEnabled);
             Assert.Equal(PhoneOsSupport.Both, simulated.SupportedOs);
 
+            var redroid = providers.Single(p => p.ProviderType == PhoneProviderType.RedroidDocker);
+            Assert.Equal(BuiltInPhoneProviders.RedroidDockerId, redroid.Id);
+            Assert.True(redroid.IsBuiltIn);
+            Assert.True(redroid.IsEnabled);
+            Assert.Equal(PhoneOsSupport.Android, redroid.SupportedOs);
+
             Assert.All(
-                providers.Where(p => p.ProviderType != PhoneProviderType.Simulated),
+                providers.Where(p => p.ProviderType is not PhoneProviderType.Simulated and not PhoneProviderType.RedroidDocker),
                 p =>
                 {
                     Assert.True(p.IsBuiltIn);

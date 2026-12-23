@@ -106,7 +106,8 @@ public partial class App : Application
                 services.Proxies,
                 services.Groups,
                 services.Tags,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                providerRepository: services.PhoneProviders);
 
             cloudPhonesVm.ScreenRequested += (_, phone) =>
                 Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));
@@ -198,7 +199,20 @@ public partial class App : Application
                 await stream.WriteAsync(bytes).ConfigureAwait(true);
                 return true;
             },
-            enableAutoPolling: true);
+            enableAutoPolling: true,
+            apkFilePicker: async () =>
+            {
+                var target = window ?? (Avalonia.Controls.Window?)owner;
+                if (target is null) return null;
+                var files = await target.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Chọn file Android APK để cài vào Redroid",
+                    AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("Android Package (*.apk)") { Patterns = ["*.apk"] }],
+                }).ConfigureAwait(true);
+
+                return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+            });
 
         window = new VirtualPhoneScreenWindow
         {

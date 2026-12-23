@@ -23,14 +23,18 @@ public sealed class PhoneApiServerTests
     {
         await using var fixture = await PhoneApiFixture.CreateAsync();
 
-        // 1. GET /api/v1/phones/providers
+        // 1. GET /api/v1/phones/providers (includes Simulated + RedroidDocker + 4 Stage-2 stubs)
         using var providersResp = await fixture.Client.GetAsync("/api/v1/phones/providers");
         Assert.Equal(HttpStatusCode.OK, providersResp.StatusCode);
         using var providersDoc = JsonDocument.Parse(await providersResp.Content.ReadAsStringAsync());
-        Assert.Equal(5, providersDoc.RootElement.GetArrayLength());
+        Assert.Equal(6, providersDoc.RootElement.GetArrayLength());
         var simProvider = providersDoc.RootElement.EnumerateArray()
             .Single(p => p.GetProperty("provider_type").GetString() == "Simulated");
         Assert.True(simProvider.GetProperty("capabilities").GetProperty("supports_screen_stream").GetBoolean());
+        var redroidProvider = providersDoc.RootElement.EnumerateArray()
+            .Single(p => p.GetProperty("provider_type").GetString() == "RedroidDocker");
+        Assert.True(redroidProvider.GetProperty("capabilities").GetProperty("supports_android").GetBoolean());
+        Assert.False(redroidProvider.GetProperty("capabilities").GetProperty("supports_ios").GetBoolean());
 
         // 2. POST /api/v1/phones (blank name -> UUID v4 auto-filled)
         var group = await fixture.Db.Groups.CreateAsync(new ProfileGroup { Name = "API Phone Group" });

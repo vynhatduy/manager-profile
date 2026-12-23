@@ -94,7 +94,12 @@ public sealed class AppServices : IAsyncDisposable
 
         MobileDeviceSpecGenerator = new MobileDeviceSpecGenerator();
         var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
-        IPhoneProvider[] phoneProviders = [simulatedPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
+        var redroidPhoneProvider = new RedroidDockerPhoneProvider(
+            ProfileStoragePathProvider,
+            new ProcessCommandRunner(),
+            PhoneProviders,
+            _proxyBridge);
+        IPhoneProvider[] phoneProviders = [simulatedPhoneProvider, redroidPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
         PhoneManager = new PhoneManagerService(
             PhoneProviders,
             PhoneProfiles,

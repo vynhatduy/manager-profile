@@ -53,9 +53,15 @@ var detector = new BrowserDetector(settings, cores);
 var storagePathProvider = new ProfileStoragePathProvider(config.ProfilesDir);
 var storage = new ProfileStorageService(storagePathProvider, profiles, extensions);
 var fingerprint = new FingerprintGenerator();
+await using var proxyBridge = new LocalProxyBridge();
 var phoneSpecGenerator = new MobileDeviceSpecGenerator();
 var simulatedPhoneProvider = new SimulatedPhoneProvider(storagePathProvider);
-IPhoneProvider[] phoneProviderAdapters = [simulatedPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
+var redroidPhoneProvider = new RedroidDockerPhoneProvider(
+    storagePathProvider,
+    new ProcessCommandRunner(),
+    phoneProviders,
+    proxyBridge);
+IPhoneProvider[] phoneProviderAdapters = [simulatedPhoneProvider, redroidPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
 var phoneManager = new PhoneManagerService(
     phoneProviders,
     phoneProfiles,
@@ -65,7 +71,6 @@ var phoneManager = new PhoneManagerService(
     storagePathProvider,
     phoneSpecGenerator,
     phoneProviderAdapters);
-await using var proxyBridge = new LocalProxyBridge();
 await using var processManager = ProcessManagerFactory.Create();
 await using var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
