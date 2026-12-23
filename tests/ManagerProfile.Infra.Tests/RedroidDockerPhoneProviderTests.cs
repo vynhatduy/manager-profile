@@ -61,7 +61,10 @@ public sealed class RedroidDockerPhoneProviderTests
 
             var settings = RedroidProviderSettings.FromJson(redroid.CredentialsJson);
             Assert.Equal(RedroidProviderSettings.DefaultImageName, settings.ImageName);
-            Assert.Equal("guest", settings.GpuMode);
+            Assert.Equal("auto", settings.GpuMode);
+            Assert.Equal(60, settings.ScrcpyMaxFps);
+            Assert.Equal("4M", settings.ScrcpyBitrate);
+            Assert.True(settings.UseScrcpyByDefault);
             Assert.Equal(15555, settings.AdbPortRangeStart);
             Assert.Equal(15655, settings.AdbPortRangeEnd);
             Assert.Equal(90, settings.BootTimeoutSeconds);
@@ -204,7 +207,7 @@ public sealed class RedroidDockerPhoneProviderTests
             Assert.Contains($"androidboot.redroid_width={spec.ScreenWidth}", runCmd, StringComparison.Ordinal);
             Assert.Contains($"androidboot.redroid_height={spec.ScreenHeight}", runCmd, StringComparison.Ordinal);
             Assert.Contains($"androidboot.redroid_dpi={spec.DensityDpi}", runCmd, StringComparison.Ordinal);
-            Assert.Contains("androidboot.redroid_gpu_mode=guest", runCmd, StringComparison.Ordinal);
+            Assert.Contains("androidboot.redroid_gpu_mode=", runCmd, StringComparison.Ordinal);
             Assert.Contains(commands, c => c.Contains("settings put global http_proxy 10.0.0.50:8080", StringComparison.Ordinal));
 
             // Capture screen returns exact valid PNG.
@@ -369,6 +372,38 @@ public sealed class RedroidDockerPhoneProviderTests
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public void BuildDockerRunArguments_AppliesDriGpuAcceleration_FallbackGuest_AndDisplayOverride()
+    {
+        var spec = new MobileDeviceSpecGenerator().Generate(PhoneOsType.Android, seed: 33);
+
+        // Auto + Linux + /dev/dri present -> --device /dev/dri + host GPU
+        var autoSettings = new RedroidProviderSettings { GpuMode = "auto" };
+        var hostArgs = RedroidDockerPhoneProvider.BuildDockerRunArguments(
+            "mp-redroid-host", "/data/p", 15555, spec, autoSettings, isLinux: true, driExists: true);
+        var hostJoined = string.Join(' ', hostArgs);
+        Assert.Contains("--device /dev/dri", hostJoined, StringComparison.Ordinal);
+        Assert.Contains("androidboot.redroid_gpu_mode=host", hostJoined, StringComparison.Ordinal);
+
+        // Auto + no /dev/dri -> fallback guest without --device /dev/dri
+        var fallbackArgs = RedroidDockerPhoneProvider.BuildDockerRunArguments(
+            "mp-redroid-guest", "/data/p", 15555, spec, autoSettings, isLinux: true, driExists: false);
+        var fallbackJoined = string.Join(' ', fallbackArgs);
+        Assert.DoesNotContain("--device /dev/dri", fallbackJoined, StringComparison.Ordinal);
+        Assert.Contains("androidboot.redroid_gpu_mode=guest", fallbackJoined, StringComparison.Ordinal);
+
+        // Explicit host + /dev/dri + lightweight display override (720x1280 @ 320dpi)
+        var overrideSettings = new RedroidProviderSettings { GpuMode = "host" };
+        overrideSettings.ApplyLightweightPreset();
+        var overrideArgs = RedroidDockerPhoneProvider.BuildDockerRunArguments(
+            "mp-redroid-lite", "/data/p", 15555, spec, overrideSettings, isLinux: true, driExists: true);
+        var overrideJoined = string.Join(' ', overrideArgs);
+        Assert.Contains("--device /dev/dri", overrideJoined, StringComparison.Ordinal);
+        Assert.Contains("androidboot.redroid_width=720", overrideJoined, StringComparison.Ordinal);
+        Assert.Contains("androidboot.redroid_height=1280", overrideJoined, StringComparison.Ordinal);
+        Assert.Contains("androidboot.redroid_dpi=320", overrideJoined, StringComparison.Ordinal);
     }
 
     private static ExternalCommandResult OkText(string text) =>

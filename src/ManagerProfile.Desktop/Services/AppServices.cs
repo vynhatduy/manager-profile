@@ -93,12 +93,15 @@ public sealed class AppServices : IAsyncDisposable
             BrowserLauncher);
 
         MobileDeviceSpecGenerator = new MobileDeviceSpecGenerator();
+        var commandRunner = new ProcessCommandRunner();
+        ScrcpyLauncher = new ScrcpyLauncher(commandRunner);
         var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
         var redroidPhoneProvider = new RedroidDockerPhoneProvider(
             ProfileStoragePathProvider,
-            new ProcessCommandRunner(),
+            commandRunner,
             PhoneProviders,
-            _proxyBridge);
+            _proxyBridge,
+            scrcpyLauncher: ScrcpyLauncher);
         IPhoneProvider[] phoneProviders = [simulatedPhoneProvider, redroidPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
         PhoneManager = new PhoneManagerService(
             PhoneProviders,
@@ -108,7 +111,8 @@ public sealed class AppServices : IAsyncDisposable
             Tags,
             ProfileStoragePathProvider,
             MobileDeviceSpecGenerator,
-            phoneProviders);
+            phoneProviders,
+            ScrcpyLauncher);
 
         LocalApiServer = new LocalApiServer(new LocalApiDependencies
         {
@@ -175,6 +179,7 @@ public sealed class AppServices : IAsyncDisposable
     public IPhoneProviderRepository PhoneProviders { get; }
     public IPhoneProfileRepository PhoneProfiles { get; }
     public IMobileDeviceSpecGenerator MobileDeviceSpecGenerator { get; }
+    public IScrcpyLauncher ScrcpyLauncher { get; }
     public IPhoneManagerService PhoneManager { get; }
     public ILocalApiServer LocalApiServer { get; }
 

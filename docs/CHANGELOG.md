@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/cloud-phone-scrcpy-gpu-accel` (2026-12-23):** Hoàn thành **Task P4 — Tích hợp Scrcpy 60 FPS, tăng tốc GPU phần cứng `/dev/dri` & tối ưu UX Cloud Phone**.
+  - **Scrcpy Launcher (`IScrcpyLauncher`, `ScrcpyLauncher`):**
+    - `CheckAvailabilityAsync` kiểm tra `adb` / `scrcpy`, trả version và gợi ý lệnh `sudo apt install -y adb scrcpy` nếu thiếu.
+    - `OpenAsync` gọi `adb connect <host:port>`, chạy nền `scrcpy` tương thích ngược cả `scrcpy 1.25` (apt) và `2.x` (**dùng cờ ngắn `-b`, tuyệt đối không dùng `--video-bit-rate`**), chống mở trùng theo `profile.Id`, tự gỡ tracking khi đóng cửa sổ.
+    - `CloseAsync` / `CloseAllAsync` kill sạch tiến trình và gọi `adb disconnect`. Tích hợp vào `PhoneManagerService.StopAsync` / `StopAllAsync` để đóng `scrcpy` trước khi dừng container Redroid.
+  - **Tăng tốc GPU phần cứng & Override độ phân giải (`RedroidProviderSettings`, `RedroidDockerPhoneProvider`):**
+    - Mở rộng `GpuMode` sang `"auto"` (mặc định mới), `"host"`, `"guest"` (tương thích ngược DB cũ). Trên Linux có `/dev/dri`, chế độ `auto`/`host` tự thêm `--device /dev/dri` + `androidboot.redroid_gpu_mode=host`; không có `/dev/dri` fallback `guest`.
+    - Bổ sung `ScrcpyMaxFps` (60), `ScrcpyBitrate` (`"4M"`), `UseScrcpyByDefault` (`true`), `OverrideDisplayWidth`/`Height`/`Dpi` kèm preset nhẹ `720×1280 @ 320dpi`.
+    - `TestConnectionAsync` báo rõ trạng thái GPU `/dev/dri` và `adb`/`scrcpy`.
+  - **Nâng cấp UX (`CloudPhonesView`, `VirtualPhoneScreenWindow`, `PhoneProviderItemViewModel`):**
+    - Tạo nhanh Android (1 chạm) ưu tiên `RedroidDocker` khi đang bật (fallback `Simulated` khi tắt); iOS giữ nguyên `Simulated`.
+    - Nút **Màn hình** tự ưu tiên `scrcpy` 60 FPS khi dùng `adb://` + `UseScrcpyByDefault` (tự fallback về cửa sổ PNG nội bộ kèm hướng dẫn cài nếu thiếu `scrcpy`); menu `⋮` thêm 2 mục **`Mở màn hình nhanh (Scrcpy)`** và **`Bảng điều khiển & Telemetry (PNG)`**; tiêu đề `VirtualPhoneScreenWindow` thêm nút **`Mở Scrcpy (60 FPS)`**.
+    - Modal **Nhà cung cấp (Redroid)** bổ sung chọn `GpuMode` (`auto`/`host`/`guest`), `ScrcpyMaxFps`, `ScrcpyBitrate`, checkbox mở Scrcpy mặc định và preset độ phân giải nhẹ `720×1280 @ 320dpi`.
+  - **Tests & Verification:** Thêm `ScrcpyLauncherTests`, mở rộng `RedroidDockerPhoneProviderTests` & `Task51CloudPhoneUiTests`. `dotnet build ManagerProfile.sln -c Release` (**0 Warning(s), 0 Error(s)**) và `dotnet test ManagerProfile.sln -c Release --no-build` (**406/406 passed**: `Core` 185, `Desktop` 71, `Infra` 150).
+
 - **`feat/cloud-phone-redroid-docker-android` (2026-12-23):** Hoàn thành **Task P3 — Tích hợp Android thật không cần phần cứng vật lý qua Redroid Docker (Giai đoạn 2A — Chỉ Android)**.
   - **Core & Migration (`ManagerProfile.Core` & `ManagerProfile.Infrastructure`):**
     - Bổ sung `PhoneProviderType.RedroidDocker = 5`, `BuiltInPhoneProviders.RedroidDockerId`, capabilities Android đầy đủ (`SupportsAndroid = true`, `SupportsIos = false`).
@@ -61,6 +76,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Tests:** `MobileDeviceSpecGeneratorTests`, `PhoneRepositoryAndMigrationTests`, `SimulatedPhoneProviderAndManagerTests`, `PhoneApiServerTests`, cập nhật `DatabaseMigrationTests` & `AutomationSchedulerTests` lên schema v5. Toàn bộ `ManagerProfile.sln` build `Release` **0 Warning(s), 0 Error(s)** và **393/393 tests pass** (`Core`: 185, `Desktop`: 67, `Infra`: 141).
 
 ### Fixed
+- **`feat/cloud-phone-scrcpy-gpu-accel` (2026-12-23):** Sửa lỗi rớt dòng 3 tab bên phải (`Telemetry | Ứng dụng | Nhật ký`) trong `VirtualPhoneScreenWindow.axaml`.
+  - **Nguyên nhân gốc rễ:** Style `TabItem` mặc định của FluentTheme trên Avalonia có `FontSize` lớn và padding rộng, khiến 3 tiêu đề tab tràn khung `Width="330"` và rớt xuống 2 dòng.
+  - **Cách xử lý:** Thêm `<Style Selector="TabItem">` gọn (`FontSize="13"`, `FontWeight="SemiBold"`, `Padding="10,6"`, `MinHeight="34"`) để cả 3 tab luôn hiển thị gọn trên 1 hàng ngang duy nhất.
+  - **Regression test:** `Task51CloudPhoneUiTests.NewCloudPhoneViews_AndIcons_FollowAllRepoGuards`.
+
 - **`feat/cloud-phone-redroid-docker-android` (2026-12-23):** Bổ sung 2 tinh chỉnh thực tế từ host Linux Mint cho `RedroidDockerPhoneProvider`:
   - Kiểm tra kernel binder hỗ trợ qua cả `/proc/filesystems` (chứa `binder`) bên cạnh `/dev/binderfs` / `/dev/binder` (`IsBinderSupportedInKernel`), tránh báo thiếu giả khi host chưa mount sẵn `/dev/binderfs`.
   - Trong vòng chờ boot `WaitForBootCompletedAsync`, bỏ qua lỗi tạm `getprop` (`exit code != 0`, `exec /bin/getprop: no such file or directory`) khi Android đang mount `/system` và chỉ dừng sớm khi `docker inspect -f {{.State.Running}}` trả về `false`.

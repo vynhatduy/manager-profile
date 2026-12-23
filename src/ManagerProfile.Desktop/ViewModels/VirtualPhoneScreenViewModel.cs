@@ -12,6 +12,7 @@ namespace ManagerProfile.Desktop.ViewModels;
 public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDisposable
 {
     private readonly IPhoneManagerService _phoneManager;
+    private readonly IScrcpyLauncher? _scrcpyLauncher;
     private readonly Action<Action> _dispatchToUi;
     private readonly Func<string, Task<bool>>? _clipboardWriter;
     private readonly Func<byte[], string, Task<bool>>? _pngFileSaver;
@@ -27,7 +28,8 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
         Func<string, Task<bool>>? clipboardWriter = null,
         Func<byte[], string, Task<bool>>? pngFileSaver = null,
         bool enableAutoPolling = true,
-        Func<Task<string?>>? apkFilePicker = null)
+        Func<Task<string?>>? apkFilePicker = null,
+        IScrcpyLauncher? scrcpyLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(phone);
         ArgumentNullException.ThrowIfNull(phoneManager);
@@ -35,6 +37,7 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
         Phone = phone;
         PhoneId = phone.Id;
         _phoneManager = phoneManager;
+        _scrcpyLauncher = scrcpyLauncher;
         _dispatchToUi = dispatchToUi ?? (action => action());
         _clipboardWriter = clipboardWriter;
         _pngFileSaver = pngFileSaver;
@@ -136,7 +139,44 @@ public sealed partial class VirtualPhoneScreenViewModel : ViewModelBase, IDispos
     private string _statusMessage = "Sẵn sàng.";
 
     public bool IsRunning => Status == PhoneStatus.Running;
+    public bool HasAdbEndpoint => !string.IsNullOrWhiteSpace(ControlEndpoint) &&
+                                  ControlEndpoint.StartsWith("adb://", StringComparison.OrdinalIgnoreCase);
     public bool HasInstallAppError => !string.IsNullOrEmpty(InstallAppError);
+
+    partial void OnControlEndpointChanged(string value) => OnPropertyChanged(nameof(HasAdbEndpoint));
+
+    [RelayCommand]
+    public async Task OpenScrcpyAsync()
+    {
+        if (!HasAdbEndpoint)
+        {
+            _dispatchToUi(() => StatusMessage = "Scrcpy chỉ khả dụng cho thiết bị có endpoint adb://.");
+            return;
+        }
+
+        if (_scrcpyLauncher is null)
+        {
+            _dispatchToUi(() => StatusMessage = "Chưa cấu hình ScrcpyLauncher. Cài: sudo apt install -y adb scrcpy");
+            return;
+        }
+
+        try
+        {
+            var avail = await _scrcpyLauncher.CheckAvailabilityAsync().ConfigureAwait(false);
+            if (!avail.IsAvailable)
+            {
+                _dispatchToUi(() => StatusMessage = $"Chưa cài adb/scrcpy. Chạy: {avail.InstallHint}");
+                return;
+            }
+
+            var session = await _scrcpyLauncher.OpenAsync(Phone, ControlEndpoint, new ScrcpyLaunchOptions()).ConfigureAwait(false);
+            _dispatchToUi(() => StatusMessage = $"Đã mở Scrcpy 60 FPS ({session.Endpoint}).");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => StatusMessage = $"Không thể mở Scrcpy: {ex.Message}");
+        }
+    }
 
     public async Task RefreshScreenAndStateAsync(CancellationToken cancellationToken = default)
     {

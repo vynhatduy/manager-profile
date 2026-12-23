@@ -26,6 +26,10 @@ public sealed partial class PhoneProviderItemViewModel : ObservableObject
             var redroid = RedroidProviderSettings.FromJson(config.CredentialsJson);
             _redroidImageName = redroid.ImageName;
             _redroidGpuMode = redroid.GpuMode;
+            _redroidScrcpyMaxFps = redroid.ScrcpyMaxFps;
+            _redroidScrcpyBitrate = redroid.ScrcpyBitrate;
+            _redroidUseScrcpyByDefault = redroid.UseScrcpyByDefault;
+            _redroidUseLightweightDisplay = redroid.HasDisplayOverride;
         }
     }
 
@@ -40,7 +44,7 @@ public sealed partial class PhoneProviderItemViewModel : ObservableObject
     public bool IsRedroid => Config.ProviderType == PhoneProviderType.RedroidDocker;
     public bool IsReady => IsEnabled && (IsSimulated || IsRedroid);
     public string StatusBadge => IsReady ? "Sẵn sàng" : "Giai đoạn 2";
-    public IReadOnlyList<string> RedroidGpuModes { get; } = ["guest", "host"];
+    public IReadOnlyList<string> RedroidGpuModes { get; } = ["auto", "host", "guest"];
     public string OsSupportLabel => Config.SupportedOs switch
     {
         PhoneOsSupport.Android => "Android",
@@ -55,6 +59,18 @@ public sealed partial class PhoneProviderItemViewModel : ObservableObject
 
     [ObservableProperty]
     private string _redroidGpuMode = RedroidProviderSettings.DefaultGpuMode;
+
+    [ObservableProperty]
+    private int _redroidScrcpyMaxFps = RedroidProviderSettings.DefaultScrcpyMaxFps;
+
+    [ObservableProperty]
+    private string _redroidScrcpyBitrate = RedroidProviderSettings.DefaultScrcpyBitrate;
+
+    [ObservableProperty]
+    private bool _redroidUseScrcpyByDefault = true;
+
+    [ObservableProperty]
+    private bool _redroidUseLightweightDisplay;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSaveStatus))]

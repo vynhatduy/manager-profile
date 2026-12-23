@@ -31,6 +31,12 @@
             <Setter Property="Background" Value="{DynamicResource AccentBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
         </Style>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MinHeight" Value="34" />
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto">
@@ -40,7 +46,7 @@
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="16,10">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
                 <controls:AppIcon Grid.Column="0"
                                   Width="20" Height="20"
                                   Data="{Binding OsIconPath}"
@@ -58,6 +64,23 @@
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <Button Grid.Column="2"
+                        IsVisible="{Binding HasAdbEndpoint}"
+                        Command="{Binding OpenScrcpyCommand}"
+                        Background="{DynamicResource AccentButtonBrush}"
+                        Foreground="{DynamicResource AccentForegroundBrush}"
+                        BorderThickness="0"
+                        CornerRadius="8"
+                        MinHeight="34"
+                        Padding="12,5"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        ToolTip.Tip="Mở cửa sổ Scrcpy 60 FPS (mượt hơn PNG polling)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.ScreenControl}" Foreground="{DynamicResource AccentForegroundBrush}" />
+                        <TextBlock Text="Mở Scrcpy (60 FPS)" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="3"
                         Classes="hw-btn"
                         Command="{Binding SaveScreenshotCommand}"
                         ToolTip.Tip="Chụp và lưu ảnh PNG ra máy">
@@ -66,7 +89,7 @@
                         <TextBlock Text="Chụp PNG" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button Grid.Column="3"
+                <Button Grid.Column="4"
                         Classes="hw-btn"
                         Command="{Binding ToggleSidePanelCommand}"
                         ToolTip.Tip="Ẩn/hiện bảng Telemetry, Ứng dụng &amp; Nhật ký">

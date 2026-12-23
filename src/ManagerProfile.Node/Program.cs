@@ -55,12 +55,15 @@ var storage = new ProfileStorageService(storagePathProvider, profiles, extension
 var fingerprint = new FingerprintGenerator();
 await using var proxyBridge = new LocalProxyBridge();
 var phoneSpecGenerator = new MobileDeviceSpecGenerator();
+var commandRunner = new ProcessCommandRunner();
+var scrcpyLauncher = new ScrcpyLauncher(commandRunner);
 var simulatedPhoneProvider = new SimulatedPhoneProvider(storagePathProvider);
 var redroidPhoneProvider = new RedroidDockerPhoneProvider(
     storagePathProvider,
-    new ProcessCommandRunner(),
+    commandRunner,
     phoneProviders,
-    proxyBridge);
+    proxyBridge,
+    scrcpyLauncher: scrcpyLauncher);
 IPhoneProvider[] phoneProviderAdapters = [simulatedPhoneProvider, redroidPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
 var phoneManager = new PhoneManagerService(
     phoneProviders,
@@ -70,7 +73,8 @@ var phoneManager = new PhoneManagerService(
     tags,
     storagePathProvider,
     phoneSpecGenerator,
-    phoneProviderAdapters);
+    phoneProviderAdapters,
+    scrcpyLauncher);
 await using var processManager = ProcessManagerFactory.Create();
 await using var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
