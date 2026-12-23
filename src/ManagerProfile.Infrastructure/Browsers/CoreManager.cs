@@ -80,46 +80,98 @@ public sealed class CoreManager : ICoreManager
             !c.IsSystemBrowser &&
             string.Equals(c.Version, package.Version.Trim(), StringComparison.OrdinalIgnoreCase));
 
+        var downloadsRoot = Path.Combine(CoresDirectory, ".downloads");
+        var tempRoot = Path.Combine(CoresDirectory, ".tmp");
+        Directory.CreateDirectory(CoresDirectory);
+        Directory.CreateDirectory(downloadsRoot);
+        Directory.CreateDirectory(tempRoot);
+
+        // 1. Orphan directory recovery: if a valid executable already exists inside targetDirectory
+        //    (e.g. previous run extracted cleanly before crashing prior to DB commit), re-register it
+        //    immediately with zero download and zero extraction.
+        if (existingSameVersion is null &&
+            Directory.Exists(targetDirectory) &&
+            TryResolveRelativeExecutablePath(targetDirectory, package.RelativeExecutablePath, out var recoveredRelExe))
+        {
+            var recoveredExe = Path.GetFullPath(Path.Combine(targetDirectory, recoveredRelExe));
+            _fileSystemProbe.EnsureExecutable(recoveredExe);
+            EnsureSiblingHelpersExecutable(recoveredExe);
+
+            var hasDefaultRec = await _coreRepository
+                .GetDefaultAsync(package.EngineType, cancellationToken)
+                .ConfigureAwait(false) is not null;
+
+            var recoveredCore = await _coreRepository.CreateAsync(new BrowserCore
+            {
+                Name = package.Name.Trim(),
+                EngineType = package.EngineType,
+                Version = package.Version.Trim(),
+                ExecutablePath = recoveredExe,
+                InstallDirectory = targetDirectory,
+                ChecksumSha256 = string.IsNullOrWhiteSpace(package.ExpectedSha256)
+                    ? null
+                    : CorePathSafety.NormalizeSha256(package.ExpectedSha256),
+                IsSystemBrowser = false,
+                IsDefault = package.SetAsDefault || !hasDefaultRec,
+                IsInstalled = true,
+            }, cancellationToken).ConfigureAwait(false);
+
+            progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Completed, 0, null, 100.0, $"Recovered existing {recoveredCore.Name} {recoveredCore.Version}."));
+            return recoveredCore;
+        }
+
         if (!package.OverwriteExisting && (existingSameVersion is not null || Directory.Exists(targetDirectory)))
         {
             throw new InvalidOperationException($"Core '{package.EngineType}' version '{package.Version}' is already installed.");
         }
 
-        var tempRoot = Path.Combine(CoresDirectory, ".tmp");
-        Directory.CreateDirectory(CoresDirectory);
-        Directory.CreateDirectory(tempRoot);
-
         var operationId = Guid.NewGuid().ToString("N");
         var archiveExtension = CoreArchiveFormatDetector.GetFileExtension(format);
-        var tempArchivePath = Path.Combine(tempRoot, $"{operationId}{archiveExtension}");
+        var cachedArchivePath = Path.Combine(downloadsRoot, $"{folderName}{archiveExtension}");
+        var partArchivePath = $"{cachedArchivePath}.part";
         var tempExtractDirectory = Path.Combine(tempRoot, $"{operationId}-extract");
         string? backupDirectory = null;
+        var committed = false;
 
         try
         {
-            await DownloadArchiveAsync(package.DownloadUrl, tempArchivePath, progress, cancellationToken).ConfigureAwait(false);
-
-            progress?.Report(new CoreDownloadProgress(CoreDownloadStage.VerifyingChecksum, 0, null, null, "Computing SHA-256 checksum..."));
-            var actualSha256 = await ComputeSha256HexAsync(tempArchivePath, cancellationToken).ConfigureAwait(false);
-
-            if (package.ExpectedSha256 is not null)
+            string actualSha256;
+            if (await IsUsableCachedArchiveAsync(cachedArchivePath, package.ExpectedSha256, cancellationToken).ConfigureAwait(false))
             {
-                var expectedSha256 = CorePathSafety.NormalizeSha256(package.ExpectedSha256);
-                if (!string.Equals(actualSha256, expectedSha256, StringComparison.Ordinal))
+                progress?.Report(new CoreDownloadProgress(CoreDownloadStage.VerifyingChecksum, 0, null, null, "Using cached archive..."));
+                actualSha256 = await ComputeSha256HexAsync(cachedArchivePath, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await DownloadArchiveAsync(package.DownloadUrl, partArchivePath, progress, cancellationToken).ConfigureAwait(false);
+
+                progress?.Report(new CoreDownloadProgress(CoreDownloadStage.VerifyingChecksum, 0, null, null, "Computing SHA-256 checksum..."));
+                actualSha256 = await ComputeSha256HexAsync(partArchivePath, cancellationToken).ConfigureAwait(false);
+
+                if (package.ExpectedSha256 is not null)
                 {
-                    throw new InvalidDataException(
-                        $"SHA-256 checksum mismatch for '{package.Name}' ({package.Version}). Expected '{expectedSha256}', got '{actualSha256}'.");
+                    var expectedSha256 = CorePathSafety.NormalizeSha256(package.ExpectedSha256);
+                    if (!string.Equals(actualSha256, expectedSha256, StringComparison.Ordinal))
+                    {
+                        TryDeleteFile(partArchivePath);
+                        throw new InvalidDataException(
+                            $"SHA-256 checksum mismatch for '{package.Name}' ({package.Version}). Expected '{expectedSha256}', got '{actualSha256}'.");
+                    }
                 }
+
+                // Atomically promote verified .part download to persistent cache path.
+                File.Move(partArchivePath, cachedArchivePath, overwrite: true);
             }
 
             progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Extracting, 0, null, null, "Extracting archive..."));
             var extractedRoot = await _archiveExtractor
-                .ExtractAsync(tempArchivePath, format, tempExtractDirectory, cancellationToken)
+                .ExtractAsync(cachedArchivePath, format, tempExtractDirectory, cancellationToken)
                 .ConfigureAwait(false);
 
             var relativeExecutable = ResolveRelativeExecutablePath(extractedRoot, package.RelativeExecutablePath);
             var stagedExecutable = Path.GetFullPath(Path.Combine(extractedRoot, relativeExecutable));
             _fileSystemProbe.EnsureExecutable(stagedExecutable);
+            EnsureSiblingHelpersExecutable(stagedExecutable);
 
             progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Finalizing, 0, null, null, "Installing core files..."));
             if (Directory.Exists(targetDirectory))
@@ -145,6 +197,7 @@ public sealed class CoreManager : ICoreManager
 
             var finalExecutablePath = Path.GetFullPath(Path.Combine(targetDirectory, relativeExecutable));
             _fileSystemProbe.EnsureExecutable(finalExecutablePath);
+            EnsureSiblingHelpersExecutable(finalExecutablePath);
 
             var hasDefault = await _coreRepository
                 .GetDefaultAsync(package.EngineType, cancellationToken)
@@ -184,12 +237,19 @@ public sealed class CoreManager : ICoreManager
                 }, cancellationToken).ConfigureAwait(false);
             }
 
+            committed = true;
             progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Completed, 0, null, 100.0, $"Installed {savedCore.Name} {savedCore.Version}."));
             return savedCore;
         }
         finally
         {
-            TryDeleteFile(tempArchivePath);
+            TryDeleteFile(partArchivePath);
+            if (committed)
+            {
+                // Delete cached archive ONLY after extraction and SQLite commit succeed.
+                TryDeleteFile(cachedArchivePath);
+            }
+
             TryDeleteDirectory(tempExtractDirectory);
             if (backupDirectory is not null)
             {
@@ -197,6 +257,7 @@ public sealed class CoreManager : ICoreManager
             }
 
             TryDeleteEmptyDirectory(tempRoot);
+            TryDeleteEmptyDirectory(downloadsRoot);
         }
     }
 
@@ -310,6 +371,92 @@ public sealed class CoreManager : ICoreManager
         }
 
         await destinationStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+        if (totalBytes.HasValue && totalBytes.Value > 0 && totalRead != totalBytes.Value)
+        {
+            throw new IOException($"Incomplete download: expected {totalBytes.Value} bytes, received {totalRead} bytes.");
+        }
+    }
+
+    private static async Task<bool> IsUsableCachedArchiveAsync(
+        string filePath,
+        string? expectedSha256,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(filePath))
+        {
+            return false;
+        }
+
+        var info = new FileInfo(filePath);
+        if (info.Length <= 0)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            return true;
+        }
+
+        try
+        {
+            var expected = CorePathSafety.NormalizeSha256(expectedSha256);
+            var actual = await ComputeSha256HexAsync(filePath, cancellationToken).ConfigureAwait(false);
+            return string.Equals(expected, actual, StringComparison.Ordinal);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void EnsureSiblingHelpersExecutable(string executablePath)
+    {
+        var dir = Path.GetDirectoryName(executablePath);
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            return;
+        }
+
+        foreach (var helperName in new[]
+                 {
+                     "chrome_crashpad_handler",
+                     "chrome_sandbox",
+                     "chrome-sandbox",
+                     "coccoc-browser",
+                     "msedge",
+                     "brave",
+                     "brave-browser",
+                 })
+        {
+            var helperPath = Path.Combine(dir, helperName);
+            if (_fileSystemProbe.FileExists(helperPath))
+            {
+                _fileSystemProbe.EnsureExecutable(helperPath);
+            }
+        }
+    }
+
+    private static bool TryResolveRelativeExecutablePath(
+        string extractedRoot,
+        string? requestedRelativePath,
+        out string relativeExecutable)
+    {
+        try
+        {
+            relativeExecutable = ResolveRelativeExecutablePath(extractedRoot, requestedRelativePath);
+            return true;
+        }
+        catch
+        {
+            relativeExecutable = string.Empty;
+            return false;
+        }
     }
 
     private static async Task<string> ComputeSha256HexAsync(string filePath, CancellationToken cancellationToken)

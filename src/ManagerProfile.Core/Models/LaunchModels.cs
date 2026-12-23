@@ -35,6 +35,7 @@ public sealed class ChromiumArgumentContext
     public bool Headless { get; init; }
     public bool DisableBraveShieldsAndRewards { get; init; } = true;
     public bool DisableSandbox { get; init; }
+    public bool DisableSetuidSandbox { get; init; }
     public bool DisableDevShmUsage { get; init; }
     public string? StartUrl { get; init; }
     public IReadOnlyList<string> StartupUrls { get; init; } = [];
