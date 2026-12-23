@@ -31,7 +31,9 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         ITagRepository tagRepository,
         Action<Action>? dispatchToUi = null,
         IPhoneProviderRepository? providerRepository = null,
-        IScrcpyLauncher? scrcpyLauncher = null)
+        IScrcpyLauncher? scrcpyLauncher = null,
+        IPhoneAppCatalogService? appCatalogService = null,
+        Func<Task<string?>>? apkFilePicker = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -47,7 +49,18 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         _tagRepository = tagRepository;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
-        Editor = new PhoneEditorViewModel(phoneManager, specGenerator, proxyRepository, groupRepository, tagRepository, _dispatchToUi);
+        Editor = new PhoneEditorViewModel(
+            phoneManager,
+            specGenerator,
+            proxyRepository,
+            groupRepository,
+            tagRepository,
+            _dispatchToUi,
+            appCatalogService,
+            apkFilePicker);
+
+        _phoneManager.BootstrapProgressChanged += (_, args) =>
+            _dispatchToUi(() => StatusMessage = args.Message);
 
         OsFilters =
         [

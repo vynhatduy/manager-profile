@@ -16,6 +16,9 @@ public sealed class PhoneProfile
     public string? Notes { get; set; }
     public string DataDirectory { get; set; } = string.Empty;
     public MobileDeviceSpec DeviceSpec { get; set; } = new();
+    public PhoneRamOptimizationMode RamMode { get; set; } = PhoneRamOptimizationMode.Balanced;
+    public List<PhoneBootstrapAppSelection> BootstrapApps { get; set; } = [];
+    public List<PhoneBootstrapInstallRecord> InstalledBootstrapApps { get; set; } = [];
     public PhoneStatus Status { get; set; } = PhoneStatus.Stopped;
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;

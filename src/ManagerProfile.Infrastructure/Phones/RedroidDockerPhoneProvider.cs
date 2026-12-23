@@ -209,12 +209,20 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                 cancellationToken).ConfigureAwait(false);
 
             var adbPort = AllocatePort(phone.Id, settings);
-            var runtime = new RedroidRuntime(phone.Id, containerName, settings.DockerBinary, adbPort, phone.DeviceSpec);
+            var runtime = new RedroidRuntime(phone.Id, containerName, settings.DockerBinary, adbPort, phone.DeviceSpec, phone.RamMode);
             runtime.Status = PhoneStatus.Booting;
             runtime.AddEvent("Lifecycle", $"Đang khởi động container {containerName} ({settings.ImageName}) tại cổng {adbPort}...");
             _runtimes[phone.Id] = runtime;
 
-            var runArgs = BuildDockerRunArguments(containerName, dataDir, adbPort, phone.DeviceSpec, settings, _isLinux(), _driExists());
+            var runArgs = BuildDockerRunArguments(
+                containerName,
+                dataDir,
+                adbPort,
+                phone.DeviceSpec,
+                settings,
+                _isLinux(),
+                _driExists(),
+                phone.RamMode);
             var runResult = await _commandRunner.RunAsync(
                 settings.DockerBinary,
                 runArgs,
@@ -234,6 +242,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                 await WaitForBootCompletedAsync(runtime, TimeSpan.FromSeconds(settings.BootTimeoutSeconds), cancellationToken)
                     .ConfigureAwait(false);
 
+                await ApplyRamModePostBootTweaksAsync(runtime, cancellationToken).ConfigureAwait(false);
                 var proxyLocalPort = await ApplyProxyAsync(runtime, request?.Proxy, cancellationToken).ConfigureAwait(false);
                 runtime.ProxyLocalPort = proxyLocalPort;
                 runtime.StartedAtUtc = DateTimeOffset.UtcNow;
@@ -318,6 +327,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             var settings = await LoadSettingsAsync(BuiltInPhoneProviders.RedroidDockerId, cancellationToken).ConfigureAwait(false);
             await WaitForBootCompletedAsync(runtime, TimeSpan.FromSeconds(settings.BootTimeoutSeconds), cancellationToken)
                 .ConfigureAwait(false);
+            await ApplyRamModePostBootTweaksAsync(runtime, cancellationToken).ConfigureAwait(false);
 
             runtime.StartedAtUtc = DateTimeOffset.UtcNow;
             runtime.ControlEndpoint = $"adb://127.0.0.1:{runtime.AdbPort}";
@@ -715,17 +725,52 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         MobileDeviceSpec spec,
         RedroidProviderSettings settings,
         bool isLinux = false,
-        bool driExists = false)
+        bool driExists = false,
+        PhoneRamOptimizationMode ramMode = PhoneRamOptimizationMode.Balanced)
     {
-        var width = settings.OverrideDisplayWidth is > 0
+        var baseWidth = settings.OverrideDisplayWidth is > 0
             ? settings.OverrideDisplayWidth.Value
             : (spec.ScreenWidth > 0 ? spec.ScreenWidth : 1080);
-        var height = settings.OverrideDisplayHeight is > 0
+        var baseHeight = settings.OverrideDisplayHeight is > 0
             ? settings.OverrideDisplayHeight.Value
             : (spec.ScreenHeight > 0 ? spec.ScreenHeight : 2340);
-        var dpi = settings.OverrideDisplayDpi is > 0
+        var baseDpi = settings.OverrideDisplayDpi is > 0
             ? settings.OverrideDisplayDpi.Value
             : (spec.DensityDpi > 0 ? spec.DensityDpi : 420);
+
+        int width = baseWidth;
+        int height = baseHeight;
+        int dpi = baseDpi;
+        string? memoryLimit = null;
+        string? heapGrowth = null;
+        string? heapSize = null;
+        bool lowRam = false;
+
+        switch (ramMode)
+        {
+            case PhoneRamOptimizationMode.Balanced:
+                if (width > 720 || height > 1280)
+                {
+                    width = 720;
+                    height = 1280;
+                    dpi = Math.Min(dpi, 320);
+                }
+                memoryLimit = "1536m";
+                heapGrowth = "192m";
+                heapSize = "384m";
+                break;
+
+            case PhoneRamOptimizationMode.UltraLowRam:
+                width = 540;
+                height = 960;
+                dpi = 240;
+                memoryLimit = "1152m";
+                heapGrowth = "128m";
+                heapSize = "256m";
+                lowRam = true;
+                break;
+        }
+
         var brand = string.IsNullOrWhiteSpace(spec.Brand) ? "Samsung" : spec.Brand;
         var model = string.IsNullOrWhiteSpace(spec.Model) ? "SM-S921B" : spec.Model;
         var (effectiveGpuMode, mountDri) = ResolveEffectiveGpuMode(settings, isLinux, driExists);
@@ -737,6 +782,11 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             "--name", containerName,
             "--add-host=host.docker.internal:host-gateway",
         };
+
+        if (!string.IsNullOrEmpty(memoryLimit))
+        {
+            args.Add($"--memory={memoryLimit}");
+        }
 
         if (mountDri)
         {
@@ -757,6 +807,21 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             $"ro.product.model={model}",
             $"ro.product.manufacturer={brand}",
         ]);
+
+        if (lowRam)
+        {
+            args.Add("ro.config.low_ram=true");
+        }
+
+        if (!string.IsNullOrEmpty(heapGrowth))
+        {
+            args.Add($"dalvik.vm.heapgrowthlimit={heapGrowth}");
+        }
+
+        if (!string.IsNullOrEmpty(heapSize))
+        {
+            args.Add($"dalvik.vm.heapsize={heapSize}");
+        }
 
         return args;
     }
@@ -884,6 +949,39 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
 
         throw new TimeoutException(
             $"Container Redroid '{runtime.ContainerName}' không hoàn tất khởi động (sys.boot_completed) sau {timeout.TotalSeconds:0} giây.");
+    }
+
+    private async Task ApplyRamModePostBootTweaksAsync(RedroidRuntime runtime, CancellationToken cancellationToken)
+    {
+        if (runtime.RamMode == PhoneRamOptimizationMode.Standard)
+        {
+            return;
+        }
+
+        string[] keys =
+        [
+            "window_animation_scale",
+            "transition_animation_scale",
+            "animator_duration_scale",
+        ];
+
+        foreach (var key in keys)
+        {
+            try
+            {
+                await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    ["exec", runtime.ContainerName, "settings", "put", "global", key, "0"],
+                    TimeSpan.FromSeconds(10),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Non-fatal optimization tweak.
+            }
+        }
+
+        runtime.AddEvent("RAM", $"Đã tắt hiệu ứng thừa (animation scale = 0) cho chế độ {runtime.RamMode}.");
     }
 
     private async Task<int?> ApplyProxyAsync(
@@ -1060,7 +1158,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         string containerName,
         string dockerBinary,
         int adbPort,
-        MobileDeviceSpec deviceSpec)
+        MobileDeviceSpec deviceSpec,
+        PhoneRamOptimizationMode ramMode)
     {
         private readonly object _eventsLock = new();
         private readonly List<PhoneEventLogEntry> _events = [];
@@ -1070,6 +1169,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         public string DockerBinary { get; } = dockerBinary;
         public int AdbPort { get; } = adbPort;
         public MobileDeviceSpec DeviceSpec { get; } = deviceSpec;
+        public PhoneRamOptimizationMode RamMode { get; } = ramMode;
         public PhoneStatus Status { get; set; } = PhoneStatus.Stopped;
         public PhoneScreenOrientation Orientation { get; set; } = PhoneScreenOrientation.Portrait;
         public string ControlEndpoint { get; set; } = string.Empty;

@@ -108,7 +108,20 @@ public partial class App : Application
                 services.Tags,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 providerRepository: services.PhoneProviders,
-                scrcpyLauncher: services.ScrcpyLauncher);
+                scrcpyLauncher: services.ScrcpyLauncher,
+                appCatalogService: services.PhoneAppCatalog,
+                apkFilePicker: async () =>
+                {
+                    if (mainWindow is null) return null;
+                    var files = await mainWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                    {
+                        Title = "Chọn file Android APK cục bộ",
+                        AllowMultiple = false,
+                        FileTypeFilter = [new FilePickerFileType("Android Package (*.apk)") { Patterns = ["*.apk"] }],
+                    }).ConfigureAwait(true);
+
+                    return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+                });
 
             cloudPhonesVm.ScreenRequested += (_, phone) =>
                 Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));

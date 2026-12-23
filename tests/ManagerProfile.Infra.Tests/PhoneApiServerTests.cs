@@ -23,7 +23,11 @@ public sealed class PhoneApiServerTests
     {
         await using var fixture = await PhoneApiFixture.CreateAsync();
 
-        // 1. GET /api/v1/phones/providers (includes Simulated + RedroidDocker + 4 Stage-2 stubs)
+        // 1. GET /api/v1/phones/app-catalog
+        using var catalogDoc = await fixture.GetJsonAsync("/api/v1/phones/app-catalog");
+        Assert.True(catalogDoc.RootElement.GetArrayLength() >= 9);
+
+        // 1b. GET /api/v1/phones/providers (includes Simulated + RedroidDocker + 4 Stage-2 stubs)
         using var providersResp = await fixture.Client.GetAsync("/api/v1/phones/providers");
         Assert.Equal(HttpStatusCode.OK, providersResp.StatusCode);
         using var providersDoc = JsonDocument.Parse(await providersResp.Content.ReadAsStringAsync());
@@ -44,10 +48,17 @@ public sealed class PhoneApiServerTests
             group_id = group.Id,
             seed = 1234,
             notes = "api e2e phone",
+            ram_mode = "UltraLowRam",
+            bootstrap_apps = new[]
+            {
+                new { app_id = "chrome", package_id = "com.android.chrome", display_name = "Google Chrome", version_name = "131.0.6778.200", version_code = 677820004, download_url = "https://example.com/chrome.apk" },
+            },
         });
         Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
         using var createdDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
         var phoneId = createdDoc.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal("UltraLowRam", createdDoc.RootElement.GetProperty("ram_mode").GetString());
+        Assert.Equal(1, createdDoc.RootElement.GetProperty("bootstrap_apps").GetArrayLength());
         Assert.True(Guid.TryParse(createdDoc.RootElement.GetProperty("name").GetString(), out _));
         Assert.True(LuhnHelper.IsValidImei(createdDoc.RootElement.GetProperty("device_spec").GetProperty("imei").GetString()));
 
@@ -233,6 +244,7 @@ public sealed class PhoneApiServerTests
                 PhoneProfiles = db.PhoneProfiles,
                 PhoneManager = phoneManager,
                 MobileDeviceSpecGenerator = specGenerator,
+                PhoneAppCatalog = new PhoneAppCatalogService(db.Settings),
             }, new LocalApiOptions { Port = 0 });
 
             var url = await server.StartAsync();

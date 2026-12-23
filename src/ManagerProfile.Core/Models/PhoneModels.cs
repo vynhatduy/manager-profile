@@ -242,6 +242,8 @@ public sealed class CreatePhoneProfileRequest
     public string? Timezone { get; set; }
     public string? Locale { get; set; }
     public MobileDeviceSpec? DeviceSpec { get; set; }
+    public PhoneRamOptimizationMode RamMode { get; set; } = PhoneRamOptimizationMode.Balanced;
+    public IReadOnlyList<PhoneBootstrapAppSelection>? BootstrapApps { get; set; }
 }
 
 public sealed class UpdatePhoneProfileRequest
@@ -256,4 +258,6 @@ public sealed class UpdatePhoneProfileRequest
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? Notes { get; set; }
     public MobileDeviceSpec? DeviceSpec { get; set; }
+    public PhoneRamOptimizationMode? RamMode { get; set; }
+    public IReadOnlyList<PhoneBootstrapAppSelection>? BootstrapApps { get; set; }
 }

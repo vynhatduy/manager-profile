@@ -362,7 +362,7 @@ public sealed class Task48UiRedesignTests : IDisposable
         var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
         var launcher = new RecordingLauncher();
         var deps = new FakeDependencyService();
-        var queuedUiActions = new Queue<Action>();
+        var queuedUiActions = new System.Collections.Concurrent.ConcurrentQueue<Action>();
 
         var profile = await profiles.CreateAsync(new Profile
         {

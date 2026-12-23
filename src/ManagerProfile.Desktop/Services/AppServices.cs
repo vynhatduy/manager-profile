@@ -93,6 +93,8 @@ public sealed class AppServices : IAsyncDisposable
             BrowserLauncher);
 
         MobileDeviceSpecGenerator = new MobileDeviceSpecGenerator();
+        PhoneAppCatalog = new PhoneAppCatalogService(AppSettings);
+        PhoneAppPackageManager = new PhoneAppPackageManager(ProfileStoragePathProvider, _httpClient);
         var commandRunner = new ProcessCommandRunner();
         ScrcpyLauncher = new ScrcpyLauncher(commandRunner);
         var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
@@ -112,7 +114,8 @@ public sealed class AppServices : IAsyncDisposable
             ProfileStoragePathProvider,
             MobileDeviceSpecGenerator,
             phoneProviders,
-            ScrcpyLauncher);
+            ScrcpyLauncher,
+            PhoneAppPackageManager);
 
         LocalApiServer = new LocalApiServer(new LocalApiDependencies
         {
@@ -131,6 +134,7 @@ public sealed class AppServices : IAsyncDisposable
             PhoneProfiles = PhoneProfiles,
             PhoneManager = PhoneManager,
             MobileDeviceSpecGenerator = MobileDeviceSpecGenerator,
+            PhoneAppCatalog = PhoneAppCatalog,
         }, apiOptions);
 
         AutomationScheduler = new AutomationSchedulerService(
@@ -179,6 +183,8 @@ public sealed class AppServices : IAsyncDisposable
     public IPhoneProviderRepository PhoneProviders { get; }
     public IPhoneProfileRepository PhoneProfiles { get; }
     public IMobileDeviceSpecGenerator MobileDeviceSpecGenerator { get; }
+    public IPhoneAppCatalogService PhoneAppCatalog { get; }
+    public IPhoneAppPackageManager PhoneAppPackageManager { get; }
     public IScrcpyLauncher ScrcpyLauncher { get; }
     public IPhoneManagerService PhoneManager { get; }
     public ILocalApiServer LocalApiServer { get; }

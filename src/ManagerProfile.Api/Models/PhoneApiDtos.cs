@@ -30,7 +30,10 @@ public sealed record PhoneProfileResponse(
     PhoneStatus Status,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    DateTimeOffset? LastStartedAtUtc);
+    DateTimeOffset? LastStartedAtUtc,
+    PhoneRamOptimizationMode RamMode = PhoneRamOptimizationMode.Balanced,
+    IReadOnlyList<PhoneBootstrapAppSelection>? BootstrapApps = null,
+    IReadOnlyList<PhoneBootstrapInstallRecord>? InstalledBootstrapApps = null);
 
 public sealed class CreatePhoneApiRequest
 {
@@ -47,6 +50,8 @@ public sealed class CreatePhoneApiRequest
     public string? Timezone { get; set; }
     public string? Locale { get; set; }
     public MobileDeviceSpec? DeviceSpec { get; set; }
+    public PhoneRamOptimizationMode? RamMode { get; set; }
+    public IReadOnlyList<PhoneBootstrapAppSelection>? BootstrapApps { get; set; }
 }
 
 public sealed class UpdatePhoneApiRequest
@@ -59,6 +64,8 @@ public sealed class UpdatePhoneApiRequest
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? Notes { get; set; }
     public MobileDeviceSpec? DeviceSpec { get; set; }
+    public PhoneRamOptimizationMode? RamMode { get; set; }
+    public IReadOnlyList<PhoneBootstrapAppSelection>? BootstrapApps { get; set; }
 }
 
 public sealed record PhoneLifecycleResponse(

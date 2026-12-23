@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/cloud-phone-ram-modes-bootstrap-apps` (2026-12-23):** Hoàn thành **Task P5 — Mức độ tiết kiệm RAM theo từng Phone Profile & Danh sách App cài lần đầu (3 phiên bản mới nhất)**.
+  - **Core Models & Contracts (`ManagerProfile.Core`):**
+    - Thêm enum `PhoneRamOptimizationMode` (`Standard = 0`, `Balanced = 1`, `UltraLowRam = 2`).
+    - Thêm `PhoneAppVersionDescriptor`, `PhoneAppCatalogItem`, `PhoneBootstrapAppSelection`, `PhoneBootstrapInstallRecord`, `PhoneBootstrapProgressEventArgs`, `IPhoneAppCatalogService`, `IPhoneAppPackageManager`.
+    - Mở rộng `PhoneProfile`, `CreatePhoneProfileRequest`, `UpdatePhoneProfileRequest` với `RamMode` (mặc định `Balanced`), `BootstrapApps`, `InstalledBootstrapApps`; thêm event `BootstrapProgressChanged` trên `IPhoneManagerService`.
+  - **SQLite Migration `V007AddPhoneRamModeAndBootstrapApps` & Repository:**
+    - Thêm 3 cột `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'` vào bảng `PhoneProfiles`, nâng `app.schema_version = '7'`.
+    - Cập nhật `SqlitePhoneProfileRepository` đọc/ghi đầy đủ 3 trường mới an toàn.
+  - **Catalog, APK Cache & Script ARM (`ManagerProfile.Infrastructure` & `scripts/`):**
+    - `PhoneAppCatalogService`: danh mục mặc định 9 ứng dụng cốt lõi (**Google Chrome**, **APKPure**, **Aurora Store**, **Facebook**, **TikTok**, **Instagram**, **Telegram**, **Shopee**, **Zalo**), mỗi ứng dụng có **đúng 3 phiên bản mới nhất** (hỗ trợ override JSON qua `AppSettings` key `phones.app_catalog_override`).
+    - `PhoneAppPackageManager`: ưu tiên `LocalApkPath`, tái sử dụng cache dùng chung `<profiles_root>/downloads/apks/<packageId>/<versionName>/app.apk`, tải streaming qua file `.part` atomic nếu chưa có cache.
+    - `scripts/build-redroid-arm.sh`: tiện ích dựng image Redroid (Android 11/12) có tích hợp `libndk_translation` cho app ARM trên Linux Mint x86_64.
+  - **Áp dụng RAM Mode & Cài App lần đầu (`RedroidDockerPhoneProvider` & `PhoneManagerService`):**
+    - `Standard`: giữ độ phân giải gốc/override, không giới hạn `--memory`.
+    - `Balanced`: giới hạn tối đa `720×1280 @ 320dpi`, `dalvik.vm.heapgrowthlimit=192m`, `dalvik.vm.heapsize=384m`, `--memory=1536m`, tắt 3 animation scale sau boot.
+    - `UltraLowRam`: hạ `540×960 @ 240dpi`, `ro.config.low_ram=true`, `dalvik.vm.heapgrowthlimit=128m`, `dalvik.vm.heapsize=256m`, `--memory=1152m`, tắt 3 animation scale sau boot.
+    - `PhoneManagerService.StartAsync` tự cài các app trong `BootstrapApps` chưa có trong `InstalledBootstrapApps` (cho cả `RedroidDocker` & `Simulated`), phát `BootstrapProgressChanged`, chỉ cài 1 lần, ghi cảnh báo tiếng Việt rõ ràng (kèm gợi ý `scripts/build-redroid-arm.sh` khi gặp `INSTALL_FAILED_NO_MATCHING_ABIS`) và **không hủy phiên điện thoại** khi 1 app cài lỗi.
+  - **Local REST API & UI (`ManagerProfile.Api` & `ManagerProfile.Desktop`):**
+    - Thêm `GET /api/v1/phones/app-catalog` và mở rộng `POST`/`PUT`/`GET /api/v1/phones` với `ram_mode`, `bootstrap_apps`, `installed_bootstrap_apps`.
+    - `PhoneEditorDrawer`: thêm 3 thẻ chọn mức RAM (`Tiêu chuẩn` / `Cân bằng (Khuyên dùng)` / `Siêu tiết kiệm`) và mục **Ứng dụng cài lần đầu** (checkbox, badge `ARM` kèm tooltip, ComboBox 3 phiên bản mới nhất, nút **`Chọn .apk`**, chọn nhanh **`Bộ cơ bản`** & **`Bỏ chọn hết`**).
+    - `CloudPhonesView`: hiển thị badge mức RAM (`Chuẩn` / `Cân bằng` / `Tiết kiệm`) và cập nhật tiến độ cài app lần đầu trên thanh trạng thái.
+  - **Tests & Verification:** Thêm `PhoneAppCatalogTests`, `PhoneBootstrapAndRamModeTests`, mở rộng `PhoneApiServerTests` & `Task51CloudPhoneUiTests`, cập nhật assertion schema v7. `dotnet build ManagerProfile.sln -c Release` (**0 Warning(s), 0 Error(s)**) và `dotnet test ManagerProfile.sln -c Release --no-build` (**412/412 passed**: `Core` 186, `Desktop` 71, `Infra` 155).
+
 - **`feat/cloud-phone-scrcpy-gpu-accel` (2026-12-23):** Hoàn thành **Task P4 — Tích hợp Scrcpy 60 FPS, tăng tốc GPU phần cứng `/dev/dri` & tối ưu UX Cloud Phone**.
   - **Scrcpy Launcher (`IScrcpyLauncher`, `ScrcpyLauncher`):**
     - `CheckAvailabilityAsync` kiểm tra `adb` / `scrcpy`, trả version và gợi ý lệnh `sudo apt install -y adb scrcpy` nếu thiếu.
@@ -76,6 +99,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Tests:** `MobileDeviceSpecGeneratorTests`, `PhoneRepositoryAndMigrationTests`, `SimulatedPhoneProviderAndManagerTests`, `PhoneApiServerTests`, cập nhật `DatabaseMigrationTests` & `AutomationSchedulerTests` lên schema v5. Toàn bộ `ManagerProfile.sln` build `Release` **0 Warning(s), 0 Error(s)** và **393/393 tests pass** (`Core`: 185, `Desktop`: 67, `Infra`: 141).
 
 ### Fixed
+- **`feat/cloud-phone-ram-modes-bootstrap-apps` (2026-12-23):** Sửa lỗi race condition hiếm gặp (`NullReferenceException`) trong test `Task48UiRedesignTests.DependencyDownload_DisposedCtsAndDeferredDispatcher_DoesNotCrashWithObjectDisposedException`.
+  - **Nguyên nhân gốc rễ:** Test dùng `Queue<Action>` không thread-safe khi `StartProfileAsync` đẩy callback UI từ background thread trong lúc luồng test đọc hàng đợi.
+  - **Cách xử lý:** Đổi sang `System.Collections.Concurrent.ConcurrentQueue<Action>`.
+  - **Regression test:** `Task48UiRedesignTests.DependencyDownload_DisposedCtsAndDeferredDispatcher_DoesNotCrashWithObjectDisposedException`.
+
 - **`feat/cloud-phone-scrcpy-gpu-accel` (2026-12-23):** Sửa lỗi rớt dòng 3 tab bên phải (`Telemetry | Ứng dụng | Nhật ký`) trong `VirtualPhoneScreenWindow.axaml`.
   - **Nguyên nhân gốc rễ:** Style `TabItem` mặc định của FluentTheme trên Avalonia có `FontSize` lớn và padding rộng, khiến 3 tiêu đề tab tràn khung `Width="330"` và rớt xuống 2 dòng.
   - **Cách xử lý:** Thêm `<Style Selector="TabItem">` gọn (`FontSize="13"`, `FontWeight="SemiBold"`, `Padding="10,6"`, `MinHeight="34"`) để cả 3 tab luôn hiển thị gọn trên 1 hàng ngang duy nhất.

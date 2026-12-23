@@ -97,6 +97,8 @@ public interface IPhoneProfileRepository
 
 public interface IPhoneManagerService
 {
+    event EventHandler<PhoneBootstrapProgressEventArgs>? BootstrapProgressChanged;
+
     Task<IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)>> GetProvidersAsync(
         CancellationToken cancellationToken = default);
 
