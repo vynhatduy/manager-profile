@@ -62,10 +62,11 @@ public sealed class Task45UxPolishUiTests : IDisposable
         Assert.True(dashboard.ShowEmptyLibraryState);
         Assert.False(dashboard.ShowEmptyFilterState);
 
-        // 1-click quick create single profile.
+        // 1-click quick create single profile generates a valid UUID name.
         await dashboard.QuickCreateOneProfileCommand.ExecuteAsync(null);
         Assert.Equal(1, dashboard.TotalCount);
         Assert.False(dashboard.ShowEmptyLibraryState);
+        Assert.True(Guid.TryParse(dashboard.FilteredProfiles[0].Name, out _));
 
         // Non-matching search shows filter empty state (not library empty state).
         dashboard.SearchQuery = "non-existent-xyz";
@@ -83,15 +84,22 @@ public sealed class Task45UxPolishUiTests : IDisposable
         Assert.NotEmpty(dashboard.QuickAutoProfile.ValidationError);
 
         dashboard.QuickAutoProfile.Count = 3;
-        dashboard.QuickAutoProfile.NamePrefix = "Batch";
+        dashboard.QuickAutoProfile.NamePrefix = string.Empty;
         await dashboard.QuickAutoProfile.CreateBatchCommand.ExecuteAsync(null);
         Assert.False(dashboard.QuickAutoProfile.IsOpen);
         Assert.Equal(4, dashboard.TotalCount);
+        Assert.All(dashboard.FilteredProfiles, row => Assert.True(Guid.TryParse(row.Name, out _)));
+        Assert.Equal(4, dashboard.FilteredProfiles.Select(r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
-        // ProfileEditor opens in Basic mode (IsAdvancedExpanded == false) and AutoConfigureAll populates fields.
+        // ProfileEditor opens in Basic mode (IsAdvancedExpanded == false), pre-fills a UUID name,
+        // and RandomFingerprint generates a UUID when Name is cleared.
         Assert.NotNull(dashboard.Editor);
         await dashboard.Editor!.OpenForCreateAsync();
         Assert.False(dashboard.Editor.IsAdvancedExpanded);
+        Assert.True(Guid.TryParse(dashboard.Editor.Name, out _));
+        dashboard.Editor.Name = string.Empty;
+        dashboard.Editor.RandomFingerprintCommand.Execute(null);
+        Assert.True(Guid.TryParse(dashboard.Editor.Name, out _));
         dashboard.Editor.IsAdvancedExpanded = true;
         Assert.True(dashboard.Editor.IsAdvancedExpanded);
         await dashboard.Editor.AutoConfigureAllCommand.ExecuteAsync(null);

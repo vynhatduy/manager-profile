@@ -656,7 +656,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 EditingProfileId = null;
                 SourceProfileId = null;
                 CopyUuidFeedback = string.Empty;
-                Name = string.Empty;
+                Name = Guid.NewGuid().ToString();
                 SelectedEngineOption = EngineOptions.First(o => o.Value == BrowserEngineType.Chrome);
                 SelectedOsOption = OsOptions[0];
                 SelectedGroupOption = GroupOptions.FirstOrDefault();
@@ -741,7 +741,15 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void RandomFingerprint() => GenerateRandomFingerprint(keepSeed: false);
+    public void RandomFingerprint()
+    {
+        if (string.IsNullOrWhiteSpace(Name))
+        {
+            Name = Guid.NewGuid().ToString();
+        }
+
+        GenerateRandomFingerprint(keepSeed: false);
+    }
 
     [RelayCommand]
     public async Task AutoConfigureAllAsync()

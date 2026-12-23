@@ -38,8 +38,8 @@ public sealed class AutoProfileHelpersTests
         };
         Assert.Equal(BrowserEngineType.Brave, AutoProfileEngineSelector.SelectBestAvailableEngine(portableMissing));
 
-        // Empty list falls back to Chrome on legacy helper, while TrySelectBestAvailableCore returns false.
-        Assert.Equal(BrowserEngineType.Chrome, AutoProfileEngineSelector.SelectBestAvailableEngine([]));
+        // Empty list falls back to PortableChromium, while TrySelectBestAvailableCore returns false.
+        Assert.Equal(BrowserEngineType.PortableChromium, AutoProfileEngineSelector.SelectBestAvailableEngine([]));
         Assert.False(AutoProfileEngineSelector.TrySelectBestAvailableCore([], null, _ => true, out _));
 
         // Priority order: PortableChromium -> Chrome -> Brave -> Edge -> CocCoc.

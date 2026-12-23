@@ -204,7 +204,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             var result = await _autoProfileConfigurator.CreateQuickProfilesAsync(new AutoProfileRequest
             {
                 Count = 1,
-                NamePrefix = "Profile",
+                NamePrefix = string.Empty,
                 GroupId = SelectedGroupFilter?.Value,
                 ProxyMode = AutoProfileProxyMode.BalancedLiveProxies,
             }).ConfigureAwait(false);
@@ -1111,11 +1111,26 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 }
                 else
                 {
-                    using var downloadCts = new CancellationTokenSource();
-                    _dispatchToUi(() => DependencyDownload.Begin(row.EngineDisplayName, downloadCts));
+                    var downloadCts = new CancellationTokenSource();
+                    var downloadCompleted = 0;
+                    _dispatchToUi(() =>
+                    {
+                        if (Volatile.Read(ref downloadCompleted) != 0)
+                        {
+                            return;
+                        }
+
+                        DependencyDownload.Begin(row.EngineDisplayName, downloadCts);
+                    });
 
                     var progress = new Progress<BrowserDependencyProgress>(p =>
-                        _dispatchToUi(() => DependencyDownload.ReportProgress(p)));
+                        _dispatchToUi(() =>
+                        {
+                            if (Volatile.Read(ref downloadCompleted) == 0)
+                            {
+                                DependencyDownload.ReportProgress(p);
+                            }
+                        }));
 
                     BrowserDependencyResult depResult;
                     try
@@ -1125,7 +1140,12 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     }
                     finally
                     {
-                        _dispatchToUi(() => DependencyDownload.Close(ownsCts: false));
+                        Interlocked.Exchange(ref downloadCompleted, 1);
+                        _dispatchToUi(() =>
+                        {
+                            DependencyDownload.Close(ownsCts: false);
+                            downloadCts.Dispose();
+                        });
                     }
 
                     if (!depResult.Success || depResult.Core is null)

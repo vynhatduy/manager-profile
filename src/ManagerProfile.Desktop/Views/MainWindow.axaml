@@ -6,6 +6,7 @@
         x:Class="ManagerProfile.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding AppTitle}"
+        Icon="avares://ManagerProfile.Desktop/Assets/icon-256.png"
         Width="1360"
         Height="820"
         MinWidth="1024"
@@ -73,15 +74,11 @@
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="18">
                     <!-- Brand Header -->
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="9" HorizontalAlignment="Stretch" Margin="4,0">
-                        <Border Width="30"
-                                Height="30"
-                                CornerRadius="9"
-                                Background="{DynamicResource AccentBrush}"
-                                HorizontalAlignment="Center">
-                            <controls:AppIcon Width="16" Height="16"
-                                      Data="{x:Static vm:AppIconCatalog.NavBrowserCores}"
-                                      Foreground="{DynamicResource AccentForegroundBrush}" />
-                        </Border>
+                        <Image Source="avares://ManagerProfile.Desktop/Assets/icon-64.png"
+                               Width="30"
+                               Height="30"
+                               Stretch="Uniform"
+                               HorizontalAlignment="Center" />
                         <StackPanel IsVisible="{Binding !IsSidebarCollapsed}" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="ManagerProfile"
                                        FontSize="15"

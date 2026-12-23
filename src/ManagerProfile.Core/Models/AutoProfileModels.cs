@@ -16,7 +16,7 @@ public sealed class AutoProfileRequest
     public const int MaxBatchCount = 50;
 
     public int Count { get; set; } = 1;
-    public string NamePrefix { get; set; } = "Profile";
+    public string NamePrefix { get; set; } = string.Empty;
     public BrowserEngineType? PreferredEngine { get; set; }
     public FingerprintOs? TargetOs { get; set; }
     public Guid? GroupId { get; set; }
@@ -79,7 +79,7 @@ public static class AutoProfileEngineSelector
             return core.EngineType;
         }
 
-        return BrowserEngineType.Chrome;
+        return BrowserEngineType.PortableChromium;
     }
 
     public static bool TrySelectBestAvailableCore(
