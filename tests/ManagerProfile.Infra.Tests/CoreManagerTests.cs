@@ -365,6 +365,71 @@ public sealed class CoreManagerTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task CoreManager_ReusesDownloadCache_RetainsOnExtractionError_AndRecoversOrphanDirectory()
+    {
+        var coresDir = Path.Combine(_db.TempDirectory, "cores-cache");
+        var downloadsDir = Path.Combine(coresDir, ".downloads");
+        Directory.CreateDirectory(downloadsDir);
+
+        var httpCalls = 0;
+        using var http = new HttpClient(new StubHttpHandler((_, _) =>
+        {
+            httpCalls++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        }));
+
+        var manager = new CoreManager(new CoreManagerOptions(coresDir), _db.BrowserCores, http);
+
+        // 1. Pre-seed corrupt cached zip -> extraction fails, cached file MUST be retained (never deleted before commit), 0 HTTP calls.
+        var badCachePath = Path.Combine(downloadsDir, "coccoc-156.0.0.zip");
+        await File.WriteAllBytesAsync(badCachePath, Encoding.UTF8.GetBytes("not a valid zip"));
+        await Assert.ThrowsAnyAsync<Exception>(() => manager.InstallCoreAsync(new CorePackageDescriptor
+        {
+            Name = "Cốc Cốc",
+            EngineType = BrowserEngineType.CocCoc,
+            Version = "156.0.0",
+            DownloadUrl = "https://mock.local/coccoc-156.0.0.zip",
+            ArchiveFormat = CoreArchiveFormat.Zip,
+            RelativeExecutablePath = "coccoc-browser",
+        }));
+        Assert.Equal(0, httpCalls);
+        Assert.True(File.Exists(badCachePath));
+
+        // 2. Replace with valid cached zip -> extracts, registers DB row, deletes cache file AFTER commit, still 0 HTTP calls!
+        var goodZip = CreateZip(("coccoc-browser", "#!/bin/sh\necho ok\n", Convert.ToInt32("755", 8)));
+        await File.WriteAllBytesAsync(badCachePath, goodZip);
+        var installed = await manager.InstallCoreAsync(new CorePackageDescriptor
+        {
+            Name = "Cốc Cốc",
+            EngineType = BrowserEngineType.CocCoc,
+            Version = "156.0.0",
+            DownloadUrl = "https://mock.local/coccoc-156.0.0.zip",
+            ArchiveFormat = CoreArchiveFormat.Zip,
+            RelativeExecutablePath = "coccoc-browser",
+        });
+        Assert.Equal(0, httpCalls);
+        Assert.True(File.Exists(installed.ExecutablePath));
+        Assert.False(File.Exists(badCachePath));
+
+        // 3. Orphan directory recovery: delete DB row while leaving extracted files on disk -> recovers with 0 HTTP calls & no re-extract.
+        await _db.BrowserCores.DeleteAsync(installed.Id);
+        Assert.Null(await _db.BrowserCores.GetByIdAsync(installed.Id));
+
+        var recovered = await manager.InstallCoreAsync(new CorePackageDescriptor
+        {
+            Name = "Cốc Cốc",
+            EngineType = BrowserEngineType.CocCoc,
+            Version = "156.0.0",
+            DownloadUrl = "https://mock.local/coccoc-156.0.0.zip",
+            ArchiveFormat = CoreArchiveFormat.Zip,
+            RelativeExecutablePath = "coccoc-browser",
+        });
+        Assert.Equal(0, httpCalls);
+        Assert.True(recovered.IsInstalled);
+        Assert.Equal(installed.ExecutablePath, recovered.ExecutablePath);
+    }
+
     private static byte[] CreateArArchive(params (string Name, byte[] Data)[] members)
     {
         using var ms = new MemoryStream();

@@ -76,6 +76,11 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
             args.Add("--no-sandbox");
         }
 
+        if (context.DisableSetuidSandbox)
+        {
+            args.Add("--disable-setuid-sandbox");
+        }
+
         if (context.DisableDevShmUsage)
         {
             args.Add("--disable-dev-shm-usage");
@@ -146,6 +151,12 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
 
         return args;
     }
+
+    public static bool ShouldAutoDisableSandboxOnLinux(
+        bool isLinux,
+        bool isSystemBrowser,
+        bool hasRootSuidSandbox) =>
+        isLinux && !isSystemBrowser && !hasRootSuidSandbox;
 
     private static void AddResourceLimitFlags(List<string> args, ResourceLimitConfig limits)
     {

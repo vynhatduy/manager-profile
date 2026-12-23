@@ -1102,6 +1102,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             }
 
             BrowserCore? core;
+            CancellationTokenSource? downloadCts = null;
+            var downloadCompleted = 0;
+            try
+            {
             if (_browserDependencyService is not null)
             {
                 var status = await _browserDependencyService.IsReadyAsync(profile).ConfigureAwait(false);
@@ -1111,8 +1115,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 }
                 else
                 {
-                    var downloadCts = new CancellationTokenSource();
-                    var downloadCompleted = 0;
+                    downloadCts = new CancellationTokenSource();
+                    var localCts = downloadCts;
                     _dispatchToUi(() =>
                     {
                         if (Volatile.Read(ref downloadCompleted) != 0)
@@ -1120,7 +1124,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                             return;
                         }
 
-                        DependencyDownload.Begin(row.EngineDisplayName, downloadCts);
+                        DependencyDownload.Begin(row.EngineDisplayName, localCts);
                     });
 
                     var progress = new Progress<BrowserDependencyProgress>(p =>
@@ -1132,21 +1136,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                             }
                         }));
 
-                    BrowserDependencyResult depResult;
-                    try
-                    {
-                        depResult = await _browserDependencyService.EnsureReadyAsync(profile, progress, downloadCts.Token)
-                            .ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        Interlocked.Exchange(ref downloadCompleted, 1);
-                        _dispatchToUi(() =>
-                        {
-                            DependencyDownload.Close(ownsCts: false);
-                            downloadCts.Dispose();
-                        });
-                    }
+                    var depResult = await _browserDependencyService.EnsureReadyAsync(profile, progress, localCts.Token)
+                        .ConfigureAwait(false);
 
                     if (!depResult.Success || depResult.Core is null)
                     {
@@ -1172,6 +1163,17 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     }
 
                     core = depResult.Core;
+                    _dispatchToUi(() =>
+                    {
+                        if (Volatile.Read(ref downloadCompleted) == 0)
+                        {
+                            DependencyDownload.ReportProgress(new BrowserDependencyProgress(
+                                row.EngineType,
+                                BrowserDependencyStage.Launching,
+                                0, null, null,
+                                "Đang khởi chạy trình duyệt..."));
+                        }
+                    });
                 }
             }
             else
@@ -1221,6 +1223,20 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                     ApplyFilters();
                 }
             });
+            }
+            finally
+            {
+                if (downloadCts is not null)
+                {
+                    Interlocked.Exchange(ref downloadCompleted, 1);
+                    var ctsToDispose = downloadCts;
+                    _dispatchToUi(() =>
+                    {
+                        DependencyDownload.Close(ownsCts: false);
+                        ctsToDispose.Dispose();
+                    });
+                }
+            }
         }
         catch (FileNotFoundException)
         {

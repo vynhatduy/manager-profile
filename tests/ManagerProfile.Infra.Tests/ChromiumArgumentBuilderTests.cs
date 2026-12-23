@@ -226,4 +226,26 @@ public sealed class ChromiumArgumentBuilderTests
             Environment.SetEnvironmentVariable(ChromiumLauncherOptions.DisableDevShmUsageEnvVar, prevShm);
         }
     }
+
+    [Fact]
+    public void Build_DisableSetuidSandbox_AndAutoDisableSandboxOnLinuxLogic()
+    {
+        var builder = new ChromiumArgumentBuilder();
+        var args = builder.Build(new ChromiumArgumentContext
+        {
+            EngineType = BrowserEngineType.CocCoc,
+            UserDataDir = "/tmp/udd-cc",
+            RemoteDebuggingPort = 9222,
+            DisableSandbox = true,
+            DisableSetuidSandbox = true,
+        });
+
+        Assert.Contains("--no-sandbox", args);
+        Assert.Contains("--disable-setuid-sandbox", args);
+
+        Assert.True(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: true, isSystemBrowser: false, hasRootSuidSandbox: false));
+        Assert.False(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: true, isSystemBrowser: false, hasRootSuidSandbox: true));
+        Assert.False(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: true, isSystemBrowser: true, hasRootSuidSandbox: false));
+        Assert.False(ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(isLinux: false, isSystemBrowser: false, hasRootSuidSandbox: false));
+    }
 }

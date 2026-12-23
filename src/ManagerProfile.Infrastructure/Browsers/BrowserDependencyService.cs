@@ -232,20 +232,21 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
                 };
                 var label = stage switch
                 {
-                    BrowserDependencyStage.Downloading => $"Đang tải {entry.DisplayName}...",
+                    BrowserDependencyStage.Downloading => "Đang tải xuống...",
                     BrowserDependencyStage.VerifyingChecksum => "Đang xác minh mã kiểm tra SHA-256...",
-                    BrowserDependencyStage.Extracting => "Đang giải nén gói tài nguyên...",
-                    BrowserDependencyStage.Registering => "Đang kiểm tra và đăng ký gói tài nguyên...",
+                    BrowserDependencyStage.Extracting => "Đang giải nén gói trình duyệt...",
+                    BrowserDependencyStage.Registering => "Đang đăng ký gói trình duyệt...",
                     BrowserDependencyStage.Completed => $"Hoàn tất cài đặt {entry.DisplayName}.",
                     _ => p.Message ?? "Đang xử lý...",
                 };
 
+                var isDownload = stage == BrowserDependencyStage.Downloading;
                 progress?.Report(new BrowserDependencyProgress(
                     entry.EngineType,
                     stage,
-                    p.BytesReceived,
-                    p.TotalBytes,
-                    p.Percentage,
+                    isDownload ? p.BytesReceived : 0,
+                    isDownload ? p.TotalBytes : null,
+                    isDownload ? p.Percentage : null,
                     label));
             });
 
@@ -513,7 +514,16 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             return;
         }
 
-        foreach (var helperName in new[] { "chrome_crashpad_handler", "chrome_sandbox", "chrome-sandbox" })
+        foreach (var helperName in new[]
+                 {
+                     "chrome_crashpad_handler",
+                     "chrome_sandbox",
+                     "chrome-sandbox",
+                     "coccoc-browser",
+                     "msedge",
+                     "brave",
+                     "brave-browser",
+                 })
         {
             var helperPath = Path.Combine(dir, helperName);
             if (_fileSystemProbe.FileExists(helperPath))
