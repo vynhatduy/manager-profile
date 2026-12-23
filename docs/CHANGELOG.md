@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`feat/cloud-phone-core-simulator` (2026-12-23):** Hoàn thành **Task P1 — Lõi & trình giả lập Box Cloud Phone (Giai đoạn 1: Simulator-First)**, kiến trúc đối xứng với phân hệ Antidetect Browser và sẵn sàng cắm adapter thiết bị thật ở Giai đoạn 2 mà không phải sửa DB/Core/API.
+  - **Domain Models & Contracts (`ManagerProfile.Core`):**
+    - Thêm enums `PhoneOsType` (`Android`/`iOS`), `PhoneOsSupport`, `PhoneStatus`, `PhoneProviderType` (`Simulated`/`LocalAdbBox`/`LocalIosBox`/`CloudApi`/`CustomHttp`), `PhoneInputCommandType`, `PhoneKeyEvent`, `PhoneScreenOrientation`.
+    - Thêm entities `PhoneProviderConfig` (+ `BuiltInPhoneProviders` GUID cố định & thông điệp Giai đoạn 2), `PhoneProfile`, models `PhoneProviderCapabilities`, `MobileDeviceSpec` (24 trường chung + 5 trường Android-only + 5 trường iOS-only, serialization JSON camelCase), `PhoneRuntimeSession`, `PhoneTelemetry`, `InstalledPhoneApp`, `PhoneInputCommand`, `PhoneQueryFilter`, cùng validation trong `EntityValidator`.
+    - Thêm interfaces `IMobileDeviceSpecGenerator`, `IPhoneProvider`, `IPhoneProviderRepository`, `IPhoneProfileRepository`, `IPhoneManagerService`.
+  - **Bộ sinh cấu hình thiết bị nhất quán (`MobileDeviceSpecGenerator`):**
+    - `LuhnHelper` sinh & kiểm chứng IMEI 15 số theo thuật toán Luhn.
+    - `MobileDevicePresets`: 10 thiết bị Android thật (Samsung Galaxy S22/S23/S24/A54 5G, Google Pixel 7/8/9, Xiaomi 13/14, OnePlus 12; Android 11–15) và 6 thiết bị iOS thật (iPhone 13, 14 Pro, 15, 15 Pro Max, 16 Pro, 16 Pro Max; iOS 16–18, `@3x`, đúng `ModelIdentifier` & Apple A-series/GPU).
+    - Deterministic PRNG theo seed (SHA-256 + SplitMix64), tách biệt tuyệt đối trường Android/iOS (chống ghép chéo), chặn `preferredBrand` sai OS, xử lý `Timezone`/`Locale` qua `TimezoneLocaleHelper` (không gán cứng `"UTC"`/`"en-US"`), và `ValidateConsistency` bắt đúng sai lệch.
+  - **SQLite Migration `V005AddCloudPhones` & Repositories (`ManagerProfile.Infrastructure`):**
+    - Tạo bảng `PhoneProviders` (seed sẵn 5 provider mặc định với `Simulated` bật sẵn, 4 provider Giai đoạn 2 ở trạng thái khung), `PhoneProfiles` (FK tới `PhoneProviders`, `Groups`, `Proxies`), `PhoneProfileTags` (FK tới `PhoneProfiles`, `Tags`), cùng các chỉ mục tối ưu lọc.
+    - Thêm `SqlitePhoneProviderRepository` (chặn xóa provider built-in) và `SqlitePhoneProfileRepository` (lọc kết hợp `OsType`/`ProviderId`/`GroupId`/`Status`/`Search` có `ESCAPE '\'`, hydrate `Tags`).
+  - **Trình giả lập thiết bị, PNG Renderer & Điều phối (`ManagerProfile.Infrastructure/Phones`):**
+    - `PurePngRenderer`: bộ sinh ảnh PNG 8-bit RGBA thuần C# (`ZLibStream` + CRC32 + font bitmap 5×7 tích hợp, 0 dependency Skia/X11), vẽ khung màn hình theo đúng tỷ lệ/hướng xoay, theme Android/iOS, status bar, notch/Dynamic Island, lưới icon app đã cài, thao tác gần nhất và thanh điều hướng.
+    - `SimulatedPhoneProvider`: quản lý runtime thread-safe + lưu bền vững `state.json` tại `<profiles_root>/phones/<phoneId>/`; mô phỏng vòng đời `Stopped -> Booting -> Running`, `Rebooting -> Running`, `Stop`; `GetTelemetryAsync`; app hệ thống cài sẵn theo OS (Android: Settings/Chrome/Play Store, iOS: Settings/Safari/App Store) & cài/gỡ bền vững (chặn gỡ app hệ thống); `SendInputAsync` (Tap/Swipe/Text/KeyEvent, `Rotate` xoay màn hình); `CaptureScreenAsync`; `GetEventLogAsync`.
+    - `Stage2StubPhoneProvider`: placeholder cho `LocalAdbBox`, `LocalIosBox`, `CloudApi`, `CustomHttp` trả về thông báo tiếng Việt rõ ràng (*"Nhà cung cấp này sẽ được kích hoạt ở Giai đoạn 2 (kết nối thiết bị thực tế)."*).
+    - `PhoneManagerService`: điều phối CRUD/clone/lọc/vòng đời, tự sinh tên UUID v4 khi bỏ trống, tự đồng bộ GeoIP từ Proxy (fallback `CountryToLocaleMapper`), dọn sạch thư mục `phones/<id>/` khi xóa (`force=true` dừng máy đang chạy), và `StopAllAsync()` tích hợp vào `AppServices.ShutdownAsync()` & `ManagerProfile.Node`.
+  - **Local REST API (`ManagerProfile.Api`):**
+    - Bổ sung 14 endpoints `/api/v1/phones/*` (`GET /providers`, CRUD `/`, `POST /start`, `/stop`, `/reboot`, `GET /status`, `GET /apps`, `POST /apps/install`, `POST /input`, `GET /screenshot` trả về `image/png`) với mã lỗi chuẩn `400`/`404`/`409`/`501`/`503`. Giữ các dependency Cloud Phone optional trên `LocalApiDependencies` để tương thích ngược với các test fixture cũ.
+  - **Tests:** `MobileDeviceSpecGeneratorTests`, `PhoneRepositoryAndMigrationTests`, `SimulatedPhoneProviderAndManagerTests`, `PhoneApiServerTests`, cập nhật `DatabaseMigrationTests` & `AutomationSchedulerTests` lên schema v5. Toàn bộ `ManagerProfile.sln` build `Release` **0 Warning(s), 0 Error(s)** và **393/393 tests pass** (`Core`: 185, `Desktop`: 67, `Infra`: 141).
+
 ### Fixed
 - **`fix/profile-ua-timezone-sync` (2026-12-23):** Sửa lỗi gán cứng `Timezone = "UTC"` trên profile chạy Direct và lỗi lệch phiên bản giữa `User-Agent`, `navigator.userAgentData` và `ServiceWorker`.
   - **Nguyên nhân gốc rễ:**

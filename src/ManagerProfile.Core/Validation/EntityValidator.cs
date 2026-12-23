@@ -92,6 +92,44 @@ public static class EntityValidator
         }
     }
 
+    public static void ValidatePhoneProvider(PhoneProviderConfig provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        RequireNonEmpty(provider.Name, nameof(provider.Name));
+
+        if (!Enum.IsDefined(provider.ProviderType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider.ProviderType), provider.ProviderType, "Unsupported phone provider type.");
+        }
+
+        if (!Enum.IsDefined(provider.SupportedOs))
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider.SupportedOs), provider.SupportedOs, "Unsupported phone OS support flag.");
+        }
+    }
+
+    public static void ValidatePhoneProfile(PhoneProfile phone)
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        RequireNonEmpty(phone.Name, nameof(phone.Name));
+        RequireNonEmpty(phone.DataDirectory, nameof(phone.DataDirectory));
+
+        if (phone.ProviderId == Guid.Empty)
+        {
+            throw new ArgumentException("ProviderId cannot be empty.", nameof(phone));
+        }
+
+        if (!Enum.IsDefined(phone.OsType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(phone.OsType), phone.OsType, "Unsupported phone OS type.");
+        }
+
+        if (!Enum.IsDefined(phone.Status))
+        {
+            throw new ArgumentOutOfRangeException(nameof(phone.Status), phone.Status, "Unsupported phone status.");
+        }
+    }
+
     public static void ValidateSettingKey(string key)
     {
         RequireNonEmpty(key, nameof(key));
