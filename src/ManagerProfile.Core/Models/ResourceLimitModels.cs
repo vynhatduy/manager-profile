@@ -10,6 +10,13 @@ public enum ProcessCpuPriority
     Idle = 2,
 }
 
+public enum RamOptimizationMode
+{
+    Standard = 0,
+    Balanced = 1,
+    UltraLowRam = 2,
+}
+
 public sealed record ProcessLaunchOptions(
     ProcessCpuPriority CpuPriority = ProcessCpuPriority.Normal,
     int MaxMemoryMb = 0);
@@ -72,6 +79,16 @@ public sealed class ResourceLimitConfig
     public bool LowRamMode { get; set; } = true;
     public int MaxRendererProcesses { get; set; } = 3;
     public long DiskCacheSizeBytes { get; set; } = 52_428_800;
+    public RamOptimizationMode RamOptimizationMode { get; set; } = RamOptimizationMode.Balanced;
+    public bool AutoPurgeEnabled { get; set; } = true;
+    public int AutoPurgeIntervalSeconds { get; set; } = 90;
+
+    public static int GetDefaultAutoPurgeIntervalSeconds(RamOptimizationMode mode) => mode switch
+    {
+        RamOptimizationMode.Balanced => 90,
+        RamOptimizationMode.UltraLowRam => 45,
+        _ => 0,
+    };
 
     public bool HasAnyBlockedUrls =>
         BlockImages || BlockMedia || BlockFonts ||
@@ -128,6 +145,16 @@ public sealed class ResourceLimitConfig
         if (DiskCacheSizeBytes < 0)
         {
             errors.Add("DiskCacheSizeBytes cannot be negative (use 0 for default).");
+        }
+
+        if (!Enum.IsDefined(RamOptimizationMode))
+        {
+            errors.Add($"Unsupported RAM optimization mode: '{RamOptimizationMode}'.");
+        }
+
+        if (AutoPurgeIntervalSeconds < 0)
+        {
+            errors.Add("AutoPurgeIntervalSeconds cannot be negative (use 0 to disable).");
         }
 
         return errors;

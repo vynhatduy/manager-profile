@@ -13,4 +13,5 @@ public interface IBrowserLauncher : IAsyncDisposable
     Task<IBrowserLaunchSession> LaunchAsync(BrowserLaunchRequest request, CancellationToken cancellationToken = default);
     Task<bool> StopAsync(Guid profileId, CancellationToken cancellationToken = default);
     Task StopAllAsync(CancellationToken cancellationToken = default);
+    Task<bool> PurgeMemoryAsync(Guid profileId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }

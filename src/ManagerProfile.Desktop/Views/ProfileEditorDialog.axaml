@@ -608,6 +608,26 @@
                                                     <ToggleSwitch Grid.Column="1" IsChecked="{Binding DisableGpu}" OnContent="" OffContent="" />
                                                 </Grid>
 
+                                                <StackPanel Spacing="6">
+                                                    <TextBlock Text="Chế độ tối ưu RAM" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <ComboBox ItemsSource="{Binding RamOptimizationModeOptions}"
+                                                              SelectedItem="{Binding SelectedRamOptimizationModeOption}"
+                                                              HorizontalAlignment="Stretch"
+                                                              FontSize="12" />
+                                                    <TextBlock Text="{Binding RamModeDescription}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap" />
+                                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                                                        <TextBlock Grid.Column="0" Text="Tự động giải phóng RAM định kỳ" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoPurgeEnabled}" OnContent="" OffContent="" />
+                                                    </Grid>
+                                                    <Grid ColumnDefinitions="*,110" ColumnSpacing="10" IsVisible="{Binding AutoPurgeEnabled}">
+                                                        <TextBlock Grid.Column="0" Text="Chu kỳ xả RAM (giây, 0 = tắt)" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <NumericUpDown Grid.Column="1" Value="{Binding AutoPurgeIntervalSeconds}" Minimum="0" Maximum="3600" Increment="15" FormatString="0" FontSize="12" />
+                                                    </Grid>
+                                                </StackPanel>
+
                                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                                                     <StackPanel Grid.Column="0" Spacing="4">
                                                         <TextBlock Text="Mức ưu tiên CPU" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />

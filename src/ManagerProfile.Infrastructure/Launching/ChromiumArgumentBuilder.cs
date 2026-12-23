@@ -144,7 +144,7 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
         args.Add($"--disable-features={string.Join(',', disabledFeatures.Distinct(StringComparer.Ordinal))}");
 
         var effectiveLimits = context.ResourceLimits ?? new ResourceLimitConfig();
-        AddResourceLimitFlags(args, effectiveLimits);
+        AddResourceLimitFlags(args, effectiveLimits, hasExtensions: validExtensions.Length > 0);
 
         foreach (var extra in context.ExtraArguments)
         {
@@ -188,7 +188,7 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
         bool hasRootSuidSandbox) =>
         isLinux && !isSystemBrowser && !hasRootSuidSandbox;
 
-    private static void AddResourceLimitFlags(List<string> args, ResourceLimitConfig limits)
+    private static void AddResourceLimitFlags(List<string> args, ResourceLimitConfig limits, bool hasExtensions)
     {
         if (limits.BlockImages)
         {
@@ -206,23 +206,48 @@ public sealed class ChromiumArgumentBuilder : IChromiumArgumentBuilder
             args.Add("--disable-gpu");
         }
 
-        if (limits.MaxMemoryMb > 0)
+        var jsFlags = new List<string>();
+        var explicitHeapMb = limits.MaxMemoryMb > 0 ? Math.Max(64, (int)(limits.MaxMemoryMb * 0.75)) : (int?)null;
+
+        switch (limits.RamOptimizationMode)
         {
-            var heapMb = Math.Max(64, (int)(limits.MaxMemoryMb * 0.75));
-            args.Add($"--js-flags=--max-old-space-size={heapMb}");
+            case RamOptimizationMode.Balanced:
+                jsFlags.Add($"--max-old-space-size={explicitHeapMb ?? 384}");
+                jsFlags.Add("--optimize-for-size");
+                args.Add("--process-per-site");
+                args.Add("--renderer-process-limit=2");
+                args.Add("--disk-cache-size=33554432");
+                args.Add("--media-cache-size=16777216");
+                args.Add("--enable-features=HighEfficiencyModeAvailable");
+                break;
+
+            case RamOptimizationMode.UltraLowRam:
+                jsFlags.Add($"--max-old-space-size={explicitHeapMb ?? 256}");
+                jsFlags.Add("--optimize-for-size");
+                args.Add("--process-per-site");
+                args.Add("--renderer-process-limit=1");
+                args.Add("--disable-site-isolation-trials");
+                args.Add("--disk-cache-size=20971520");
+                args.Add("--media-cache-size=10485760");
+                args.Add("--disable-extensions-file-access-check");
+                if (!hasExtensions)
+                {
+                    args.Add("--disable-extensions");
+                }
+                break;
+
+            case RamOptimizationMode.Standard:
+            default:
+                if (explicitHeapMb.HasValue)
+                {
+                    jsFlags.Add($"--max-old-space-size={explicitHeapMb.Value}");
+                }
+                break;
         }
 
-        if (limits.LowRamMode)
+        if (jsFlags.Count > 0)
         {
-            if (limits.MaxRendererProcesses > 0)
-            {
-                args.Add($"--renderer-process-limit={limits.MaxRendererProcesses}");
-            }
-
-            if (limits.DiskCacheSizeBytes > 0)
-            {
-                args.Add($"--disk-cache-size={limits.DiskCacheSizeBytes}");
-            }
+            args.Add($"--js-flags={string.Join(' ', jsFlags)}");
         }
     }
 

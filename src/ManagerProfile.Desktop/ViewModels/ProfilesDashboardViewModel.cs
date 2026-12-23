@@ -683,7 +683,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         deleteAction: RequestDeleteSingle,
                         lastStartedAt: profile.LastStartedAt,
                         needsResourcePackage: readyByEngine.TryGetValue(profile.BrowserEngine, out var engineReady) && !engineReady,
-                        copyUuidAction: CopyUuidAsync)
+                        copyUuidAction: CopyUuidAsync,
+                        purgeMemoryAction: PurgeProfileMemoryAsync)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
                         IsOverMemoryLimit = overLimit,
@@ -1072,6 +1073,73 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _dispatchToUi(() => FeedbackMessage = copied
             ? $"Đã sao chép UUID {row.UuidShortDisplay} của hồ sơ '{row.Name}'."
             : $"Không sao chép tự động được. UUID của '{row.Name}': {row.UuidText}");
+    }
+
+    public async Task PurgeProfileMemoryAsync(ProfileRowViewModel row)
+    {
+        if (!row.IsRunning)
+        {
+            return;
+        }
+
+        var beforeBytes = row.RamBytes;
+        try
+        {
+            var purged = await _browserLauncher.PurgeMemoryAsync(row.Id).ConfigureAwait(false);
+            var snap = _browserLauncher.GetProcessSnapshot(row.Id);
+            _dispatchToUi(() =>
+            {
+                if (snap is not null)
+                {
+                    row.RamBytes = snap.MemoryBytes;
+                    row.IsOverMemoryLimit = snap.IsOverMemoryLimit;
+                }
+
+                var beforeMb = beforeBytes / (1024d * 1024d);
+                var afterMb = (snap?.MemoryBytes ?? beforeBytes) / (1024d * 1024d);
+                FeedbackMessage = purged
+                    ? $"Đã giải phóng RAM cho '{row.Name}' ({beforeMb:0.0} MB → {afterMb:0.0} MB)."
+                    : $"Hồ sơ '{row.Name}' hiện không còn chạy.";
+                RecalculateCounts();
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Không thể giải phóng RAM cho '{row.Name}': {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task PurgeSelectedMemoryAsync()
+    {
+        var targets = _allRows.Where(r => r.IsSelected && r.IsRunning).ToArray();
+        if (targets.Length == 0)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Không có hồ sơ đang chạy nào được chọn.");
+            return;
+        }
+
+        var ok = 0;
+        foreach (var row in targets)
+        {
+            var purged = await _browserLauncher.PurgeMemoryAsync(row.Id).ConfigureAwait(false);
+            if (purged) ok++;
+            var snap = _browserLauncher.GetProcessSnapshot(row.Id);
+            _dispatchToUi(() =>
+            {
+                if (snap is not null)
+                {
+                    row.RamBytes = snap.MemoryBytes;
+                    row.IsOverMemoryLimit = snap.IsOverMemoryLimit;
+                }
+            });
+        }
+
+        _dispatchToUi(() =>
+        {
+            RecalculateCounts();
+            FeedbackMessage = $"Đã giải phóng RAM cho {ok}/{targets.Length} hồ sơ đang chạy.";
+        });
     }
 
     public Task ToggleProfileAsync(ProfileRowViewModel row) =>

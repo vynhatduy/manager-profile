@@ -255,6 +255,124 @@ public sealed class CdpClient : ICdpClient
         await SendCommandCoreAsync("Network.setBlockedURLs", new { urls = cleaned }, sessionId, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<int> PurgeMemoryAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsConnected)
+        {
+            return 0;
+        }
+
+        var purgedCount = 0;
+        try
+        {
+            if (!_connectedIsBrowserTarget)
+            {
+                if (await PurgeSingleSessionAsync(sessionId: null, cancellationToken).ConfigureAwait(false))
+                {
+                    purgedCount++;
+                }
+
+                return purgedCount;
+            }
+
+            var targetsResult = await SendCommandCoreAsync("Target.getTargets", new { }, sessionId: null, cancellationToken)
+                .ConfigureAwait(false);
+
+            var pageTargetIds = new List<string>();
+            if (targetsResult.ValueKind == JsonValueKind.Object &&
+                targetsResult.TryGetProperty("targetInfos", out var infos) &&
+                infos.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var info in infos.EnumerateArray())
+                {
+                    var type = ReadString(info, "type");
+                    var targetId = ReadString(info, "targetId");
+                    if (string.Equals(type, "page", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(targetId))
+                    {
+                        pageTargetIds.Add(targetId);
+                    }
+                }
+            }
+
+            foreach (var targetId in pageTargetIds)
+            {
+                if (!IsConnected || cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                try
+                {
+                    var attachResult = await SendCommandCoreAsync(
+                        "Target.attachToTarget",
+                        new { targetId, flatten = true },
+                        sessionId: null,
+                        cancellationToken).ConfigureAwait(false);
+
+                    var sessionId = ReadString(attachResult, "sessionId");
+                    if (!string.IsNullOrWhiteSpace(sessionId) &&
+                        await PurgeSingleSessionAsync(sessionId, cancellationToken).ConfigureAwait(false))
+                    {
+                        purgedCount++;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch
+                {
+                    // Target closed mid-purge; continue with remaining tabs.
+                }
+            }
+        }
+        catch
+        {
+            // Browser disconnected or closed while purging; never throw.
+        }
+
+        return purgedCount;
+    }
+
+    private async Task<bool> PurgeSingleSessionAsync(string? sessionId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SendCommandCoreAsync(
+                "Memory.forciblyPurgeJavaScriptMemory",
+                new { },
+                sessionId,
+                cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException) when (!IsConnected)
+        {
+            return false;
+        }
+        catch
+        {
+            // Fallback to HeapProfiler.collectGarbage when Memory domain is unavailable on target.
+            try
+            {
+                await SendCommandCoreAsync(
+                    "HeapProfiler.collectGarbage",
+                    new { },
+                    sessionId,
+                    cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
     private async Task<string?> EnsurePageSessionIdAsync(CancellationToken cancellationToken)
     {
         // Page-scoped domains (Emulation.*, Network.*) do not exist on Chrome's browser-level

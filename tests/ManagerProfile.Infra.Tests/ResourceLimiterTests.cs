@@ -31,7 +31,7 @@ public sealed class ResourceLimiterTests
             EngineType = BrowserEngineType.Chrome,
             UserDataDir = "/tmp/rl-default",
             RemoteDebuggingPort = 9222,
-            ResourceLimits = new ResourceLimitConfig(),
+            ResourceLimits = new ResourceLimitConfig { RamOptimizationMode = RamOptimizationMode.Standard },
         });
         Assert.DoesNotContain(defaultArgs, a => a.StartsWith("--blink-settings=", StringComparison.Ordinal));
         Assert.DoesNotContain(defaultArgs, a => a == "--mute-audio");
@@ -45,6 +45,7 @@ public sealed class ResourceLimiterTests
             RemoteDebuggingPort = 9223,
             ResourceLimits = new ResourceLimitConfig
             {
+                RamOptimizationMode = RamOptimizationMode.Standard,
                 BlockImages = true,
                 BlockMedia = true,
                 DisableGpu = true,

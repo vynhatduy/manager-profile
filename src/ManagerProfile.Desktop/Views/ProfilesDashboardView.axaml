@@ -500,6 +500,7 @@
                                                         <MenuItem Header="Sửa hồ sơ" Command="{Binding EditCommand}" />
                                                         <MenuItem Header="Nhân bản" Command="{Binding CloneCommand}" />
                                                         <MenuItem Header="Sao chép UUID" Command="{Binding CopyUuidCommand}" />
+                                                        <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeMemoryCommand}" IsEnabled="{Binding IsRunning}" />
                                                         <Separator />
                                                         <MenuItem Header="Cloud Push" Command="{Binding CloudPushCommand}" />
                                                         <MenuItem Header="Cloud Pull" Command="{Binding CloudPullCommand}" />
@@ -610,6 +611,7 @@
                                 </Border>
                                 <Button Content="Mở" Command="{Binding StartSelectedCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
                                 <Button Content="Đóng" Command="{Binding StopSelectedCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
                                 <Button Content="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
                                 <Button Content="Đồng bộ" Command="{Binding OpenWindowSyncCommand}" Padding="10,4" CornerRadius="8" FontSize="12" />
                                 <Button Content="Xóa" Command="{Binding RequestDeleteSelectedCommand}" Padding="10,4" CornerRadius="8" FontSize="12"

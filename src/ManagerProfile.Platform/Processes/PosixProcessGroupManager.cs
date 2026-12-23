@@ -168,6 +168,10 @@ public sealed class PosixProcessGroupManager : IProcessManager
             .ConfigureAwait(false);
     }
 
+    public Task<int> TrimWorkingSetAsync(int pid, CancellationToken cancellationToken = default) =>
+        // Linux/macOS rely on CDP Memory.forciblyPurgeJavaScriptMemory instead of EmptyWorkingSet.
+        Task.FromResult(0);
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)

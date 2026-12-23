@@ -128,12 +128,20 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             new("Nhàn rỗi (Idle)", ProcessCpuPriority.Idle),
         ];
 
+        RamOptimizationModeOptions =
+        [
+            new("Tiêu chuẩn", RamOptimizationMode.Standard),
+            new("Cân bằng (Khuyên dùng)", RamOptimizationMode.Balanced),
+            new("Siêu tiết kiệm", RamOptimizationMode.UltraLowRam),
+        ];
+
         _selectedEngineOption = EngineOptions.First(o => o.Value == BrowserEngineType.Chrome);
         _selectedOsOption = OsOptions[0];
         _selectedQuickProxyTypeOption = QuickProxyTypeOptions[0];
         _selectedWebRtcOption = WebRtcPolicyOptions[0];
         _selectedCookieFormatOption = CookieFormatOptions[0];
         _selectedCpuPriorityOption = CpuPriorityOptions[0];
+        _selectedRamOptimizationModeOption = RamOptimizationModeOptions[1]; // Balanced default
     }
 
     public event EventHandler<DrawerSection>? SectionRequested;
@@ -148,6 +156,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     public IReadOnlyList<int> DeviceMemoryOptions { get; }
     public IReadOnlyList<FilterOption<CookieFormat>> CookieFormatOptions { get; }
     public IReadOnlyList<FilterOption<ProcessCpuPriority>> CpuPriorityOptions { get; }
+    public IReadOnlyList<FilterOption<RamOptimizationMode>> RamOptimizationModeOptions { get; }
 
     public ObservableCollection<FilterOption<Guid?>> GroupOptions { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> ProxyOptions { get; } = [];
@@ -357,6 +366,35 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     private int _maxMemoryMb;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RamModeDescription))]
+    private FilterOption<RamOptimizationMode> _selectedRamOptimizationModeOption;
+
+    [ObservableProperty]
+    private bool _autoPurgeEnabled = true;
+
+    [ObservableProperty]
+    private int _autoPurgeIntervalSeconds = 90;
+
+    public string RamModeDescription => SelectedRamOptimizationModeOption.Value switch
+    {
+        RamOptimizationMode.Standard => "Không giới hạn tiến trình renderer hay cache (tốn RAM nhất, mượt tối đa).",
+        RamOptimizationMode.UltraLowRam => "Siêu tiết kiệm (~250–400 MB/profile): tối đa 1 renderer, cache 20 MB, tắt extension nếu không gắn.",
+        _ => "Cân bằng (~350–550 MB/profile): tối đa 2 renderer, Memory Saver, V8 heap 384 MB, cache 32 MB.",
+    };
+
+    partial void OnSelectedRamOptimizationModeOptionChanged(FilterOption<RamOptimizationMode> value)
+    {
+        if (_suppressEngineSideEffects || value is null)
+        {
+            return;
+        }
+
+        var defaultInterval = ResourceLimitConfig.GetDefaultAutoPurgeIntervalSeconds(value.Value);
+        AutoPurgeIntervalSeconds = defaultInterval;
+        AutoPurgeEnabled = defaultInterval > 0;
+    }
 
     public int NameLength => (Name ?? string.Empty).Length;
     public string NameCounterText => $"{NameLength}/{MaxNameLength}";
@@ -1453,6 +1491,19 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         SelectedCpuPriorityOption = CpuPriorityOptions.FirstOrDefault(o => o.Value == limits.CpuPriority)
             ?? CpuPriorityOptions[0];
         MaxMemoryMb = Math.Max(0, limits.MaxMemoryMb);
+        var prevSuppress = _suppressEngineSideEffects;
+        _suppressEngineSideEffects = true;
+        try
+        {
+            SelectedRamOptimizationModeOption = RamOptimizationModeOptions.FirstOrDefault(o => o.Value == limits.RamOptimizationMode)
+                ?? RamOptimizationModeOptions[1];
+            AutoPurgeEnabled = limits.AutoPurgeEnabled;
+            AutoPurgeIntervalSeconds = Math.Max(0, limits.AutoPurgeIntervalSeconds);
+        }
+        finally
+        {
+            _suppressEngineSideEffects = prevSuppress;
+        }
     }
 
     private ResourceLimitConfig BuildResourceLimitsFromFields()
@@ -1471,6 +1522,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             BlockedUrlPatterns = patterns,
             CpuPriority = SelectedCpuPriorityOption.Value,
             MaxMemoryMb = MaxMemoryMb,
+            RamOptimizationMode = SelectedRamOptimizationModeOption.Value,
+            AutoPurgeEnabled = AutoPurgeEnabled,
+            AutoPurgeIntervalSeconds = Math.Max(0, AutoPurgeIntervalSeconds),
         };
     }
 

@@ -123,6 +123,78 @@ public sealed class WindowsJobObjectProcessManager : IProcessManager
         await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
+    public Task<int> TrimWorkingSetAsync(int pid, CancellationToken cancellationToken = default)
+    {
+        if (!OperatingSystem.IsWindows() || pid <= 0 || cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromResult(0);
+        }
+
+        return Task.FromResult(TrimWorkingSetWindows(pid));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private int TrimWorkingSetWindows(int pid)
+    {
+        const uint ProcessQueryInformation = 0x0400;
+        const uint ProcessSetQuota = 0x0100;
+
+        var targetPids = new HashSet<int> { pid };
+        var matchingEntry = _entries.Values.FirstOrDefault(e => e.Handle.ProcessId == pid);
+        if (matchingEntry is not null && !matchingEntry.JobHandle.IsInvalid && !matchingEntry.JobHandle.IsClosed)
+        {
+            try
+            {
+                foreach (var childPid in QueryJobProcessIds(matchingEntry.JobHandle))
+                {
+                    if (childPid > 0)
+                    {
+                        targetPids.Add(childPid);
+                    }
+                }
+            }
+            catch
+            {
+                // Still attempt trimming the root pid.
+            }
+        }
+
+        var trimmed = 0;
+        foreach (var targetPid in targetPids)
+        {
+            var handle = IntPtr.Zero;
+            try
+            {
+                handle = OpenProcess(ProcessQueryInformation | ProcessSetQuota, bInheritHandle: false, targetPid);
+                if (handle != IntPtr.Zero && EmptyWorkingSet(handle))
+                {
+                    trimmed++;
+                }
+            }
+            catch
+            {
+                // Ignore processes that exited or denied access.
+            }
+            finally
+            {
+                if (handle != IntPtr.Zero)
+                {
+                    try { WindowsJobObjectNative.CloseHandle(handle); } catch { }
+                }
+            }
+        }
+
+        return trimmed;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [SupportedOSPlatform("windows")]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    [SupportedOSPlatform("windows")]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
