@@ -19,10 +19,21 @@
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
                 <Grid ColumnDefinitions="2*,*,Auto,Auto" ColumnSpacing="10">
-                    <TextBox Grid.Column="0"
-                             Text="{Binding ExtensionPathInput}"
-                             Watermark="Đường dẫn thư mục Extension đã giải nén (đọc manifest.json)"
-                             FontSize="12" />
+                    <Grid Grid.Column="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding ExtensionPathInput}"
+                                 IsReadOnly="True"
+                                 CornerRadius="10"
+                                 Watermark="Nhấn 'Chọn thư mục...' (chứa manifest.json)"
+                                 FontSize="12" />
+                        <Button Grid.Column="1"
+                                Content="Chọn thư mục..."
+                                Command="{Binding BrowseExtensionFolderCommand}"
+                                Padding="10,6"
+                                CornerRadius="10"
+                                MinHeight="36"
+                                FontSize="12" />
+                    </Grid>
                     <TextBox Grid.Column="1"
                              Text="{Binding NameOverrideInput}"
                              Watermark="Tên tùy chỉnh (không bắt buộc)"

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`feat/ui-folder-picker-rounded-inputs` (2026-12-23):** Bắt buộc chọn thư mục qua hộp thoại native (khóa nhập text thường) cho toàn bộ ô đường dẫn thư mục local và bo góc đồng bộ cho các ô nhập.
+  - **Folder picker bắt buộc (`IsReadOnly="True"` + nút `Chọn thư mục...`):** Áp dụng cho `FirstRunSetupDialog.axaml` (thư mục lưu Profile), `SettingsView.axaml` / `SettingsViewModel` (thư mục hồ sơ & thư mục gói tài nguyên trình duyệt) và `ExtensionsView.axaml` / `ExtensionsViewModel` (thư mục Extension). Wire `StorageProvider.OpenFolderPickerAsync` trong `App.axaml.cs`.
+  - **Bo góc đồng bộ (`App.axaml`):** Tăng `CornerRadius="10"` cho `TextBox` (kèm `Padding="11,7"`), `ComboBox`, `NumericUpDown`, `Button.primary` và các nút `Chọn thư mục...`.
+  - **Test:** `Task48UiRedesignTests.FolderPickers_UpdateExtensionAndSettingsPathsWithoutTyping`.
+
 ### Fixed
 - **`fix/lzma2-dictionary-limit` (2026-12-23):** Nới giới hạn từ điển LZMA2 của `SharpCompress 0.50.12` lên tối thiểu `256 MiB` khi giải nén `.deb` / `.tar.xz`.
   - **Nguyên nhân gốc rễ:** `SharpCompress 0.50.12` giới hạn mặc định `SharpCompress.Common.DictionarySizeLimits.Lzma2` ở `64 MiB`, khiến các gói `.deb` (`data.tar.xz`) / `.tar.xz` dùng từ điển `64 MiB+` ném lỗi giới hạn khi giải nén.

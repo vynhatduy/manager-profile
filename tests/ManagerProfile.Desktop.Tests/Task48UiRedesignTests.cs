@@ -468,6 +468,39 @@ public sealed class Task48UiRedesignTests : IDisposable
         connFactory.ClearPools();
     }
 
+    [Fact]
+    public async Task FolderPickers_UpdateExtensionAndSettingsPathsWithoutTyping()
+    {
+        var dbPath = Path.Combine(_tempRoot, "pickers.db");
+        var connFactory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        await new DatabaseMigrator(connFactory).InitializeAsync();
+
+        var settings = new SqliteAppSettingsRepository(connFactory);
+        var extensions = new SqliteExtensionRepository(connFactory);
+        var profiles = new SqliteProfileRepository(connFactory);
+
+        var settingsVm = new SettingsViewModel(
+            settings,
+            defaultProfilesDir: "/default/profiles",
+            defaultCoresDir: "/default/cores",
+            profilesFolderPicker: () => Task.FromResult<string?>("/picked/profiles"),
+            coresFolderPicker: () => Task.FromResult<string?>("/picked/cores"));
+
+        await settingsVm.BrowseProfilesDirectoryCommand.ExecuteAsync(null);
+        await settingsVm.BrowseCoresDirectoryCommand.ExecuteAsync(null);
+        Assert.Equal("/picked/profiles", settingsVm.ProfilesDirectory);
+        Assert.Equal("/picked/cores", settingsVm.CoresDirectory);
+
+        var extVm = new ExtensionsViewModel(
+            extensions,
+            profiles,
+            folderPicker: () => Task.FromResult<string?>("/picked/extension"));
+        await extVm.BrowseExtensionFolderCommand.ExecuteAsync(null);
+        Assert.Equal("/picked/extension", extVm.ExtensionPathInput);
+
+        connFactory.ClearPools();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using ManagerProfile.Core.Models;
@@ -76,7 +77,8 @@ public partial class App : Application
             var extensionsVm = new ExtensionsViewModel(
                 services.Extensions,
                 services.Profiles,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                folderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục Extension đã giải nén"));
 
             var automationVm = new AutomationViewModel(
                 services.ScheduledJobs,
@@ -94,7 +96,9 @@ public partial class App : Application
                 onThemeChanged: isDark => viewModel?.ApplyTheme(isDark),
                 onTilingOptionsChanged: dashboard.ApplyTilingOptions,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
-                cloudSyncService: services.CloudSync);
+                cloudSyncService: services.CloudSync,
+                profilesFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục lưu hồ sơ"),
+                coresFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục gói tài nguyên trình duyệt"));
 
             viewModel = new MainWindowViewModel(
                 services.SqliteOptions.DatabasePath,
@@ -135,6 +139,22 @@ public partial class App : Application
 
     private void OnThemeChanged(object? sender, bool isDarkTheme) =>
         RequestedThemeVariant = isDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
+
+    private static async Task<string?> PickFolderAsync(MainWindow? owner, string title)
+    {
+        if (owner is null)
+        {
+            return null;
+        }
+
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+        }).ConfigureAwait(true);
+
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
 
     private static async Task InitializeServicesAsync(
         IClassicDesktopStyleApplicationLifetime desktop,

@@ -41,13 +41,16 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBox Grid.Column="0"
                                  Text="{Binding SelectedPath}"
-                                 Watermark="/duong/dan/toi/profiles"
+                                 IsReadOnly="True"
+                                 CornerRadius="10"
+                                 Watermark="Nhấn 'Chọn thư mục...' để chọn nơi lưu Profile"
                                  FontSize="12" />
                         <Button Grid.Column="1"
                                 Content="Chọn thư mục..."
                                 Command="{Binding BrowseFolderCommand}"
                                 Padding="12,6"
-                                CornerRadius="6"
+                                CornerRadius="10"
+                                MinHeight="36"
                                 FontSize="12" />
                     </Grid>
                     <Button Content="Dùng đường dẫn mặc định gợi ý"

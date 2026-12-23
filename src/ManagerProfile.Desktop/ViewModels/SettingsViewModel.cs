@@ -28,6 +28,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly Action<bool>? _onThemeChanged;
     private readonly Action<WindowLayoutOptions>? _onTilingOptionsChanged;
     private readonly Action<Action> _dispatchToUi;
+    private readonly Func<Task<string?>>? _profilesFolderPicker;
+    private readonly Func<Task<string?>>? _coresFolderPicker;
 
     public SettingsViewModel(
         IAppSettingsRepository settingsRepository,
@@ -36,7 +38,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Action<bool>? onThemeChanged = null,
         Action<WindowLayoutOptions>? onTilingOptionsChanged = null,
         Action<Action>? dispatchToUi = null,
-        ICloudSyncService? cloudSyncService = null)
+        ICloudSyncService? cloudSyncService = null,
+        Func<Task<string?>>? profilesFolderPicker = null,
+        Func<Task<string?>>? coresFolderPicker = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
@@ -47,6 +51,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _onThemeChanged = onThemeChanged;
         _onTilingOptionsChanged = onTilingOptionsChanged;
         _dispatchToUi = dispatchToUi ?? (action => action());
+        _profilesFolderPicker = profilesFolderPicker;
+        _coresFolderPicker = coresFolderPicker;
 
         ThemeOptions =
         [
@@ -115,6 +121,58 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _feedbackMessage = string.Empty;
+
+    [RelayCommand]
+    public async Task BrowseProfilesDirectoryAsync()
+    {
+        if (_profilesFolderPicker is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var picked = await _profilesFolderPicker().ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(picked))
+            {
+                _dispatchToUi(() =>
+                {
+                    ProfilesDirectory = picked;
+                    FeedbackMessage = $"Đã chọn thư mục hồ sơ: {picked}";
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ValidationError = $"Không thể mở hộp thoại chọn thư mục: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task BrowseCoresDirectoryAsync()
+    {
+        if (_coresFolderPicker is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var picked = await _coresFolderPicker().ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(picked))
+            {
+                _dispatchToUi(() =>
+                {
+                    CoresDirectory = picked;
+                    FeedbackMessage = $"Đã chọn thư mục gói tài nguyên: {picked}";
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ValidationError = $"Không thể mở hộp thoại chọn thư mục: {ex.Message}");
+        }
+    }
 
     // Cloud Sync settings
     [ObservableProperty]

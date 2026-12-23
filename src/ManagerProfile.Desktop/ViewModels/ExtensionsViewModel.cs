@@ -52,11 +52,13 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
     private readonly IExtensionRepository _extensionRepository;
     private readonly IProfileRepository _profileRepository;
     private readonly Action<Action> _dispatchToUi;
+    private readonly Func<Task<string?>>? _folderPicker;
 
     public ExtensionsViewModel(
         IExtensionRepository extensionRepository,
         IProfileRepository profileRepository,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        Func<Task<string?>>? folderPicker = null)
     {
         ArgumentNullException.ThrowIfNull(extensionRepository);
         ArgumentNullException.ThrowIfNull(profileRepository);
@@ -64,6 +66,7 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
         _extensionRepository = extensionRepository;
         _profileRepository = profileRepository;
         _dispatchToUi = dispatchToUi ?? (action => action());
+        _folderPicker = folderPicker;
     }
 
     public ObservableCollection<ExtensionRowViewModel> Extensions { get; } = [];
@@ -85,6 +88,32 @@ public sealed partial class ExtensionsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _feedbackMessage = string.Empty;
+
+    [RelayCommand]
+    public async Task BrowseExtensionFolderAsync()
+    {
+        if (_folderPicker is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var picked = await _folderPicker().ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(picked))
+            {
+                _dispatchToUi(() =>
+                {
+                    ExtensionPathInput = picked;
+                    FeedbackMessage = $"Đã chọn thư mục: {picked}";
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Không thể mở hộp thoại chọn thư mục: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     public async Task LoadAsync()
