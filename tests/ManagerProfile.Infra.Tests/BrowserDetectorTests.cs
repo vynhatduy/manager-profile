@@ -55,6 +55,26 @@ public sealed class BrowserDetectorTests : IAsyncLifetime
         Assert.False(cocCoc.IsCustomPath);
     }
 
+    [Theory]
+    [InlineData("/usr/bin/coccoc-browser-stable")]
+    [InlineData("/usr/bin/coccoc-browser")]
+    [InlineData("/opt/coccoc/browser/coccoc-browser")]
+    public async Task DetectAsync_Linux_FindsCocCocStandardPaths(string cocCocPath)
+    {
+        var probe = new FakeFileSystemProbe(files: [cocCocPath]);
+        var versions = new FakeVersionReader(new Dictionary<string, string?>
+        {
+            [cocCocPath] = "156.0.8078.102",
+        });
+
+        var detector = new BrowserDetector(_db.Settings, _db.BrowserCores, probe, versions, PlatformKind.Linux);
+        var result = await detector.DetectAsync(BrowserEngineType.CocCoc);
+
+        Assert.True(result.IsFound);
+        Assert.Equal(cocCocPath, result.ExecutablePath);
+        Assert.Equal("156.0.8078.102", result.Version);
+    }
+
     [Fact]
     public async Task DetectAllAsync_Windows_FindsAllFourBrowsers()
     {

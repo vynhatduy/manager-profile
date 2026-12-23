@@ -127,38 +127,6 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
         return map.Values.ToArray();
     }
 
-    public static string GetUnsupportedPlatformMessage(BrowserEngineType engineType, string runtimeId)
-    {
-        if (engineType == BrowserEngineType.CocCoc &&
-            runtimeId.StartsWith("linux", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Cốc Cốc hiện chưa có bản chính thức cho Linux. Vui lòng chọn Lõi Chromium nhẹ, Chrome, Brave hoặc Edge.";
-        }
-
-        var displayName = BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType);
-        return $"Chưa có gói tài nguyên tải tự động cho {displayName} trên nền tảng '{runtimeId}'. Hãy cài {displayName} trên máy rồi mở lại hồ sơ, hoặc chọn trình duyệt khác.";
-    }
-
-    public static string GetUnsupportedPlatformBadge(string runtimeId)
-    {
-        if (runtimeId.StartsWith("linux", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Không hỗ trợ Linux";
-        }
-
-        if (runtimeId.StartsWith("osx", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Không hỗ trợ macOS";
-        }
-
-        if (runtimeId.StartsWith("win", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Không hỗ trợ Windows";
-        }
-
-        return $"Không hỗ trợ {runtimeId}";
-    }
-
     public static IReadOnlyList<BrowserDependencyEntry> CreateBuiltInDefaults() =>
     [
         // Google Chrome official installers
@@ -178,7 +146,7 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
             PackageKind: BrowserDependencyPackageKind.PortableArchive,
             RelativeExecutablePath: "chrome"),
 
-        // Brave Browser official installers
+        // Brave Browser official installers + Linux portable zip
         new(BrowserEngineType.Brave, "win-x64", "Brave Browser", "stable",
             "https://laptop-updates.brave.com/latest/winx64",
             PackageKind: BrowserDependencyPackageKind.Installer),
@@ -188,8 +156,13 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
         new(BrowserEngineType.Brave, "osx-x64", "Brave Browser", "stable",
             "https://laptop-updates.brave.com/latest/osx",
             PackageKind: BrowserDependencyPackageKind.Installer),
+        new(BrowserEngineType.Brave, "linux-x64", "Brave Browser (Portable)", "1.101.68",
+            "https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser-1.101.68-linux-amd64.zip",
+            ArchiveFormat: CoreArchiveFormat.Zip,
+            PackageKind: BrowserDependencyPackageKind.PortableArchive,
+            RelativeExecutablePath: "brave"),
 
-        // Microsoft Edge official installers
+        // Microsoft Edge official installers + Linux portable .deb
         new(BrowserEngineType.Edge, "win-x64", "Microsoft Edge", "stable",
             "https://c2rsetup.officeapps.live.com/c2r/downloadEdge.aspx?platform=Default&source=EdgeStablePage&Channel=Stable&language=en",
             PackageKind: BrowserDependencyPackageKind.Installer),
@@ -199,8 +172,13 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
         new(BrowserEngineType.Edge, "osx-x64", "Microsoft Edge", "stable",
             "https://go.microsoft.com/fwlink/?linkid=2093504",
             PackageKind: BrowserDependencyPackageKind.Installer),
+        new(BrowserEngineType.Edge, "linux-x64", "Microsoft Edge (Portable)", "155.0.4283.62-1",
+            "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_155.0.4283.62-1_amd64.deb",
+            ArchiveFormat: CoreArchiveFormat.Deb,
+            PackageKind: BrowserDependencyPackageKind.PortableArchive,
+            RelativeExecutablePath: "opt/microsoft/msedge/msedge"),
 
-        // Cốc Cốc official installers
+        // Cốc Cốc official installers + Linux portable .deb
         new(BrowserEngineType.CocCoc, "win-x64", "Cốc Cốc", "stable",
             "https://files.coccoc.com/browser/coccoc_standalone_vi.exe",
             PackageKind: BrowserDependencyPackageKind.Installer),
@@ -210,6 +188,11 @@ public sealed class DefaultBrowserDependencyCatalog : IBrowserDependencyCatalog
         new(BrowserEngineType.CocCoc, "osx-x64", "Cốc Cốc", "stable",
             "https://files.coccoc.com/browser/mac/coccoc.dmg",
             PackageKind: BrowserDependencyPackageKind.Installer),
+        new(BrowserEngineType.CocCoc, "linux-x64", "Cốc Cốc (Portable)", "156.0.8078.102-1",
+            "https://browser-linux.coccoc.com/deb/pool/main/coccoc-browser-stable_156.0.8078.102-1_amd64.deb",
+            ArchiveFormat: CoreArchiveFormat.Deb,
+            PackageKind: BrowserDependencyPackageKind.PortableArchive,
+            RelativeExecutablePath: "opt/coccoc/browser/coccoc-browser"),
 
         // Portable Chromium (adryfish/fingerprint-chromium pinned with verified SHA-256 digests)
         new(BrowserEngineType.PortableChromium, "linux-x64", "Portable Chromium", "148.0.7778.215",

@@ -398,7 +398,7 @@ public sealed class Task48UiRedesignTests : IDisposable
     }
 
     [Fact]
-    public async Task UnsupportedEngine_CocCocOnLinux_DoesNotOpenDownloadDialog_AndShowsUnsupportedBadgeInEditor()
+    public async Task CocCoc_OnLinux_IsSupported_DownloadsOnStart_AndHandlesFailureWithoutCrash()
     {
         var dbPath = Path.Combine(_tempRoot, "coccoc-ui.db");
         var profilesDir = Path.Combine(_tempRoot, "profiles-cc-ui");
@@ -416,9 +416,7 @@ public sealed class Task48UiRedesignTests : IDisposable
         var settings = new SqliteAppSettingsRepository(connFactory);
         var storage = new ProfileStorageService(new ProfileStorageOptions(profilesDir), profiles, extensions);
         var launcher = new RecordingLauncher();
-        const string unsupportedMsg = "Cốc Cốc hiện chưa có bản chính thức cho Linux. Vui lòng chọn Lõi Chromium nhẹ, Chrome, Brave hoặc Edge.";
         var deps = new FakeDependencyService();
-        deps.UnsupportedEngines[BrowserEngineType.CocCoc] = unsupportedMsg;
 
         var profile = await profiles.CreateAsync(new Profile
         {
@@ -435,27 +433,37 @@ public sealed class Task48UiRedesignTests : IDisposable
 
         await dashboard.LoadAsync();
         var row = dashboard.FilteredProfiles.Single(r => r.Id == profile.Id);
+        Assert.True(row.NeedsResourcePackage);
+
+        // Start downloads Cốc Cốc and launches cleanly without any unsupported-OS block.
+        await dashboard.StartProfileAsync(row);
+        Assert.Equal([BrowserEngineType.CocCoc], deps.EnsureReadyEngines);
+        Assert.Equal(1, launcher.LaunchCount);
+        Assert.Equal(ProfileStatus.Running, row.Status);
         Assert.False(row.NeedsResourcePackage);
 
-        await dashboard.StartProfileAsync(row);
-        Assert.False(dashboard.DependencyDownload.IsOpen);
-        Assert.Empty(deps.EnsureReadyEngines);
-        Assert.Equal(0, launcher.LaunchCount);
-        Assert.Equal(ProfileStatus.Error, row.Status);
-        Assert.True(dashboard.HasLaunchError);
-        Assert.Equal(unsupportedMsg, dashboard.LaunchErrorDetails);
-
-        // Editor exposes unsupported status + OS badge without throwing.
+        // Editor exposes readiness hint cleanly without blocking CocCoc.
         var editor = new ProfileEditorViewModel(
             profiles, groups, tags, proxies, cores, extensions, settings, storage,
             new FingerprintGenerator(),
             browserDependencyService: deps);
         await editor.OpenForEditAsync(profile.Id);
         await Task.Delay(50);
-        Assert.False(editor.IsEngineReady);
-        Assert.False(editor.IsEngineSupportedOnCurrentOs);
-        Assert.Contains("Không hỗ trợ", editor.EngineUnsupportedBadge, StringComparison.Ordinal);
-        Assert.Equal(unsupportedMsg, editor.EngineReadinessHint);
+        Assert.True(editor.IsEngineReady);
+
+        // Failure case never crashes and surfaces full error details cleanly.
+        var failDeps = new FakeDependencyService { FailMessage = "Tải Cốc Cốc thất bại (HTTP 404)." };
+        using var failDashboard = new ProfilesDashboardViewModel(
+            profiles, groups, tags, proxies, cores, extensions, storage, new RecordingLauncher(),
+            settingsRepository: settings,
+            fingerprintGenerator: new FingerprintGenerator(),
+            browserDependencyService: failDeps);
+        await failDashboard.LoadAsync();
+        var failRow = failDashboard.FilteredProfiles.Single(r => r.Id == profile.Id);
+        await failDashboard.StartProfileAsync(failRow);
+        Assert.False(failDashboard.DependencyDownload.IsOpen);
+        Assert.True(failDashboard.HasLaunchError);
+        Assert.Equal("Tải Cốc Cốc thất bại (HTTP 404).", failDashboard.LaunchErrorDetails);
 
         connFactory.ClearPools();
     }
@@ -471,7 +479,6 @@ public sealed class Task48UiRedesignTests : IDisposable
     private sealed class FakeDependencyService : IBrowserDependencyService
     {
         public HashSet<BrowserEngineType> ReadyEngines { get; } = [];
-        public Dictionary<BrowserEngineType, string> UnsupportedEngines { get; } = [];
         public List<BrowserEngineType> EnsureReadyEngines { get; } = [];
         public string? FailMessage { get; init; }
 
@@ -481,12 +488,6 @@ public sealed class Task48UiRedesignTests : IDisposable
         public Task<BrowserDependencyStatus> IsEngineReadyAsync(
             BrowserEngineType engineType, Guid? preferredCoreId = null, CancellationToken ct = default)
         {
-            if (UnsupportedEngines.TryGetValue(engineType, out var unsupportedMsg))
-            {
-                return Task.FromResult(new BrowserDependencyStatus(
-                    false, engineType, null, false, unsupportedMsg));
-            }
-
             var ready = ReadyEngines.Contains(engineType);
             return Task.FromResult(new BrowserDependencyStatus(
                 ready,

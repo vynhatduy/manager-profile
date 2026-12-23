@@ -222,12 +222,12 @@ public sealed class BrowserDependencyServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CocCoc_OnLinux_ReturnsUnsupportedWithoutThrowing_AndCatalogCrashIsCaughtSafely()
+    public async Task CocCoc_Edge_Brave_OnLinux_AreSupportedPortablePackages_AndParsersAndErrorGuardsWork()
     {
-        var dbPath = Path.Combine(_tempRoot, "coccoc-linux.db");
-        var coresDir = Path.Combine(_tempRoot, "cores-cc");
-        var profilesDir = Path.Combine(_tempRoot, "profiles-cc");
-        var downloadsDir = Path.Combine(_tempRoot, "downloads-cc");
+        var dbPath = Path.Combine(_tempRoot, "linux-all.db");
+        var coresDir = Path.Combine(_tempRoot, "cores-all");
+        var profilesDir = Path.Combine(_tempRoot, "profiles-all");
+        var downloadsDir = Path.Combine(_tempRoot, "downloads-all");
         Directory.CreateDirectory(coresDir);
         Directory.CreateDirectory(profilesDir);
 
@@ -243,30 +243,64 @@ public sealed class BrowserDependencyServiceTests : IDisposable
         using var http = new HttpClient(new CountingStatusHandler(HttpStatusCode.NotFound));
         var coreManager = new CoreManager(new CoreManagerOptions(coresDir), cores, http);
 
-        // 1. Catalog explicitly has no linux-x64 download entry for Cốc Cốc.
-        var linuxEntry = await catalog.ResolveAsync(BrowserEngineType.CocCoc, "linux-x64");
-        Assert.Null(linuxEntry);
+        // 1. All three engines now have Linux portable packages in the catalog.
+        var brave = await catalog.ResolveAsync(BrowserEngineType.Brave, "linux-x64");
+        Assert.NotNull(brave);
+        Assert.Equal(BrowserDependencyPackageKind.PortableArchive, brave!.PackageKind);
+        Assert.Equal(CoreArchiveFormat.Zip, brave.ArchiveFormat);
+        Assert.EndsWith(".zip", brave.DownloadUrl, StringComparison.OrdinalIgnoreCase);
 
+        var edge = await catalog.ResolveAsync(BrowserEngineType.Edge, "linux-x64");
+        Assert.NotNull(edge);
+        Assert.Equal(BrowserDependencyPackageKind.PortableArchive, edge!.PackageKind);
+        Assert.Equal(CoreArchiveFormat.Deb, edge.ArchiveFormat);
+        Assert.EndsWith(".deb", edge.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("opt/microsoft/msedge/msedge", edge.RelativeExecutablePath);
+
+        var cocCoc = await catalog.ResolveAsync(BrowserEngineType.CocCoc, "linux-x64");
+        Assert.NotNull(cocCoc);
+        Assert.Equal(BrowserDependencyPackageKind.PortableArchive, cocCoc!.PackageKind);
+        Assert.Equal(CoreArchiveFormat.Deb, cocCoc.ArchiveFormat);
+        Assert.EndsWith(".deb", cocCoc.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("opt/coccoc/browser/coccoc-browser", cocCoc.RelativeExecutablePath);
+
+        // 2. Dynamic fallback parsers work offline.
+        const string edgeIndex = """
+            Package: microsoft-edge-beta
+            Version: 156.0.0.1-1
+            Filename: pool/main/m/microsoft-edge-beta/microsoft-edge-beta_156.0.0.1-1_amd64.deb
+
+            Package: microsoft-edge-stable
+            Version: 155.0.4283.62-1
+            Filename: pool/main/m/microsoft-edge-stable/microsoft-edge-stable_155.0.4283.62-1_amd64.deb
+            """;
+        var parsedEdge = BrowserDependencyService.ParseEdgePackagesIndex(edge, edgeIndex);
+        Assert.NotNull(parsedEdge);
+        Assert.Equal("155.0.4283.62-1", parsedEdge!.Version);
+        Assert.Equal("https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_155.0.4283.62-1_amd64.deb", parsedEdge.DownloadUrl);
+
+        const string cocCocHtml = """
+            <a href="coccoc-browser-stable_154.0.8037.106-1_amd64.deb">old</a>
+            <a href="coccoc-browser-stable_156.0.8078.102-1_amd64.deb">new</a>
+            """;
+        var parsedCocCoc = BrowserDependencyService.ParseCocCocPoolIndex(cocCoc, cocCocHtml);
+        Assert.NotNull(parsedCocCoc);
+        Assert.Equal("156.0.8078.102-1", parsedCocCoc!.Version);
+        Assert.Equal("https://browser-linux.coccoc.com/deb/pool/main/coccoc-browser-stable_156.0.8078.102-1_amd64.deb", parsedCocCoc.DownloadUrl);
+
+        // 3. On Linux, IsEngineReadyAsync marks CocCoc as downloadable (RequiresDownload = true).
         var service = new BrowserDependencyService(catalog, coreManager, new NoOpDetector(), cores, storage, http, downloadsDirectory: downloadsDir);
+        var cocCocStatus = await service.IsEngineReadyAsync(BrowserEngineType.CocCoc);
+        Assert.False(cocCocStatus.IsReady);
+        Assert.True(cocCocStatus.RequiresDownload);
+
+        // 4. Unexpected exception thrown by catalog must never escape EnsureReadyAsync or IsEngineReadyAsync.
         var cocCocProfile = await profiles.CreateAsync(new Profile
         {
             Name = "CocCoc Linux",
             BrowserEngine = BrowserEngineType.CocCoc,
             UserDataDir = storage.GetUserDataDirectory(Guid.NewGuid(), BrowserEngineType.CocCoc),
         });
-
-        var status = await service.IsEngineReadyAsync(BrowserEngineType.CocCoc);
-        Assert.False(status.IsReady);
-        Assert.False(status.RequiresDownload);
-        Assert.Contains("Cốc Cốc hiện chưa có bản chính thức cho Linux", status.Message, StringComparison.Ordinal);
-
-        var ensure = await service.EnsureReadyAsync(cocCocProfile);
-        Assert.False(ensure.Success);
-        Assert.False(ensure.Status.IsReady);
-        Assert.False(ensure.Status.RequiresDownload);
-        Assert.Contains("Cốc Cốc hiện chưa có bản chính thức cho Linux", ensure.Message, StringComparison.Ordinal);
-
-        // 2. Unexpected exception thrown by catalog must never escape EnsureReadyAsync or IsEngineReadyAsync.
         var throwingService = new BrowserDependencyService(new ThrowingCatalog(), coreManager, new NoOpDetector(), cores, storage, http, downloadsDirectory: downloadsDir);
         var errStatus = await throwingService.IsEngineReadyAsync(BrowserEngineType.CocCoc);
         Assert.False(errStatus.IsReady);

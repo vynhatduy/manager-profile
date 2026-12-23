@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`fix/linux-support-coccoc-edge-brave` (2026-12-23):** Khôi phục và bổ sung đầy đủ hỗ trợ Linux (quét hệ thống + tải Portable không cần `sudo`) cho **Cốc Cốc, Microsoft Edge và Brave**.
+  - **Giải nén `.deb` thuần .NET 8 BCL (`CoreArchiveFormat.Deb`):** Cập nhật `CoreArchiveFormat`, `CoreArchiveFormatDetector`, và thêm bộ đọc `ar` (`!<arch>\n`, header 60 byte chuẩn GNU/Debian, `BoundedReadStream`, hỗ trợ `data.tar.xz`/`data.tar.gz`/`data.tar`) trong `CoreArchiveExtractor` (tự động `chmod +x`, chống Tar-Slip/relative symlink escape, bỏ qua an toàn symlink tuyệt đối nội bộ Debian như `/usr/bin/... -> /opt/...`).
+  - **Quét đường dẫn Linux (`DefaultBrowserPaths`):** Bổ sung `/usr/bin/coccoc-browser-stable`, `/usr/bin/coccoc-browser`, `/opt/coccoc/browser/coccoc-browser` cho Cốc Cốc và `/opt/brave.com/brave/brave` cho Brave; mở rộng `CoreManager.DefaultExecutableCandidates`.
+  - **Catalog Linux chính thức (`DefaultBrowserDependencyCatalog` & `BrowserDependencyService`):** Cấu hình gói `PortableArchive` `linux-x64` đã kiểm chứng HTTP 200: Brave `.zip` (`v1.101.68`), Microsoft Edge `.deb` (`155.0.4283.62-1`), Cốc Cốc `.deb` (`156.0.8078.102-1`); thêm fallback động đọc APT `Packages.gz` (Edge) và HTML pool index (Cốc Cốc) khi URL ghim trả HTTP 404, vẫn giữ override qua `AppSettings`.
+  - **Gỡ chặn / gỡ nhãn `"Không hỗ trợ Linux"` trên UI:** Gỡ bỏ điều kiện chặn và badge cảnh báo tại `ProfileEditorViewModel`, `ProfileEditorDialog.axaml`, `ProfilesDashboardViewModel`; giữ nguyên `try/catch` an toàn và `CrashLogger.cs`.
+  - **Sửa bug `ResolveContentRoot` khi giải nén `.deb` (bắt bởi unit test):** `ResolveContentRoot` tự bóc chuỗi thư mục đơn khiến `opt/coccoc/browser/coccoc-browser` mất tiền tố `opt/coccoc/browser/`. Đã sửa `CoreArchiveExtractor.ExtractAsync` trả nguyên `fullDestination` cho `CoreArchiveFormat.Deb` để bảo toàn layout Debian gốc.
+  - **Tests:** `CoreManagerTests.CoreArchiveExtractor_DebArchive_ExtractsDataTarGz_SkipsInternalAbsoluteSymlink_AndBlocksTraversal`, `BrowserDetectorTests.DetectAsync_Linux_FindsCocCocStandardPaths`, `BrowserDependencyServiceTests.CocCoc_Edge_Brave_OnLinux_AreSupportedPortablePackages_AndParsersAndErrorGuardsWork`, `Task48UiRedesignTests.CocCoc_OnLinux_IsSupported_DownloadsOnStart_AndHandlesFailureWithoutCrash`.
+
 ### Fixed
 - **`fix/coccoc-linux-download-crash` (2026-12-23):** Ngăn văng app khi mở/tải Cốc Cốc trên Linux và bọc toàn bộ luồng tải/UI an toàn.
   - **Ma trận OS & thông báo rõ ràng:** Thêm `DefaultBrowserDependencyCatalog.GetUnsupportedPlatformMessage` / `GetUnsupportedPlatformBadge`; `CocCoc` trên `linux-x64` không có gói tải tự động và trả về thông báo chuẩn `"Cốc Cốc hiện chưa có bản chính thức cho Linux. Vui lòng chọn Lõi Chromium nhẹ, Chrome, Brave hoặc Edge."`.
