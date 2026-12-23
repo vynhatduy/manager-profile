@@ -18,6 +18,8 @@ public sealed class SqliteTestDatabase : IAsyncLifetime
     public SqliteExtensionRepository Extensions { get; }
     public SqliteProfileRepository Profiles { get; }
     public SqliteAppSettingsRepository Settings { get; }
+    public SqlitePhoneProviderRepository PhoneProviders { get; }
+    public SqlitePhoneProfileRepository PhoneProfiles { get; }
 
     public SqliteTestDatabase()
     {
@@ -33,6 +35,8 @@ public sealed class SqliteTestDatabase : IAsyncLifetime
         Extensions = new SqliteExtensionRepository(ConnectionFactory);
         Profiles = new SqliteProfileRepository(ConnectionFactory);
         Settings = new SqliteAppSettingsRepository(ConnectionFactory);
+        PhoneProviders = new SqlitePhoneProviderRepository(ConnectionFactory);
+        PhoneProfiles = new SqlitePhoneProfileRepository(ConnectionFactory);
     }
 
     public Task InitializeAsync() => Migrator.InitializeAsync();

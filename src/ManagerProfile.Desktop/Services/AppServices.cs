@@ -1,6 +1,7 @@
 using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Phones;
 using ManagerProfile.Infrastructure.Automation;
 using ManagerProfile.Infrastructure.Browsers;
 using ManagerProfile.Infrastructure.CloudSync;
@@ -8,6 +9,7 @@ using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
 using ManagerProfile.Infrastructure.Launching;
+using ManagerProfile.Infrastructure.Phones;
 using ManagerProfile.Infrastructure.Profiles;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
@@ -42,6 +44,8 @@ public sealed class AppServices : IAsyncDisposable
         AppSettings = new SqliteAppSettingsRepository(ConnectionFactory);
         ScheduledJobs = new SqliteScheduledJobRepository(ConnectionFactory);
         RemoteNodes = new SqliteAppSettingsRemoteNodeRepository(AppSettings);
+        PhoneProviders = new SqlitePhoneProviderRepository(ConnectionFactory);
+        PhoneProfiles = new SqlitePhoneProfileRepository(ConnectionFactory);
 
         _httpClient = new HttpClient();
         BrowserDetector = new BrowserDetector(AppSettings, BrowserCores);
@@ -88,6 +92,19 @@ public sealed class AppServices : IAsyncDisposable
             CloudStorageFactory,
             BrowserLauncher);
 
+        MobileDeviceSpecGenerator = new MobileDeviceSpecGenerator();
+        var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
+        IPhoneProvider[] phoneProviders = [simulatedPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
+        PhoneManager = new PhoneManagerService(
+            PhoneProviders,
+            PhoneProfiles,
+            Proxies,
+            Groups,
+            Tags,
+            ProfileStoragePathProvider,
+            MobileDeviceSpecGenerator,
+            phoneProviders);
+
         LocalApiServer = new LocalApiServer(new LocalApiDependencies
         {
             Profiles = Profiles,
@@ -101,6 +118,10 @@ public sealed class AppServices : IAsyncDisposable
             FingerprintGenerator = FingerprintGenerator,
             BrowserLauncher = BrowserLauncher,
             BrowserDependencyService = BrowserDependencyService,
+            PhoneProviders = PhoneProviders,
+            PhoneProfiles = PhoneProfiles,
+            PhoneManager = PhoneManager,
+            MobileDeviceSpecGenerator = MobileDeviceSpecGenerator,
         }, apiOptions);
 
         AutomationScheduler = new AutomationSchedulerService(
@@ -146,6 +167,10 @@ public sealed class AppServices : IAsyncDisposable
     public IProfileArchiveService ProfileArchive { get; }
     public ICloudStorageProviderFactory CloudStorageFactory { get; }
     public ICloudSyncService CloudSync { get; }
+    public IPhoneProviderRepository PhoneProviders { get; }
+    public IPhoneProfileRepository PhoneProfiles { get; }
+    public IMobileDeviceSpecGenerator MobileDeviceSpecGenerator { get; }
+    public IPhoneManagerService PhoneManager { get; }
     public ILocalApiServer LocalApiServer { get; }
 
     public string PlatformName => PlatformInfo.CurrentOsName;
@@ -207,6 +232,7 @@ public sealed class AppServices : IAsyncDisposable
         try { await WindowSynchronizer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await CloudSync.ReleaseOwnedLocksAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
+        try { await PhoneManager.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await ProcessManager.StopAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false); } catch { }
 
         try { await AutomationScheduler.DisposeAsync().ConfigureAwait(false); } catch { }

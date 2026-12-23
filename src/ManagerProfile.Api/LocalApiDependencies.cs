@@ -15,4 +15,8 @@ public sealed class LocalApiDependencies
     public required IFingerprintGenerator FingerprintGenerator { get; init; }
     public required IBrowserLauncher BrowserLauncher { get; init; }
     public IBrowserDependencyService? BrowserDependencyService { get; init; }
+    public IPhoneProviderRepository? PhoneProviders { get; init; }
+    public IPhoneProfileRepository? PhoneProfiles { get; init; }
+    public IPhoneManagerService? PhoneManager { get; init; }
+    public IMobileDeviceSpecGenerator? MobileDeviceSpecGenerator { get; init; }
 }

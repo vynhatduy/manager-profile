@@ -2,11 +2,14 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
+using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Phones;
 using ManagerProfile.Infrastructure.Browsers;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
 using ManagerProfile.Infrastructure.Launching;
+using ManagerProfile.Infrastructure.Phones;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Platform.Processes;
@@ -43,10 +46,25 @@ var proxies = new SqliteProxyRepository(connectionFactory);
 var cores = new SqliteBrowserCoreRepository(connectionFactory);
 var extensions = new SqliteExtensionRepository(connectionFactory);
 var settings = new SqliteAppSettingsRepository(connectionFactory);
+var phoneProviders = new SqlitePhoneProviderRepository(connectionFactory);
+var phoneProfiles = new SqlitePhoneProfileRepository(connectionFactory);
 
 var detector = new BrowserDetector(settings, cores);
-var storage = new ProfileStorageService(new ProfileStorageOptions(config.ProfilesDir), profiles, extensions);
+var storagePathProvider = new ProfileStoragePathProvider(config.ProfilesDir);
+var storage = new ProfileStorageService(storagePathProvider, profiles, extensions);
 var fingerprint = new FingerprintGenerator();
+var phoneSpecGenerator = new MobileDeviceSpecGenerator();
+var simulatedPhoneProvider = new SimulatedPhoneProvider(storagePathProvider);
+IPhoneProvider[] phoneProviderAdapters = [simulatedPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
+var phoneManager = new PhoneManagerService(
+    phoneProviders,
+    phoneProfiles,
+    proxies,
+    groups,
+    tags,
+    storagePathProvider,
+    phoneSpecGenerator,
+    phoneProviderAdapters);
 await using var proxyBridge = new LocalProxyBridge();
 await using var processManager = ProcessManagerFactory.Create();
 await using var launcher = new ChromiumLauncher(
@@ -79,6 +97,10 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     ProfileStorage = storage,
     FingerprintGenerator = fingerprint,
     BrowserLauncher = launcher,
+    PhoneProviders = phoneProviders,
+    PhoneProfiles = phoneProfiles,
+    PhoneManager = phoneManager,
+    MobileDeviceSpecGenerator = phoneSpecGenerator,
 }, apiOptions);
 
 string url;
@@ -107,6 +129,7 @@ catch (OperationCanceledException)
 
 Console.WriteLine("[ManagerProfile.Node] Shutting down...");
 await apiServer.StopAsync(CancellationToken.None).ConfigureAwait(false);
+await phoneManager.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
 await launcher.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
 await processManager.StopAllAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false);
 connectionFactory.ClearPools();
