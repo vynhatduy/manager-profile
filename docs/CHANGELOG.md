@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`fix/lzma2-dictionary-limit` (2026-12-23):** Nới giới hạn từ điển LZMA2 của `SharpCompress 0.50.12` lên tối thiểu `256 MiB` khi giải nén `.deb` / `.tar.xz`.
+  - **Nguyên nhân gốc rễ:** `SharpCompress 0.50.12` giới hạn mặc định `SharpCompress.Common.DictionarySizeLimits.Lzma2` ở `64 MiB`, khiến các gói `.deb` (`data.tar.xz`) / `.tar.xz` dùng từ điển `64 MiB+` ném lỗi giới hạn khi giải nén.
+  - **Cách xử lý:** Thêm `static CoreArchiveExtractor()` và helper `EnsureLzma2DictionaryLimit()` đặt `DictionarySizeLimits.Lzma2 = 256L * 1024 * 1024` (chỉ tăng khi nhỏ hơn `256 MiB`, không ghi đè nếu app đã đặt lớn hơn), đồng thời gọi lại trước khi mở `XZStream` trong `ExtractTarXzAsync` và `ExtractDebAsync`. Áp dụng tự động cho `ManagerProfile.Desktop`, `ManagerProfile.Node` và mọi bài test.
+  - **Regression test:** `CoreManagerTests.CoreArchiveExtractor_EnsuresLzma2DictionaryLimitAtLeast256MiB`.
+
 ### Added
 - **`fix/linux-support-coccoc-edge-brave` (2026-12-23):** Khôi phục và bổ sung đầy đủ hỗ trợ Linux (quét hệ thống + tải Portable không cần `sudo`) cho **Cốc Cốc, Microsoft Edge và Brave**.
   - **Giải nén `.deb` thuần .NET 8 BCL (`CoreArchiveFormat.Deb`):** Cập nhật `CoreArchiveFormat`, `CoreArchiveFormatDetector`, và thêm bộ đọc `ar` (`!<arch>\n`, header 60 byte chuẩn GNU/Debian, `BoundedReadStream`, hỗ trợ `data.tar.xz`/`data.tar.gz`/`data.tar`) trong `CoreArchiveExtractor` (tự động `chmod +x`, chống Tar-Slip/relative symlink escape, bỏ qua an toàn symlink tuyệt đối nội bộ Debian như `/usr/bin/... -> /opt/...`).
