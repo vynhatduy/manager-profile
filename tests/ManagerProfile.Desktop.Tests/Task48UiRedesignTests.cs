@@ -468,6 +468,48 @@ public sealed class Task48UiRedesignTests : IDisposable
         connFactory.ClearPools();
     }
 
+    [Fact]
+    public void DependencyDownload_ProgressStages_DistinguishDownloadExtractAndLaunch()
+    {
+        var vm = new DependencyDownloadViewModel();
+        vm.Begin("Cốc Cốc");
+
+        vm.ReportProgress(new BrowserDependencyProgress(
+            BrowserEngineType.CocCoc,
+            BrowserDependencyStage.Downloading,
+            BytesReceived: 5 * 1024 * 1024,
+            TotalBytes: 10 * 1024 * 1024,
+            Percent: 50,
+            Message: "Đang tải xuống..."));
+        Assert.False(vm.IsIndeterminate);
+        Assert.Equal("Đang tải xuống... (50% — 5.0 / 10.0 MB)", vm.StepText);
+        Assert.Equal("5.0 / 10.0 MB", vm.BytesSummary);
+
+        vm.ReportProgress(new BrowserDependencyProgress(
+            BrowserEngineType.CocCoc,
+            BrowserDependencyStage.Extracting,
+            BytesReceived: 0,
+            TotalBytes: null,
+            Percent: null,
+            Message: "Đang giải nén gói trình duyệt..."));
+        Assert.True(vm.IsIndeterminate);
+        Assert.Equal("Đang giải nén gói trình duyệt...", vm.StepText);
+        Assert.Equal(string.Empty, vm.BytesSummary);
+
+        vm.ReportProgress(new BrowserDependencyProgress(
+            BrowserEngineType.CocCoc,
+            BrowserDependencyStage.Launching,
+            BytesReceived: 0,
+            TotalBytes: null,
+            Percent: null,
+            Message: "Đang khởi chạy trình duyệt..."));
+        Assert.True(vm.IsIndeterminate);
+        Assert.Equal("Đang khởi chạy trình duyệt...", vm.StepText);
+        Assert.Equal(string.Empty, vm.BytesSummary);
+
+        vm.Close();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

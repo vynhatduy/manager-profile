@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.Globalization;
 using System.IO.Compression;
@@ -13,6 +14,7 @@ namespace ManagerProfile.Infrastructure.Browsers;
 public sealed class CoreArchiveExtractor
 {
     internal const long MinimumLzma2DictionaryLimitBytes = 256L * 1024 * 1024;
+    private static readonly TimeSpan NativeExtractTimeout = TimeSpan.FromMinutes(3);
     private const int UnixFileTypeMask = 0xF000;
     private const int UnixSymlinkType = 0xA000;
 
@@ -57,9 +59,23 @@ public sealed class CoreArchiveExtractor
                 await ExtractTarGzAsync(archivePath, fullDestination, cancellationToken).ConfigureAwait(false);
                 break;
             case CoreArchiveFormat.TarXz:
+                if (!OperatingSystem.IsWindows() &&
+                    await TryExtractWithNativeToolAsync(archivePath, CoreArchiveFormat.TarXz, fullDestination, cancellationToken)
+                        .ConfigureAwait(false))
+                {
+                    break;
+                }
+
                 await ExtractTarXzAsync(archivePath, fullDestination, cancellationToken).ConfigureAwait(false);
                 break;
             case CoreArchiveFormat.Deb:
+                if (!OperatingSystem.IsWindows() &&
+                    await TryExtractWithNativeToolAsync(archivePath, CoreArchiveFormat.Deb, fullDestination, cancellationToken)
+                        .ConfigureAwait(false))
+                {
+                    return fullDestination;
+                }
+
                 await ExtractDebAsync(archivePath, fullDestination, cancellationToken).ConfigureAwait(false);
                 // Debian packages always preserve root-relative layout (e.g. opt/coccoc/browser/coccoc-browser),
                 // so never unwrap single-directory chains like ResolveContentRoot does for portable tar/zip archives.
@@ -122,6 +138,225 @@ public sealed class CoreArchiveExtractor
         await using var fileStream = File.OpenRead(archivePath);
         using var xzStream = new XZStream(fileStream);
         await ExtractTarStreamAsync(xzStream, destinationDirectory, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> TryExtractWithNativeToolAsync(
+        string archivePath,
+        CoreArchiveFormat format,
+        string destinationDirectory,
+        CancellationToken cancellationToken)
+    {
+        string? toolPath;
+        string[] args;
+        bool isDeb = format == CoreArchiveFormat.Deb;
+
+        if (isDeb)
+        {
+            toolPath = FindExecutableOnPath("dpkg-deb");
+            if (toolPath is null)
+            {
+                return false;
+            }
+
+            args = ["-x", archivePath, destinationDirectory];
+        }
+        else if (format == CoreArchiveFormat.TarXz)
+        {
+            toolPath = FindExecutableOnPath("tar");
+            if (toolPath is null)
+            {
+                return false;
+            }
+
+            args = ["-xJf", archivePath, "-C", destinationDirectory];
+        }
+        else
+        {
+            return false;
+        }
+
+        // Verify basic magic header before invoking native tool so corrupt files fail cleanly.
+        if (isDeb)
+        {
+            await using var fs = File.OpenRead(archivePath);
+            var magic = new byte[8];
+            if (await ReadExactAsync(fs, magic, cancellationToken).ConfigureAwait(false) < 8 ||
+                !magic.AsSpan().SequenceEqual(DebianArMagic))
+            {
+                throw new InvalidDataException("Invalid Debian archive (.deb): missing '!<arch>\\n' header.");
+            }
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = toolPath,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        Process process;
+        try
+        {
+            process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start '{toolPath}'.");
+        }
+        catch (Exception)
+        {
+            // Native tool unavailable or cannot execute; fall back to managed SharpCompress.
+            return false;
+        }
+
+        using (process)
+        using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            timeoutCts.CancelAfter(NativeExtractTimeout);
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            var stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+
+            try
+            {
+                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                }
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                throw new TimeoutException($"Quá thời gian giải nén gói trình duyệt ({NativeExtractTimeout.TotalMinutes:0} phút) bằng '{Path.GetFileName(toolPath)}'.");
+            }
+
+            var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
+            _ = await stdoutTask.ConfigureAwait(false);
+
+            if (process.ExitCode != 0)
+            {
+                var detail = string.IsNullOrWhiteSpace(stderr) ? $"mã thoát {process.ExitCode}" : stderr;
+                // Let SharpCompress fallback handle non-standard archives only when tool reports missing codec;
+                // otherwise surface clear extraction failure.
+                if (stderr.Contains("cannot exec", StringComparison.OrdinalIgnoreCase) ||
+                    stderr.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                throw new InvalidDataException($"Giải nén bằng '{Path.GetFileName(toolPath)}' thất bại: {detail}");
+            }
+        }
+
+        ValidateExtractedDirectorySafety(destinationDirectory, removeAbsoluteSymlinks: isDeb);
+        return true;
+    }
+
+    private static string? FindExecutableOnPath(string fileName)
+    {
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathEnv))
+        {
+            return null;
+        }
+
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var candidate = Path.Combine(dir, fileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static void ValidateExtractedDirectorySafety(string destinationDirectory, bool removeAbsoluteSymlinks)
+    {
+        var rootTrimmed = Path.GetFullPath(destinationDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var entries = Directory.EnumerateFileSystemEntries(rootTrimmed, "*", new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+            AttributesToSkip = 0,
+        }).ToArray();
+
+        foreach (var entryPath in entries)
+        {
+            var fullEntry = Path.GetFullPath(entryPath);
+            if (!string.Equals(fullEntry, rootTrimmed, StringComparison.Ordinal) &&
+                !CorePathSafety.IsPathInsideDirectory(fullEntry, rootTrimmed))
+            {
+                throw new InvalidDataException($"Extracted entry escapes destination directory: '{entryPath}'.");
+            }
+
+            FileSystemInfo info = Directory.Exists(fullEntry) ? new DirectoryInfo(fullEntry) : new FileInfo(fullEntry);
+            var linkTarget = info.LinkTarget;
+            if (string.IsNullOrEmpty(linkTarget))
+            {
+                continue;
+            }
+
+            if (linkTarget.Contains('\0'))
+            {
+                TryDeleteLink(fullEntry);
+                throw new InvalidDataException($"Extracted symlink contains invalid null byte: '{entryPath}'.");
+            }
+
+            if (linkTarget.StartsWith('/') || linkTarget.StartsWith('\\') || HasWindowsDrivePrefix(linkTarget))
+            {
+                if (removeAbsoluteSymlinks)
+                {
+                    // Remove absolute Debian symlinks (e.g. /usr/bin/coccoc-browser -> /opt/coccoc/...) so the
+                    // extracted folder remains 100% portable and never references host system paths.
+                    TryDeleteLink(fullEntry);
+                    continue;
+                }
+
+                TryDeleteLink(fullEntry);
+                throw new InvalidDataException($"Archive link target is forbidden for entry '{entryPath}': '{linkTarget}'.");
+            }
+
+            var parentDir = Path.GetDirectoryName(fullEntry) ?? rootTrimmed;
+            var resolvedTarget = Path.GetFullPath(Path.Combine(parentDir, linkTarget.Replace('/', Path.DirectorySeparatorChar)));
+            if (!CorePathSafety.IsPathInsideDirectory(resolvedTarget, rootTrimmed))
+            {
+                TryDeleteLink(fullEntry);
+                throw new InvalidDataException($"Archive link target escapes extraction directory for entry '{entryPath}': '{linkTarget}'.");
+            }
+        }
+    }
+
+    private static void TryDeleteLink(string path)
+    {
+        try
+        {
+            if (File.Exists(path) || new FileInfo(path).LinkTarget is not null)
+            {
+                File.Delete(path);
+            }
+            else if (Directory.Exists(path) || new DirectoryInfo(path).LinkTarget is not null)
+            {
+                Directory.Delete(path);
+            }
+        }
+        catch
+        {
+        }
     }
 
     private static readonly byte[] DebianArMagic = "!<arch>\n"u8.ToArray();

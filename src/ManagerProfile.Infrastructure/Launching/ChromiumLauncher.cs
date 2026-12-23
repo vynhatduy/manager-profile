@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
@@ -174,6 +175,10 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 ? request.StartupUrls
                 : StartupUrlsHelper.Parse(request.Profile.StartupUrlsJson, request.Profile.StartupUrl);
 
+            var autoDisableSandbox = ShouldAutoDisableSandboxOnLinux(executablePath, request.BrowserCore);
+            var effectiveDisableSandbox = _options.DisableSandbox || autoDisableSandbox;
+            var effectiveDisableSetuidSandbox = autoDisableSandbox;
+
             var args = _argumentBuilder.Build(new ChromiumArgumentContext
             {
                 EngineType = engineType,
@@ -186,7 +191,8 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 WindowBounds = request.WindowBounds,
                 Headless = request.Headless,
                 DisableBraveShieldsAndRewards = request.DisableBraveShieldsAndRewards,
-                DisableSandbox = _options.DisableSandbox,
+                DisableSandbox = effectiveDisableSandbox,
+                DisableSetuidSandbox = effectiveDisableSetuidSandbox,
                 DisableDevShmUsage = _options.DisableDevShmUsage,
                 StartUrl = string.IsNullOrWhiteSpace(request.StartUrl) ? request.Profile.StartupUrl : request.StartUrl,
                 StartupUrls = effectiveStartupUrls,
@@ -465,6 +471,80 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             pollCts.Cancel();
             try { await pollTask.ConfigureAwait(false); } catch { }
         }
+    }
+
+    private static bool ShouldAutoDisableSandboxOnLinux(string executablePath, BrowserCore core)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        if (core.IsSystemBrowser)
+        {
+            return false;
+        }
+
+        var hasRootSuidSandbox = HasRootSuidSandboxSibling(executablePath);
+        return ChromiumArgumentBuilder.ShouldAutoDisableSandboxOnLinux(
+            isLinux: true,
+            isSystemBrowser: core.IsSystemBrowser,
+            hasRootSuidSandbox: hasRootSuidSandbox);
+    }
+
+    private static bool HasRootSuidSandboxSibling(string executablePath)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        var dir = Path.GetDirectoryName(executablePath);
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            return false;
+        }
+
+        foreach (var sandboxName in new[] { "chrome-sandbox", "chrome_sandbox" })
+        {
+            var sandboxPath = Path.Combine(dir, sandboxName);
+            if (!File.Exists(sandboxPath))
+            {
+                continue;
+            }
+
+            try
+            {
+                var mode = File.GetUnixFileMode(sandboxPath);
+                const UnixFileMode requiredMode = UnixFileMode.SetUser | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                if ((mode & requiredMode) != requiredMode)
+                {
+                    return false;
+                }
+
+                // Confirm owner is root (uid 0) when checking real SUID bit.
+                using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "stat",
+                    ArgumentList = { "-c", "%u", sandboxPath },
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true,
+                });
+                if (proc is not null)
+                {
+                    var uidText = proc.StandardOutput.ReadToEnd().Trim();
+                    proc.WaitForExit(1500);
+                    return string.Equals(uidText, "0", StringComparison.Ordinal);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     private static string BuildEarlyExitMessage(string executablePath, IBrowserProcessHandle processHandle)

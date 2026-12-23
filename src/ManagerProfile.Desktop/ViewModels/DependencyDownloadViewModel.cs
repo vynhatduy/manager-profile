@@ -97,28 +97,57 @@ public sealed partial class DependencyDownloadViewModel : ViewModelBase
 
     public void ReportProgress(BrowserDependencyProgress progress)
     {
-        StepText = progress.Message;
         SetStageFlags(progress.Stage);
+
+        if (progress.Stage is BrowserDependencyStage.Checking
+            or BrowserDependencyStage.VerifyingChecksum
+            or BrowserDependencyStage.Extracting
+            or BrowserDependencyStage.Registering
+            or BrowserDependencyStage.Launching)
+        {
+            BytesSummary = string.Empty;
+            ProgressPercent = 0;
+            IsIndeterminate = true;
+            StepText = progress.Stage switch
+            {
+                BrowserDependencyStage.Extracting => "Đang giải nén gói trình duyệt...",
+                BrowserDependencyStage.Launching => "Đang khởi chạy trình duyệt...",
+                BrowserDependencyStage.VerifyingChecksum => "Đang xác minh mã kiểm tra SHA-256...",
+                BrowserDependencyStage.Registering => "Đang đăng ký gói trình duyệt...",
+                _ => progress.Message,
+            };
+            return;
+        }
 
         if (progress.TotalBytes.HasValue && progress.TotalBytes.Value > 0)
         {
+            var pct = progress.Percent ?? Math.Clamp(progress.BytesReceived * 100d / progress.TotalBytes.Value, 0d, 100d);
+            var roundedPct = Math.Clamp((int)Math.Round(pct), 0, 100);
             BytesSummary = $"{FormatMb(progress.BytesReceived)} / {FormatMb(progress.TotalBytes.Value)} MB";
-            ProgressPercent = progress.Percent ?? Math.Clamp(progress.BytesReceived * 100d / progress.TotalBytes.Value, 0d, 100d);
+            ProgressPercent = pct;
             IsIndeterminate = false;
+            StepText = progress.Stage == BrowserDependencyStage.Downloading
+                ? $"Đang tải xuống... ({roundedPct}% — {BytesSummary})"
+                : progress.Message;
         }
         else if (progress.BytesReceived > 0)
         {
             BytesSummary = $"{FormatMb(progress.BytesReceived)} MB";
             IsIndeterminate = true;
+            StepText = progress.Stage == BrowserDependencyStage.Downloading
+                ? $"Đang tải xuống... ({BytesSummary})"
+                : progress.Message;
         }
         else if (progress.Percent.HasValue)
         {
             ProgressPercent = progress.Percent.Value;
             IsIndeterminate = false;
+            StepText = progress.Message;
         }
         else
         {
-            IsIndeterminate = progress.Stage is BrowserDependencyStage.Checking or BrowserDependencyStage.VerifyingChecksum or BrowserDependencyStage.Extracting or BrowserDependencyStage.Registering;
+            IsIndeterminate = true;
+            StepText = progress.Message;
         }
     }
 

@@ -14,6 +14,7 @@ public enum BrowserDependencyStage
     RequiresManualInstall = 6,
     Cancelled = 7,
     Failed = 8,
+    Launching = 9,
 }
 
 public enum BrowserDependencyPackageKind
