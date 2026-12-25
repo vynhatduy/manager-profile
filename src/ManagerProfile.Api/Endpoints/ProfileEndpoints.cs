@@ -16,7 +16,7 @@ namespace ManagerProfile.Api.Endpoints;
 internal static class ProfileEndpoints
 {
     private static readonly string AppVersion =
-        Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.1.0";
+        Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
 
     public static void Map(
         IEndpointRouteBuilder app,

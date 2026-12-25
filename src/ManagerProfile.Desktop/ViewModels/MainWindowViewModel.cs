@@ -146,7 +146,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string AppVersionBadge => FormatVersionBadge(Assembly.GetExecutingAssembly().GetName().Version);
 
     internal static string FormatVersionBadge(Version? version) =>
-        version is null ? "v0.1" : $"v{version.Major}.{version.Minor}";
+        version is null ? "v1.0" : $"v{version.Major}.{version.Minor}";
     public string SidebarCollapseIconPath => IsSidebarCollapsed ? AppIconCatalog.ChevronRight : AppIconCatalog.ChevronLeft;
     public string SidebarCollapseTooltip => IsSidebarCollapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng";
 

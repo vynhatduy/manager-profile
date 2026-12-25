@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>ManagerProfile.Node</RootNamespace>
     <AssemblyName>ManagerProfile.Node</AssemblyName>
+    <AssemblyTitle>ManagerProfile Node</AssemblyTitle>
+    <Description>Headless remote worker daemon for ManagerProfile</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
