@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`chore/release-packaging-linux-windows` (2026-12-25):** Hoàn thiện hệ thống đóng gói tự động & CI/CD phát hành cho **Linux (`linux-x64`)** và **Windows (`win-x64`)** chuẩn hóa phiên bản **`v1.0.0`**.
+  - **Chuẩn hóa siêu dữ liệu build (`Directory.Build.props`, `ManagerProfile.Desktop.csproj`, `ManagerProfile.Node.csproj`):**
+    - Nâng đồng bộ `<Version>1.0.0</Version>`, thêm `<Product>ManagerProfile</Product>`, `<Company>`, `<Authors>`, `<AssemblyTitle>` (`$(MSBuildProjectName)` mặc định; override thành `ManagerProfile` cho Desktop và `ManagerProfile Node` cho Node).
+    - Bật `<PublishReadyToRun>true</PublishReadyToRun>`, `<DebugType>None</DebugType>`, `<DebugSymbols>false</DebugSymbols>` ở cấu hình `Release` để tối ưu tốc độ khởi động và loại bỏ file `.pdb` thừa khỏi gói phát hành.
+    - Xác nhận `ManagerProfile.Desktop.csproj` dùng `<OutputType>WinExe</OutputType>` (PE32+ GUI, không mở cửa sổ console đen trên Windows) và chuẩn hóa `<ApplicationIcon>Assets/icon.ico</ApplicationIcon>`.
+    - Cập nhật fallback version trong `ProfileEndpoints.cs` (`1.0.0`) và `MainWindowViewModel.cs` (`v1.0`).
+  - **Docker & Script đóng gói (`docker/Dockerfile.dotnet`, `scripts/package-all.sh`, `scripts/package-linux.sh`, `scripts/package-windows.ps1`, `packaging/windows/installer.iss`):**
+    - Cài thêm gói `zip` trong `docker/Dockerfile.dotnet` (container gốc chưa có cả `zip` lẫn `python3`) để đóng gói `.zip` ngay trong Docker; giữ fallback `python3 -m zipfile` trong `scripts/package-all.sh`.
+    - Tạo `scripts/package-all.sh` (1 lệnh chạy trực tiếp trong `docker compose run --rm dotnet`): tự đọc `<Version>` từ `Directory.Build.props` (hoặc tham số CLI / env `VERSION`), publish `Desktop` + `Node` (`--self-contained true`) cho `linux-x64` (`PublishReadyToRun=true`) và `win-x64` (tự chuyển `-p:PublishReadyToRun=false` khi cross-compile từ host Linux vì .NET 8 `crossgen2` không hỗ trợ Linux→Windows R2R), đóng gói `ManagerProfile-v<ver>-linux-x64.tar.gz`, tùy chọn `.AppImage` (nếu có `appimagetool`), `ManagerProfile-v<ver>-win-x64-portable.zip` và sinh `dist/release/SHA256SUMS.txt`.
+    - Cập nhật `scripts/package-linux.sh`: đồng bộ tên `ManagerProfile-v<ver>-linux-x64.{tar.gz,AppImage}`, đóng gói đủ `desktop/`, `node/`, `scripts/build-redroid-arm.sh`, `README.vi.md`, launcher `run-manager-profile.sh`, chuẩn hóa icon PNG 256×256 + `.DirIcon` + SVG cho `AppDir`, hỗ trợ `APPIMAGE_EXTRACT_AND_RUN=1` trên runner không có FUSE.
+    - Cập nhật `scripts/package-windows.ps1` & `packaging/windows/installer.iss`: bổ sung `node/` và `README.vi.md` vào Portable ZIP (trước đây bị thiếu), kiểm tra `$LASTEXITCODE`, thêm cờ `-RequireInstaller`, đồng bộ tên `ManagerProfile-v<ver>-win-x64-portable.zip` / `ManagerProfile-v<ver>-win-x64-setup.exe`, gắn `SetupIconFile`, `UninstallDisplayIcon`, `VersionInfoTextVersion` (tương thích cả SemVer prerelease).
+  - **GitHub Actions CI/CD (`.github/workflows/release.yml`):**
+    - Kích hoạt khi push tag `v*` hoặc `workflow_dispatch` (tùy chọn `version`, `draft`).
+    - Gồm 4 job: `test` (`dotnet build -c Release -warnaserror` + `dotnet test -c Release`), `package-linux` (`ubuntu-latest`, tải `appimagetool`, tạo `.tar.gz` + `.AppImage`), `package-windows` (`windows-latest`, publish native R2R, tạo `portable.zip` + Inno Setup `setup.exe`), và `release` (gộp artifact, sinh/kiểm tra `SHA256SUMS.txt`, tạo GitHub Release qua `softprops/action-gh-release@v2`).
+  - **Tài liệu (`README.vi.md`):** Bổ sung hướng dẫn đóng gói 1 lệnh qua Docker, lệnh theo từng nền tảng (`v1.0.0`), lưu ý cross-OS R2R và quy trình phát hành qua tag `v*` / `workflow_dispatch`.
+  - **Verification:** `dotnet build ManagerProfile.sln -c Release -warnaserror` (**0 Warning(s), 0 Error(s)**), `dotnet test ManagerProfile.sln -c Release --no-build` (**417/417 passed**: `Core` 186, `Desktop` 72, `Infra` 159), `docker compose run --rm dotnet ./scripts/package-all.sh 1.0.0` thành công (`ManagerProfile-v1.0.0-linux-x64.tar.gz` 123 MB, `ManagerProfile-v1.0.0-win-x64-portable.zip` 108 MB, **0 `.pdb`**, `SHA256SUMS.txt` OK, `ManagerProfile.Desktop.exe` là `PE32+ executable (GUI) x86-64`), đã dọn sạch `dist/` trước khi commit.
+
 - **`feat/cloud-phone-ram-modes-bootstrap-apps` (2026-12-23):** Hoàn thành **Task P5 — Mức độ tiết kiệm RAM theo từng Phone Profile & Danh sách App cài lần đầu (3 phiên bản mới nhất)**.
   - **Core Models & Contracts (`ManagerProfile.Core`):**
     - Thêm enum `PhoneRamOptimizationMode` (`Standard = 0`, `Balanced = 1`, `UltraLowRam = 2`).

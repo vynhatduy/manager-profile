@@ -3,9 +3,11 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>ManagerProfile.Desktop</RootNamespace>
     <AssemblyName>ManagerProfile.Desktop</AssemblyName>
+    <AssemblyTitle>ManagerProfile</AssemblyTitle>
+    <Description>Native cross-platform antidetect browser profile manager</Description>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

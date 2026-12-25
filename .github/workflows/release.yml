@@ -1,0 +1,208 @@
+name: Release Packaging (Linux & Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading 'v' (leave blank to read Directory.Build.props)"
+        required: false
+        type: string
+      draft:
+        description: "Create GitHub Release as a draft"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  test:
+    name: Build & Test (Release)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve_version.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve and validate release version
+        id: resolve_version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            RAW_VERSION="$REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            RAW_VERSION="$INPUT_VERSION"
+          else
+            RAW_VERSION="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' Directory.Build.props | head -n 1 | tr -d '[:space:]')"
+          fi
+          VERSION="${RAW_VERSION#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: Invalid SemVer version '$VERSION'" >&2
+            exit 1
+          fi
+          echo "Resolved release version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore ManagerProfile.sln
+
+      - name: Build solution (Release, 0 warnings enforced)
+        env:
+          VERSION: ${{ steps.resolve_version.outputs.version }}
+        run: dotnet build ManagerProfile.sln -c Release --no-restore -warnaserror -p:Version="$VERSION"
+
+      - name: Run unit and integration tests
+        run: dotnet test ManagerProfile.sln -c Release --no-build --verbosity normal
+
+  package-linux:
+    name: Package Linux (linux-x64)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install appimagetool
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" \
+            -o "$RUNNER_TEMP/bin/appimagetool"
+          chmod +x "$RUNNER_TEMP/bin/appimagetool"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Package Linux tar.gz and AppImage
+        env:
+          VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          set -euo pipefail
+          chmod +x scripts/package-linux.sh scripts/build-redroid-arm.sh packaging/linux/AppRun
+          ./scripts/package-linux.sh "$VERSION" linux-x64
+          test -f "dist/release/ManagerProfile-v${VERSION}-linux-x64.tar.gz"
+          test -f "dist/release/ManagerProfile-v${VERSION}-linux-x64.AppImage"
+          ls -lh dist/release/
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-packages
+          path: |
+            dist/release/ManagerProfile-v${{ needs.test.outputs.version }}-linux-x64.tar.gz
+            dist/release/ManagerProfile-v${{ needs.test.outputs.version }}-linux-x64.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  package-windows:
+    name: Package Windows (win-x64)
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Ensure Inno Setup (ISCC.exe) is available
+        shell: pwsh
+        run: |
+          $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+              Write-Host "Inno Setup not preinstalled; installing via Chocolatey..."
+              choco install innosetup --no-progress -y
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to install Inno Setup via Chocolatey."
+              }
+          }
+
+      - name: Package Windows Portable ZIP and Inno Setup installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          .\scripts\package-windows.ps1 -Version $env:VERSION -Runtime win-x64 -RequireInstaller
+          if (-not (Test-Path "dist\release\ManagerProfile-v$($env:VERSION)-win-x64-portable.zip")) {
+              throw "Missing Windows portable ZIP artifact."
+          }
+          if (-not (Test-Path "dist\release\ManagerProfile-v$($env:VERSION)-win-x64-setup.exe")) {
+              throw "Missing Windows Inno Setup installer artifact."
+          }
+          Get-ChildItem dist\release | Format-Table Name, Length
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-x64-packages
+          path: |
+            dist/release/ManagerProfile-v${{ needs.test.outputs.version }}-win-x64-portable.zip
+            dist/release/ManagerProfile-v${{ needs.test.outputs.version }}-win-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [test, package-linux, package-windows]
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | sort | while IFS= read -r file; do
+            sha256sum -- "$file"
+          done > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          echo "==> Final release assets:"
+          ls -lh
+          echo "==> SHA256SUMS.txt:"
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.test.outputs.version }}
+          name: ManagerProfile v${{ needs.test.outputs.version }}
+          draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
+          prerelease: ${{ contains(needs.test.outputs.version, '-') }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: release-assets/*

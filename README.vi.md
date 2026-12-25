@@ -90,11 +90,51 @@ Biến môi trường tương ứng: `MP_HOST`, `MP_PORT`, `MP_API_KEY`, `MP_ALL
 
 ---
 
-## Đóng gói Native đa nền tảng
+## Đóng gói Native đa nền tảng (`v1.0.0`)
 
-- **Windows (`win-x64` — Inno Setup `.exe` + Portable `.zip`):** `.\scripts\package-windows.ps1 -Version "0.1.0" -Runtime "win-x64"`
-- **macOS (`osx-arm64` / `osx-x64` — `.app` + `.dmg`):** `./scripts/package-macos.sh 0.1.0 osx-arm64`
-- **Linux (`linux-x64` — `AppImage` + `.tar.gz`):** `./scripts/package-linux.sh 0.1.0 linux-x64`
+### 1. Đóng gói 1 lệnh bằng Docker (Linux + Windows Portable)
+
+Không cần cài `.NET SDK` trên máy host (image `dotnet` đã tích hợp sẵn `zip`):
+
+```bash
+# Build lại image lần đầu sau khi cập nhật Dockerfile.dotnet
+docker compose build dotnet
+
+# Tự đọc phiên bản từ Directory.Build.props (mặc định 1.0.0)
+docker compose run --rm dotnet ./scripts/package-all.sh
+
+# Hoặc chỉ định phiên bản cụ thể
+docker compose run --rm dotnet ./scripts/package-all.sh 1.0.0
+```
+
+Kết quả xuất tại `dist/release/`:
+- `ManagerProfile-v<ver>-linux-x64.tar.gz` (gồm `desktop/`, `node/`, `scripts/build-redroid-arm.sh`, `README.vi.md`, `run-manager-profile.sh`)
+- `ManagerProfile-v<ver>-linux-x64.AppImage` (tự tạo khi môi trường Linux có `appimagetool`)
+- `ManagerProfile-v<ver>-win-x64-portable.zip` (gồm `desktop/`, `node/`, `README.vi.md`)
+- `SHA256SUMS.txt` (mã kiểm tra SHA-256 cho toàn bộ gói phát hành)
+
+> **Lưu ý về ReadyToRun (`PublishReadyToRun=true`):** .NET 8 `crossgen2` trên Linux không hỗ trợ biên dịch ReadyToRun chéo sang `win-x64`, vì vậy `scripts/package-all.sh` tự động dùng `-p:PublishReadyToRun=false` khi cross-compile `win-x64` từ container Linux. Bản `win-x64` (cả `.zip` và bộ cài Inno Setup `.exe`) kèm ReadyToRun đầy đủ được build native trên GitHub Actions `windows-latest`.
+
+### 2. Đóng gói riêng từng nền tảng
+
+- **Linux (`linux-x64` — `AppImage` + `.tar.gz`):**
+  ```bash
+  ./scripts/package-linux.sh 1.0.0 linux-x64
+  ```
+- **Windows (`win-x64` — Portable `.zip` + Inno Setup `setup.exe`):**
+  ```powershell
+  .\scripts\package-windows.ps1 -Version "1.0.0" -Runtime "win-x64"
+  ```
+  (Thêm `-RequireInstaller` để báo lỗi nếu chưa cài Inno Setup 6 tại `C:\Program Files (x86)\Inno Setup 6\ISCC.exe`.)
+- **macOS (`osx-arm64` / `osx-x64` — `.app` + `.dmg`):**
+  ```bash
+  ./scripts/package-macos.sh 1.0.0 osx-arm64
+  ```
+
+### 3. Phát hành tự động qua GitHub Actions (`.github/workflows/release.yml`)
+
+- **Theo tag:** đẩy tag `v*` (ví dụ `git tag v1.0.0 && git push origin v1.0.0`) — pipeline tự chạy `test` (0 warnings, 100% pass) → `package-linux` (`.tar.gz` + `.AppImage`) & `package-windows` (`portable.zip` + `setup.exe`) → `release` (sinh `SHA256SUMS.txt` và tạo GitHub Release).
+- **Thủ công:** vào tab **Actions → Release Packaging (Linux & Windows) → Run workflow** (`workflow_dispatch`), có thể nhập `version` (để trống sẽ đọc `Directory.Build.props`) và chọn tạo bản `draft`.
 
 ---
 
