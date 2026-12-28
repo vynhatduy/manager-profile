@@ -129,6 +129,8 @@ Under `ProfileEditorDialog` → **Preferences & Resources (`Tùy chọn & Tài n
   - `http://user:pass@ip:port`, `https://user:pass@ip:port`, `socks5://user:pass@ip:port`
   - IPv6 syntax `[host]:port`.
 - **Actions:** **Import (`Nhập Proxy`)**, **Check All (`Kiểm tra tất cả`)**, **Check Selected (`Kiểm tra proxy đã chọn`)**, **Assign to Group (`Gán vào nhóm`)**, and **Delete Selected (`Xóa đã chọn`)**.
+- **Rotating Proxies (`Link đổi IP` / `Đổi IP`):** Select any proxy row, enter an `http://` or `https://` rotation hook, and click **Save Rotate URL (`Lưu Link đổi IP`)**. Click **Rotate IP (`Đổi IP`)** on the row (or **`Đổi IP Proxy`** from a profile's **`⋮`** menu) to trigger rotation and refresh exit IP, Country/Timezone, and latency automatically.
+- **Proxy Kill-Switch (Fail-Closed):** Enabled by default in **Settings (`Cài đặt`) → `Proxy Kill-Switch`**. Launching a proxied profile is blocked if the proxy is unreachable, times out (8s), or fails authentication, preventing real IP leaks.
 - **Silent Auth:** Authenticated proxies and `socks5://` upstreams run through `LocalProxyBridge` on loopback, preventing browser credential popups.
 
 ### 2.5 Extensions (`Extensions`)
@@ -145,8 +147,9 @@ Under `ProfileEditorDialog` → **Preferences & Resources (`Tùy chọn & Tài n
   > **OS Compatibility:** Full native input hook synchronization is currently implemented on **Windows**. Linux and macOS display a clear platform note inside the dialog.
 - **Cloud Sync (S3 / Cloudflare R2 / MinIO / SFTP):**
   1. Go to **Settings (`Cài đặt`)** → enable **`Cloud Sync (S3 / Cloudflare R2 / SFTP)`**.
-  2. Pick `S3 / Cloudflare R2 / MinIO` or `SFTP / VPS`, verify `ID máy` and lock lease duration (`30–86400s`), fill credentials, then click **Test Connection (`Kiểm tra kết nối`)** → **Save (`Lưu cài đặt`)**.
+  2. Pick `S3 / Cloudflare R2 / MinIO` or `SFTP / VPS`, verify `ID máy` and lock lease duration (`30–86400s`), and fill credentials. Optionally enable **End-to-End Encryption (`Mã hóa đầu-cuối (E2E AES-256-GCM)`)** with a passphrase (off by default for legacy archive compatibility). Click **Test Connection (`Kiểm tra kết nối`)** → **Save (`Lưu cài đặt`)**.
   3. On **Profiles**, use row menu **`⋮`** (`Cloud Push`, `Cloud Pull`) or **More (`Thêm`)** (`Cloud Push đã chọn`, `Cloud Pull đã chọn`, `Mở khóa Cloud đã chọn` for Force Unlock). Profiles must be **Stopped** before push/pull.
+- **Local REST API Key (`X-API-Key`):** In **Settings (`Cài đặt`) → `Chung & Local API (REST)`**, toggle **Require `X-API-Key`**, **Show/Hide (`Hiện`/`Ẩn`)**, **Generate (`Tạo khóa`)** a 256-bit key, and **Copy (`Sao chép`)**. Changes apply immediately after saving.
 - **Automation & Remote Nodes (`Automation & Nodes`):**
   - **Cron Jobs (`Tác vụ Cron`):** Click **New Job (`Tạo Job mới`)**, enter Name, 5-field Cron expression (e.g., `*/30 * * * *`), Target Group, Executable (`python3`, `node`, etc.), Arguments, Working Directory, and Timeout (`5–86400s`). Executed scripts receive `MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, and `MANAGER_PROFILE_GROUP_ID`. Use **Run Now (`Chạy ngay`)** to test immediately and inspect results under Execution Logs.
   - **Remote Nodes (`Remote Node`):** Click **Add Node (`Thêm Node mới`)**, configure Name, Base URL (`http://<vps-ip>:19995`), and `X-API-Key`, then **Test Connection (`Kiểm tra kết nối`)**, **Load Profiles (`Tải danh sách hồ sơ`)**, and **Start/Stop (`Bắt đầu` / `Dừng`)** remotely (with optional **Headless (`Chạy headless`)**).

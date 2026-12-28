@@ -8,6 +8,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/core-security-and-proxy-safety` (2026-12-28):** Hoàn thành **Đợt 1 — Gia cố bảo mật, nối cấu hình thư mục lõi & nâng cấp an toàn Proxy** (phạm vi Antidetect Browser & lõi hệ thống; giữ nguyên phân hệ Box Cloud Phone):
+  - **Nối hoàn chỉnh `storage.cores_dir`:**
+    - `CoreManagerOptions` bổ sung `CoresDirSettingKey = "storage.cores_dir"`, lưu đường dẫn bằng `volatile`/thread-safe `UpdateCoresDirectory(...)`, thêm `GetDefaultCoresDirectory()`, `TryNormalizeDirectory(...)` và `ResolveConfiguredCoresDirectoryAsync(...)`.
+    - `AppServices.InitializeAsync` tự đọc `storage.cores_dir`; `SettingsViewModel` áp dụng nóng ngay khi Lưu (kèm thông báo nếu đang có phiên tải gói).
+    - `ManagerProfile.Node/Program.cs` nối `--cores-dir` / `MP_CORES_DIR` (fallback `storage.cores_dir`) vào `CoreManager`, `BrowserDependencyService`, `ProxyCheckerService`, và log `Cores dir`.
+  - **Quản lý `X-API-Key` trực tiếp trong `SettingsView`:**
+    - Đồng bộ hai chiều `api.require_auth` & `api.key` giữa `AppSettings` và `LocalApiServer` (hỗ trợ cập nhật nóng qua `ILocalApiServer.UpdateAuthConfiguration`).
+    - `SettingsView` bổ sung nút gạt **Yêu cầu xác thực `X-API-Key`**, ô khóa ẩn/hiện (`Ẩn`/`Hiện`), **`Tạo khóa`** ngẫu nhiên 256-bit (Base64Url bằng `RandomNumberGenerator`), và **`Sao chép`**.
+  - **Proxy Kill-Switch (Fail-Closed chống lộ IP thật):**
+    - Thêm khóa `proxy.kill_switch_enabled` (mặc định `true`) và nút gạt trong `SettingsView`.
+    - `ChromiumLauncher.LaunchAsync` kiểm tra nhanh proxy (timeout 8s) trước khi mở trình duyệt; khi proxy chết/timeout/sai xác thực sẽ **chặn mở trình duyệt**, không chạy process starter, ném `ProxyUnreachableException` tiếng Việt rõ ràng; API `POST /api/v1/profiles/{id}/start` hỗ trợ `bypass_kill_switch` và trả HTTP `502` (`error: "proxy_unreachable"`).
+    - Khi proxy sống, tự đồng bộ GeoIP mới (`CountryCode`, `Timezone`, `Locale`, `LastIp`) vào phiên khởi chạy CDP và SQLite.
+  - **Proxy xoay (`RotateIpUrl`) & Auto-GeoIP:**
+    - SQLite migration **`V008AddProxyRotateUrl`**: thêm cột `RotateIpUrl TEXT NULL` và `LastRotatedAtUtc TEXT NULL` vào bảng `Proxies` (giữ nguyên dữ liệu `V001`–`V007`, nâng `app.schema_version = '8'`).
+    - Cập nhật `ProxyServer`, `EntityValidator` (chỉ nhận `http://` hoặc `https://`), `SqliteProxyRepository`, và `IProxyCheckerService.RotateIpAsync(proxyId)` (HTTP GET trực tiếp timeout 15s -> cập nhật `LastRotatedAtUtc` -> tự chạy `CheckAndUpdateAsync`).
+    - Hỗ trợ `auto_rotate_before_launch` trên `BrowserLaunchRequest` / `StartProfileRequest` và thêm endpoint `POST /api/v1/profiles/{id}/rotate-proxy`.
+    - `ProxiesView`: cho phép chọn dòng, sửa/lưu `Link đổi IP (Rotate URL)`, hiển thị cột `IP thoát` và nút **`Đổi IP`** trên từng dòng. `ProfilesDashboardView`: thêm mục **`Đổi IP Proxy`** trong menu **`⋮`** của profile có gắn proxy xoay.
+  - **Cập nhật tài liệu đồng bộ:** cập nhật `docs/vi/` & `docs/en/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`) cho `X-API-Key`, Kill-Switch, E2E Cloud Sync, `RotateIpUrl`, migration `V008`, khóa `AppSettings` và `.secret.key`.
+  - **Verification:** `dotnet build ManagerProfile.sln -c Release -warnaserror` (**0 Warning(s), 0 Error(s)**), `dotnet test ManagerProfile.sln -c Release --no-build` (**438/438 passed**: `Core` 198, `Desktop` 74, `Infra` 166), 0 link markdown gãy.
+
+### Security
+- **Mã hóa bí mật cục bộ (`ISecretProtector`):**
+  - Thêm `ISecretProtector`, `AesGcmSecretProtector` (`enc:v1:gcm:...`, file khóa `.secret.key` đặt `chmod 600` trên Linux/macOS), `WindowsDpapiSecretProtector` (gọi trực tiếp `crypt32.dll` DPAPI phạm vi `CurrentUser` trên Windows, không thêm NuGet package) và `SecretProtectorFactory`.
+  - Tương thích ngược 100%: đọc bình thường dữ liệu plaintext cũ chưa có tiền tố `enc:v1:` và tự mã hóa lại ở lần ghi kế tiếp.
+  - Áp dụng cho `api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey` và `ProxyServer.Password` (không mutate object của caller).
+- **Mã hóa đầu-cuối (E2E) gói archive Cloud Sync (`ArchiveCryptoHelper`):**
+  - Tùy chọn `cloud.encryption.enabled` (mặc định tắt để tương thích bản sao lưu cũ) & `cloud.encryption.passphrase`.
+  - Mã hóa AES-256-GCM theo khối (`MPENC01\0`, 64 KB/chunk, PBKDF2-SHA256 100,000 vòng, salt 16 byte, nonce 12 byte, AAD xác thực index & khối kết thúc); sai passphrase báo lỗi tiếng Việt rõ ràng và không chạm tới `user-data-dir` cục bộ.
+
+### Fixed
+- **`ArchiveCryptoHelper.EncryptFileAsync` lỗi biên dịch `CS8652` trên .NET 8 / C# 12:** nguyên nhân do gọi `AsSpan()` tạo biến `Span<byte>` trong hàm `async`. Đã tách bước mã hóa từng khối sang helper đồng bộ `EncryptChunk(...)`; bảo vệ bởi test `ArchiveCryptoHelper_EncryptsAndDecrypts_SingleAndMultiChunk_AndEmpty`.
+- **`LocalApiServer._expectedApiKeyBytes` lỗi biên dịch `CS0420`:** nguyên nhân do vừa khai báo từ khóa `volatile` vừa truyền `ref` vào `Volatile.Read`/`Volatile.Write`. Đã bỏ từ khóa `volatile` để dùng thống nhất API `Volatile.Read`/`Volatile.Write`; bảo vệ bởi test `LocalApiServer_AuthHotReload_KillSwitch502_AndRotateProxyEndpoint`.
+- **`AesGcmSecretProtector.Unprotect` ném trực tiếp `AuthenticationTagMismatchException` thay vì `CryptographicException` chuẩn:** đã bắt và bọc lại thành `CryptographicException` kèm thông báo tiếng Việt rõ ràng (giữ nguyên `InnerException`) để hợp nhất xử lý lỗi khi sai khóa hoặc ciphertext bị sửa đổi; bảo vệ bởi test `AesGcmSecretProtector_RejectsTamperedCiphertext_AndWrongKey`.
+
+### Added
 - **`docs/english-documentation-suite` (2026-12-28):** Chuẩn hóa cấu trúc tài liệu song ngữ `docs/en/` & `docs/vi/` và bổ sung trọn bộ 5 tài liệu Kỹ thuật Tiếng Anh khớp 100% mã nguồn:
   - Di chuyển (giữ lịch sử `git mv`) 5 tài liệu Tiếng Việt sang `docs/vi/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`, `ARCHITECTURE_AND_DEV.md`, `RELEASE_GUIDE.md`); giữ nguyên `docs/CHANGELOG.md` tại gốc `docs/`.
   - Tạo trọn bộ 5 tài liệu Tiếng Anh tương ứng trong `docs/en/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`, `ARCHITECTURE_AND_DEV.md`, `RELEASE_GUIDE.md`) kèm thanh chuyển ngôn ngữ ở đầu mọi file trong `docs/en/` & `docs/vi/` và ghi song song nhãn nút tiếng Anh/Việt trong `docs/en/USER_GUIDE.md`.

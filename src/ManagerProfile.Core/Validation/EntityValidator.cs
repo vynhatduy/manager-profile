@@ -53,6 +53,17 @@ public static class EntityValidator
         {
             throw new ArgumentOutOfRangeException(nameof(proxy.LatencyMs), proxy.LatencyMs, "Latency cannot be negative.");
         }
+
+        if (!string.IsNullOrWhiteSpace(proxy.RotateIpUrl))
+        {
+            var trimmedUrl = proxy.RotateIpUrl.Trim();
+            if (!Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                string.IsNullOrWhiteSpace(uri.Host))
+            {
+                throw new ArgumentException("RotateIpUrl must be a valid HTTP or HTTPS URL.", nameof(proxy));
+            }
+        }
     }
 
     public static void ValidateBrowserCore(BrowserCore core)

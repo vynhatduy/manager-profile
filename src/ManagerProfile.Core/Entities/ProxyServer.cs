@@ -18,6 +18,8 @@ public sealed class ProxyServer
     public int? LatencyMs { get; set; }
     public ProxyStatus Status { get; set; } = ProxyStatus.Unknown;
     public DateTimeOffset? LastCheckedAt { get; set; }
+    public string? RotateIpUrl { get; set; }
+    public DateTimeOffset? LastRotatedAtUtc { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

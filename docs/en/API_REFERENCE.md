@@ -18,7 +18,7 @@ This reference documents the **exact embedded Local REST API** implemented in `s
 | Default port | `19995` | Defined by `LocalApiDefaults.DefaultPort`. |
 | Default base URL | `http://127.0.0.1:19995` | Hosted in-process by `ManagerProfile.Desktop` or standalone by `ManagerProfile.Node`. |
 | `AppSettings` port key | `api.port` | `LocalApiOptions.PortSettingKey`. `LocalApiServer` accepts `0–65535` (`0` requests an ephemeral OS port). The Desktop **Settings** UI enforces **`1024–65535`**. Restart the app after changing the port. |
-| Authentication header | `X-API-Key: <secret>` | Required only when `LocalApiOptions.ApiKey` is configured. Verified in constant time via `CryptographicOperations.FixedTimeEquals` on all `/api/v1/*` routes. |
+| Authentication header | `X-API-Key: <secret>` | Loaded from `LocalApiOptions.ApiKey` or `AppSettings` (`api.require_auth='true'` + `api.key`). Toggle, generate, reveal, and copy directly in **Settings (`Cài đặt`)** (takes effect immediately upon Save). Verified in constant time via `CryptographicOperations.FixedTimeEquals` on all `/api/v1/*` routes. |
 | Non-loopback binding | `--host 0.0.0.0 --allow-non-loopback --api-key <secret>` | Supported only on `ManagerProfile.Node` (`AllowNonLoopbackHost = true`, `RequireApiKeyForNonLoopback = true`). Starting on a non-loopback address without an API key fails fast. |
 
 > **Loopback-only by default on Desktop:** `AppServices` constructs `LocalApiServer` with `AllowNonLoopbackHost = false`, so the desktop API binds exclusively to loopback (`127.0.0.1` / `localhost`) and is never exposed to the LAN or Internet.
@@ -55,7 +55,8 @@ All error responses return `Content-Type: application/json; charset=utf-8` match
 | `409 Conflict` | State conflict (deleting a running item without `?force=true`, changing `browser_engine` while running, starting an already running session, calling apps/input/screenshot while stopped, or APK installation failure). | `profile_running`, `profile_already_running`, `phone_running`, `phone_already_running`, `phone_not_running`, `phone_not_started`, `install_failed` |
 | `500 Internal Server Error` | Unhandled server error or browser early exit / launch failure. | `internal_error`, `browser_launch_failed` |
 | `501 Not Implemented` | Operation unsupported by the selected provider (e.g., Stage 2 stub providers or launching iOS on `RedroidDocker`). | `provider_not_supported` |
-| `503 Service Unavailable` | Cloud Phone dependencies (`PhoneManager` or `PhoneAppCatalog`) are not wired on this API host. | `phone_service_unavailable` |
+| `502 Bad Gateway` | Proxy Kill-Switch blocked browser launch (dead/timeout/auth failure), or rotating proxy IP failed. | `proxy_unreachable`, `proxy_rotate_failed` |
+| `503 Service Unavailable` | Cloud Phone dependencies (`PhoneManager` or `PhoneAppCatalog`) or `ProxyChecker` are not wired on this API host. | `phone_service_unavailable`, `service_unavailable` |
 | `504 Gateway Timeout` | Browser failed to expose its CDP endpoint before timeout (`TimeoutException`). | `browser_launch_timeout` |
 
 ### 1.4 Health Check (`GET /api/v1/health`)
@@ -95,6 +96,7 @@ Host: 127.0.0.1:19995
 | `DELETE` | `/api/v1/profiles/{id}` | `force=true\|false` | Delete profile and `user-data-dir` (`409` while running unless `force=true`) |
 | `POST` | `/api/v1/profiles/{id}/start` | — | Prepare dependency (if wired), launch browser, start `LocalProxyBridge` & CDP |
 | `POST` | `/api/v1/profiles/{id}/stop` | — | Terminate browser process tree, close proxy bridge, and release debugging port |
+| `POST` | `/api/v1/profiles/{id}/rotate-proxy` | — | Call the assigned proxy's `RotateIpUrl` and automatically re-check GeoIP |
 | `GET` | `/api/v1/profiles/{id}/status` | — | Live runtime state, `pid`, `ram_bytes`, `process_count`, `over_memory_limit`, `ws_endpoint` |
 
 ### 2.2 Valid Enum Values (Browser)
@@ -234,9 +236,15 @@ Host: 127.0.0.1:19995
     "width": 1280,
     "height": 800
   },
-  "extra_arguments": []
+  "extra_arguments": [],
+  "bypass_kill_switch": false,
+  "auto_rotate_before_launch": false
 }
 ```
+
+- `bypass_kill_switch` *(default `false`)*: set `true` to intentionally skip the fail-closed Proxy Kill-Switch check before launching.
+- `auto_rotate_before_launch` *(default `false`)*: set `true` to trigger the assigned proxy's `RotateIpUrl` and refresh GeoIP before launching.
+- When **Proxy Kill-Switch** is enabled (`proxy.kill_switch_enabled`, default `true`) and the proxy is dead, times out (8s), or fails auth, launch is blocked with **`502 Bad Gateway`** and `error: "proxy_unreachable"`.
 
 **Response (`200 OK` — `StartProfileResponse`):**
 ```json
@@ -251,7 +259,27 @@ Host: 127.0.0.1:19995
 ```
 
 - `proxy_local_port` is `null` when using a direct connection (no proxy or `ProxyType.Direct`).
-- **Common errors:** `400` (`browser_dependency_not_ready`, `browser_core_not_found`, `browser_executable_not_found`, `validation_error`), `404`, `409` (`profile_already_running`), `500` (`browser_launch_failed`), `504` (`browser_launch_timeout`).
+- **Common errors:** `400` (`browser_dependency_not_ready`, `browser_core_not_found`, `browser_executable_not_found`, `validation_error`), `404`, `409` (`profile_already_running`), `500` (`browser_launch_failed`), `502` (`proxy_unreachable`), `504` (`browser_launch_timeout`).
+
+#### `POST /api/v1/profiles/{id}/rotate-proxy`
+
+- Sends a direct HTTP GET request to the assigned proxy's `RotateIpUrl` (15s timeout), then runs a live GeoIP check (`ip`, `country_code`, `timezone`, `locale`, `latency_ms`) and persists updated values in SQLite.
+- **Response (`200 OK` — `RotateProxyResponse`):**
+```json
+{
+  "profile_id": "6eccb392-d9c4-4a56-908e-101f2dfe64ca",
+  "proxy_id": "8b72c9f1-3e2d-4a12-901a-6a1d5e210001",
+  "success": true,
+  "new_ip": "203.0.113.55",
+  "country_code": "US",
+  "timezone": "America/New_York",
+  "locale": "en-US",
+  "latency_ms": 48,
+  "rotated_at_utc": "2026-12-28T03:00:00+00:00",
+  "message": "Đã đổi IP thành công: 203.0.113.55 (US, 48 ms)."
+}
+```
+- **Common errors:** `400` (`invalid_profile_id`, `proxy_not_assigned`, `rotate_url_missing`), `404` (`not_found`, `proxy_not_found`), `502` (`proxy_rotate_failed`), `503` (`service_unavailable`).
 
 #### `POST /api/v1/profiles/{id}/stop`
 

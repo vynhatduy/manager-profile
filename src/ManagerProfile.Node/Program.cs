@@ -13,6 +13,7 @@ using ManagerProfile.Infrastructure.Phones;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Platform.Processes;
+using ManagerProfile.Platform.Security;
 
 var config = ParseArguments(args);
 if (config.ShowHelp)
@@ -39,21 +40,37 @@ var connectionFactory = new SqliteConnectionFactory(sqliteOptions);
 var migrator = new DatabaseMigrator(connectionFactory);
 await migrator.InitializeAsync(shutdownCts.Token).ConfigureAwait(false);
 
+var secretProtector = SecretProtectorFactory.Create();
 var profiles = new SqliteProfileRepository(connectionFactory);
 var groups = new SqliteGroupRepository(connectionFactory);
 var tags = new SqliteTagRepository(connectionFactory);
-var proxies = new SqliteProxyRepository(connectionFactory);
+var proxies = new SqliteProxyRepository(connectionFactory, secretProtector);
 var cores = new SqliteBrowserCoreRepository(connectionFactory);
 var extensions = new SqliteExtensionRepository(connectionFactory);
-var settings = new SqliteAppSettingsRepository(connectionFactory);
+var settings = new SqliteAppSettingsRepository(connectionFactory, secretProtector);
 var phoneProviders = new SqlitePhoneProviderRepository(connectionFactory);
 var phoneProfiles = new SqlitePhoneProfileRepository(connectionFactory);
 
+using var httpClient = new HttpClient();
 var detector = new BrowserDetector(settings, cores);
+var configuredCoresDir = !string.IsNullOrWhiteSpace(config.CoresDir)
+    ? config.CoresDir
+    : await CoreManagerOptions.ResolveConfiguredCoresDirectoryAsync(settings, shutdownCts.Token).ConfigureAwait(false);
+var coreManagerOptions = new CoreManagerOptions(configuredCoresDir);
+var coreManager = new CoreManager(coreManagerOptions, cores, httpClient);
 var storagePathProvider = new ProfileStoragePathProvider(config.ProfilesDir);
 var storage = new ProfileStorageService(storagePathProvider, profiles, extensions);
+var dependencyCatalog = new DefaultBrowserDependencyCatalog(settings);
+var dependencyService = new BrowserDependencyService(
+    dependencyCatalog,
+    coreManager,
+    detector,
+    cores,
+    storage,
+    httpClient);
 var fingerprint = new FingerprintGenerator();
 await using var proxyBridge = new LocalProxyBridge();
+var proxyChecker = new ProxyCheckerService(proxyBridge, proxies);
 var phoneSpecGenerator = new MobileDeviceSpecGenerator();
 var phoneAppCatalog = new PhoneAppCatalogService(settings);
 using var phoneHttpClient = new HttpClient(new HttpClientHandler
@@ -91,7 +108,10 @@ await using var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
     options: ChromiumLauncherOptions.FromEnvironment(),
     processManager: processManager,
-    profileRepository: profiles);
+    profileRepository: profiles,
+    proxyChecker: proxyChecker,
+    settingsRepository: settings,
+    proxyRepository: proxies);
 
 await detector.SyncSystemBrowsersAsync(shutdownCts.Token).ConfigureAwait(false);
 
@@ -117,6 +137,8 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     ProfileStorage = storage,
     FingerprintGenerator = fingerprint,
     BrowserLauncher = launcher,
+    ProxyChecker = proxyChecker,
+    BrowserDependencyService = dependencyService,
     PhoneProviders = phoneProviders,
     PhoneProfiles = phoneProfiles,
     PhoneManager = phoneManager,
@@ -137,6 +159,7 @@ catch (Exception ex)
 
 Console.WriteLine($"[ManagerProfile.Node] Listening on {url} (headless={config.Headless}, apiKey={(string.IsNullOrWhiteSpace(config.ApiKey) ? "disabled" : "enabled")})");
 Console.WriteLine($"[ManagerProfile.Node] Database: {sqliteOptions.DatabasePath}");
+Console.WriteLine($"[ManagerProfile.Node] Cores dir: {coreManagerOptions.CoresDirectory}");
 Console.WriteLine("[ManagerProfile.Node] Press Ctrl+C or send SIGTERM to stop.");
 
 try

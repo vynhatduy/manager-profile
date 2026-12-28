@@ -24,6 +24,7 @@ public sealed class LocalApiServer : ILocalApiServer
     private readonly LocalApiOptions _options;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private WebApplication? _app;
+    private byte[]? _expectedApiKeyBytes;
     private int _disposed;
 
     public LocalApiServer(LocalApiDependencies dependencies, LocalApiOptions? options = null)
@@ -36,6 +37,17 @@ public sealed class LocalApiServer : ILocalApiServer
     public bool IsRunning => _app is not null;
     public string? ListeningUrl { get; private set; }
     public int? ListeningPort { get; private set; }
+
+    public void UpdateAuthConfiguration(bool requireAuth, string? apiKey)
+    {
+        if (!requireAuth || string.IsNullOrWhiteSpace(apiKey))
+        {
+            Volatile.Write(ref _expectedApiKeyBytes, null);
+            return;
+        }
+
+        Volatile.Write(ref _expectedApiKeyBytes, Encoding.UTF8.GetBytes(apiKey.Trim()));
+    }
 
     public async Task<string> StartAsync(CancellationToken cancellationToken = default)
     {
@@ -50,13 +62,16 @@ public sealed class LocalApiServer : ILocalApiServer
             }
 
             var ipAddress = ResolveBindAddress(_options.Host, _options.AllowNonLoopbackHost);
+            var effectiveApiKey = await ResolveApiKeyAsync(cancellationToken).ConfigureAwait(false);
             if (!IPAddress.IsLoopback(ipAddress) &&
                 _options.RequireApiKeyForNonLoopback &&
-                string.IsNullOrWhiteSpace(_options.ApiKey))
+                string.IsNullOrWhiteSpace(effectiveApiKey))
             {
                 throw new InvalidOperationException(
                     "Binding LocalApiServer to a non-loopback address requires ApiKey (X-API-Key authentication).");
             }
+
+            UpdateAuthConfiguration(requireAuth: !string.IsNullOrWhiteSpace(effectiveApiKey), apiKey: effectiveApiKey);
 
             var port = await ResolvePortAsync(cancellationToken).ConfigureAwait(false);
 
@@ -75,15 +90,12 @@ public sealed class LocalApiServer : ILocalApiServer
                 kestrel.Listen(ipAddress, port);
             });
 
-            var expectedApiKeyBytes = string.IsNullOrWhiteSpace(_options.ApiKey)
-                ? null
-                : Encoding.UTF8.GetBytes(_options.ApiKey.Trim());
-
             var app = builder.Build();
             app.Use(async (context, next) =>
             {
                 try
                 {
+                    var expectedApiKeyBytes = Volatile.Read(ref _expectedApiKeyBytes);
                     if (expectedApiKeyBytes is not null &&
                         context.Request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase))
                     {
@@ -207,6 +219,33 @@ public sealed class LocalApiServer : ILocalApiServer
         {
             await app.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    private async Task<string?> ResolveApiKeyAsync(CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(_options.ApiKey))
+        {
+            return _options.ApiKey.Trim();
+        }
+
+        var requireRaw = await _dependencies.AppSettings
+            .GetAsync(LocalApiOptions.RequireAuthSettingKey, cancellationToken)
+            .ConfigureAwait(false);
+        if (!string.Equals(requireRaw, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var storedKey = await _dependencies.AppSettings
+            .GetAsync(LocalApiOptions.ApiKeySettingKey, cancellationToken)
+            .ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(storedKey))
+        {
+            throw new InvalidOperationException(
+                "Đã bật yêu cầu xác thực X-API-Key nhưng chưa thiết lập api.key trong Cài đặt.");
+        }
+
+        return storedKey.Trim();
     }
 
     private async Task<int> ResolvePortAsync(CancellationToken cancellationToken)

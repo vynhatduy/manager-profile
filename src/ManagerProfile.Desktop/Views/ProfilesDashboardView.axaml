@@ -511,6 +511,7 @@
                                                         <MenuItem Header="Nhân bản" Command="{Binding CloneCommand}" />
                                                         <MenuItem Header="Sao chép UUID" Command="{Binding CopyUuidCommand}" />
                                                         <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeMemoryCommand}" IsEnabled="{Binding IsRunning}" />
+                                                        <MenuItem Header="Đổi IP Proxy" Command="{Binding RotateProxyCommand}" IsEnabled="{Binding HasProxyRotateUrl}" />
                                                         <Separator />
                                                         <MenuItem Header="Cloud Push" Command="{Binding CloudPushCommand}" />
                                                         <MenuItem Header="Cloud Pull" Command="{Binding CloudPullCommand}" />

@@ -16,6 +16,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private readonly Action<ProfileRowViewModel>? _deleteAction;
     private readonly Func<ProfileRowViewModel, Task>? _copyUuidAction;
     private readonly Func<ProfileRowViewModel, Task>? _purgeMemoryAction;
+    private readonly Func<ProfileRowViewModel, Task>? _rotateProxyAction;
 
     public ProfileRowViewModel(
         Guid id,
@@ -43,7 +44,9 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         DateTimeOffset? lastStartedAt = null,
         bool needsResourcePackage = false,
         Func<ProfileRowViewModel, Task>? copyUuidAction = null,
-        Func<ProfileRowViewModel, Task>? purgeMemoryAction = null)
+        Func<ProfileRowViewModel, Task>? purgeMemoryAction = null,
+        bool hasProxyRotateUrl = false,
+        Func<ProfileRowViewModel, Task>? rotateProxyAction = null)
     {
         Id = id;
         Name = name;
@@ -94,6 +97,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _deleteAction = deleteAction;
         _copyUuidAction = copyUuidAction;
         _purgeMemoryAction = purgeMemoryAction;
+        HasProxyRotateUrl = hasProxyRotateUrl;
+        _rotateProxyAction = rotateProxyAction;
 
         ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
         EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
@@ -103,6 +108,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         DeleteCommand = new RelayCommand(ExecuteDelete, () => !IsBusy);
         CopyUuidCommand = new AsyncRelayCommand(ExecuteCopyUuidAsync);
         PurgeMemoryCommand = new AsyncRelayCommand(ExecutePurgeMemoryAsync, () => IsRunning && !IsBusy);
+        RotateProxyCommand = new AsyncRelayCommand(ExecuteRotateProxyAsync, () => HasProxyRotateUrl && !IsBusy);
     }
 
     public Guid Id { get; }
@@ -152,6 +158,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public IRelayCommand DeleteCommand { get; }
     public IAsyncRelayCommand CopyUuidCommand { get; }
     public IAsyncRelayCommand PurgeMemoryCommand { get; }
+    public bool HasProxyRotateUrl { get; }
+    public IAsyncRelayCommand RotateProxyCommand { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResourcePackageHint))]
@@ -277,6 +285,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         CloudPullCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         PurgeMemoryCommand.NotifyCanExecuteChanged();
+        RotateProxyCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsCloudBusyChanged(bool value)
@@ -307,4 +316,7 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     private Task ExecutePurgeMemoryAsync() =>
         _purgeMemoryAction is not null ? _purgeMemoryAction(this) : Task.CompletedTask;
+
+    private Task ExecuteRotateProxyAsync() =>
+        _rotateProxyAction is not null ? _rotateProxyAction(this) : Task.CompletedTask;
 }

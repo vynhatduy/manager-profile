@@ -63,6 +63,9 @@ public sealed class BrowserLaunchRequest
     public string? StartUrl { get; init; }
     public IReadOnlyList<string> StartupUrls { get; init; } = [];
     public IReadOnlyList<string> ExtraArguments { get; init; } = [];
+    public bool? KillSwitchOverride { get; init; }
+    public bool BypassKillSwitch { get; init; }
+    public bool AutoRotateBeforeLaunch { get; init; }
 }
 
 public interface IBrowserProcessHandle : IAsyncDisposable

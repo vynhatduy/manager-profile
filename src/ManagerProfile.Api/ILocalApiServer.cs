@@ -7,4 +7,5 @@ public interface ILocalApiServer : IAsyncDisposable
     int? ListeningPort { get; }
     Task<string> StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
+    void UpdateAuthConfiguration(bool requireAuth, string? apiKey) { }
 }

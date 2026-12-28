@@ -112,6 +112,117 @@ public sealed class ProxyCheckerService : IProxyCheckerService
         return result;
     }
 
+    public async Task<ProxyRotateResult> RotateIpAsync(Guid proxyId, CancellationToken cancellationToken = default)
+    {
+        var rotatedAt = DateTimeOffset.UtcNow;
+        if (proxyId == Guid.Empty)
+        {
+            return new ProxyRotateResult(
+                Success: false,
+                ProxyId: proxyId,
+                RotateResponseMessage: null,
+                CheckResult: null,
+                ErrorMessage: "Proxy ID không hợp lệ.",
+                RotatedAtUtc: rotatedAt);
+        }
+
+        var proxy = await _proxyRepository.GetByIdAsync(proxyId, cancellationToken).ConfigureAwait(false);
+        if (proxy is null)
+        {
+            return new ProxyRotateResult(
+                Success: false,
+                ProxyId: proxyId,
+                RotateResponseMessage: null,
+                CheckResult: null,
+                ErrorMessage: $"Không tìm thấy proxy '{proxyId}'.",
+                RotatedAtUtc: rotatedAt);
+        }
+
+        if (string.IsNullOrWhiteSpace(proxy.RotateIpUrl))
+        {
+            return new ProxyRotateResult(
+                Success: false,
+                ProxyId: proxyId,
+                RotateResponseMessage: null,
+                CheckResult: null,
+                ErrorMessage: "Proxy này chưa cấu hình Link đổi IP (Rotate URL).",
+                RotatedAtUtc: rotatedAt);
+        }
+
+        if (!Uri.TryCreate(proxy.RotateIpUrl.Trim(), UriKind.Absolute, out var rotateUri) ||
+            (rotateUri.Scheme != Uri.UriSchemeHttp && rotateUri.Scheme != Uri.UriSchemeHttps) ||
+            string.IsNullOrWhiteSpace(rotateUri.Host))
+        {
+            return new ProxyRotateResult(
+                Success: false,
+                ProxyId: proxyId,
+                RotateResponseMessage: null,
+                CheckResult: null,
+                ErrorMessage: "Link đổi IP (Rotate URL) không hợp lệ; chỉ chấp nhận http:// hoặc https://.",
+                RotatedAtUtc: rotatedAt);
+        }
+
+        string? responseSnippet = null;
+        try
+        {
+            using var handler = _handlerFactory(null);
+            using var httpClient = new HttpClient(handler, disposeHandler: false)
+            {
+                Timeout = _options.RotateTimeout,
+            };
+
+            using var response = await httpClient.GetAsync(rotateUri, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            responseSnippet = string.IsNullOrWhiteSpace(body)
+                ? null
+                : body.Trim().Length > 512 ? body.Trim()[..512] : body.Trim();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var statusError = $"Nhà cung cấp đổi IP trả về HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).";
+                if (!string.IsNullOrWhiteSpace(responseSnippet))
+                {
+                    statusError = $"{statusError} {responseSnippet}";
+                }
+
+                return new ProxyRotateResult(
+                    Success: false,
+                    ProxyId: proxyId,
+                    RotateResponseMessage: responseSnippet,
+                    CheckResult: null,
+                    ErrorMessage: statusError,
+                    RotatedAtUtc: rotatedAt);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new ProxyRotateResult(
+                Success: false,
+                ProxyId: proxyId,
+                RotateResponseMessage: null,
+                CheckResult: null,
+                ErrorMessage: $"Gọi Link đổi IP thất bại: {ex.Message}",
+                RotatedAtUtc: rotatedAt);
+        }
+
+        proxy.LastRotatedAtUtc = DateTimeOffset.UtcNow;
+        var checkResult = await CheckAndUpdateAsync(proxy, cancellationToken).ConfigureAwait(false);
+
+        return new ProxyRotateResult(
+            Success: checkResult.IsOnline,
+            ProxyId: proxyId,
+            RotateResponseMessage: responseSnippet,
+            CheckResult: checkResult,
+            ErrorMessage: checkResult.IsOnline
+                ? null
+                : $"Đã gửi lệnh đổi IP nhưng kiểm tra kết nối proxy sau khi xoay thất bại: {checkResult.ErrorMessage ?? "không phản hồi"}.",
+            RotatedAtUtc: proxy.LastRotatedAtUtc.Value);
+    }
+
     private static HttpMessageHandler CreateDefaultHandler(WebProxy? webProxy) =>
         new SocketsHttpHandler
         {

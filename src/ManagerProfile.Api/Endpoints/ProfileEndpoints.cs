@@ -54,6 +54,9 @@ internal static class ProfileEndpoints
         api.MapPost("/profiles/{id}/stop", (string id, CancellationToken ct) =>
             StopProfileAsync(id, deps, ct));
 
+        api.MapPost("/profiles/{id}/rotate-proxy", (string id, CancellationToken ct) =>
+            RotateProfileProxyAsync(id, deps, ct));
+
         api.MapGet("/profiles/{id}/status", (string id, CancellationToken ct) =>
             GetProfileStatusAsync(id, deps, ct));
     }
@@ -617,6 +620,8 @@ internal static class ProfileEndpoints
                 LocaleOverride = req?.LocaleOverride,
                 WindowBounds = req?.WindowBounds,
                 ExtraArguments = req?.ExtraArguments ?? [],
+                BypassKillSwitch = req?.BypassKillSwitch ?? false,
+                AutoRotateBeforeLaunch = req?.AutoRotateBeforeLaunch ?? false,
             }, ct).ConfigureAwait(false);
 
             return Results.Ok(new StartProfileResponse(
@@ -626,6 +631,13 @@ internal static class ProfileEndpoints
                 WsEndpoint: session.WebSocketDebuggerUrl,
                 ProxyLocalPort: session.LocalProxyPort,
                 Status: ProfileStatus.Running));
+        }
+        catch (ProxyUnreachableException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("proxy_unreachable", ex.Message),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status502BadGateway);
         }
         catch (InvalidOperationException ex) when (deps.BrowserLauncher.GetSession(profileId) is not null)
         {
@@ -678,6 +690,73 @@ internal static class ProfileEndpoints
         }
 
         return Results.Ok(new StopProfileResponse(profileId, stopped, ProfileStatus.Stopped));
+    }
+
+    private static async Task<IResult> RotateProfileProxyAsync(
+        string id,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        if (!profile.ProxyId.HasValue)
+        {
+            return BadRequest("proxy_not_assigned", $"Profile '{profileId}' does not have an assigned proxy.");
+        }
+
+        var proxy = await deps.Proxies.GetByIdAsync(profile.ProxyId.Value, ct).ConfigureAwait(false);
+        if (proxy is null)
+        {
+            return Results.Json(
+                new ApiErrorResponse("proxy_not_found", $"Assigned proxy '{profile.ProxyId.Value}' was not found."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (string.IsNullOrWhiteSpace(proxy.RotateIpUrl))
+        {
+            return BadRequest("rotate_url_missing", $"Proxy '{proxy.Id}' does not have a RotateIpUrl configured.");
+        }
+
+        if (deps.ProxyChecker is null)
+        {
+            return Results.Json(
+                new ApiErrorResponse("service_unavailable", "Proxy checker service is not configured."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var result = await deps.ProxyChecker.RotateIpAsync(proxy.Id, ct).ConfigureAwait(false);
+        if (!result.Success)
+        {
+            return Results.Json(
+                new ApiErrorResponse("proxy_rotate_failed", result.ErrorMessage ?? "Proxy IP rotation failed."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        var check = result.CheckResult;
+        var message = $"Đã đổi IP thành công: {check?.ExitIp ?? "không rõ"} ({check?.CountryCode ?? "N/A"}, {check?.LatencyMs ?? 0} ms).";
+        return Results.Ok(new RotateProxyResponse(
+            ProfileId: profile.Id,
+            ProxyId: proxy.Id,
+            Success: true,
+            NewIp: check?.ExitIp,
+            CountryCode: check?.CountryCode,
+            Timezone: check?.Timezone,
+            Locale: check?.Locale,
+            LatencyMs: check?.LatencyMs,
+            RotatedAtUtc: result.RotatedAtUtc,
+            Message: message));
     }
 
     private static async Task<IResult> GetProfileStatusAsync(

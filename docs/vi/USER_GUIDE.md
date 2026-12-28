@@ -132,7 +132,9 @@ Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở 
   - **`Nhập Proxy`**: parse, báo lỗi chi tiết từng dòng sai nếu có, và thêm các dòng hợp lệ vào kho.
   - **`Kiểm tra tất cả`** / **`Kiểm tra proxy đã chọn`**: kiểm tra live/dead, đo độ trễ (`ms`) và lấy GeoIP (Quốc gia / Múi giờ).
   - **`Gán vào nhóm`**: chọn `Nhóm đích` và chế độ phân phối rồi gán hàng loạt proxy đã chọn cho các hồ sơ trong nhóm.
+  - **`Link đổi IP (Rotate URL)` & nút `Đổi IP`**: chọn một dòng proxy trong bảng, nhập URL đổi IP (`http://` hoặc `https://`) và nhấn **`Lưu Link đổi IP`**. Nút **`Đổi IP`** trên dòng (và mục **`Đổi IP Proxy`** trong menu **`⋮`** của hồ sơ đang gắn proxy đó) sẽ gọi đổi IP, tự động kiểm tra lại Live/GeoIP (`IP thoát`, `Quốc gia / Múi giờ`, `Độ trễ`) và đồng bộ vào SQLite.
   - **`Xóa đã chọn`**.
+- **An toàn Proxy (Kill-Switch Fail-Closed):** Mặc định bật trong **`Cài đặt` → `Proxy Kill-Switch`**. Khi mở hồ sơ có gắn Proxy, nếu proxy chết, timeout (8s) hoặc sai xác thực, app **chặn không mở trình duyệt** để tránh lộ IP thật.
 - **Lưu ý:** Khi mở trình duyệt gắn proxy có xác thực (`user:pass`) hoặc `socks5://`, `LocalProxyBridge` tự xác thực ngầm qua loopback cục bộ nên trình duyệt **không bao giờ hiện popup hỏi mật khẩu**.
 
 ### 2.5 Quản lý `Extensions`
@@ -152,8 +154,9 @@ Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở 
   > **Lưu ý nền tảng:** Đồng bộ input native đầy đủ hiện hỗ trợ trên **Windows**. Trên Linux/macOS, hộp thoại sẽ hiển thị ghi chú tương thích rõ ràng.
 - **Cloud Sync (đa máy S3 / Cloudflare R2 / MinIO / SFTP):**
   1. Vào **`Cài đặt`** → bật **`Cloud Sync (S3 / Cloudflare R2 / SFTP)`**.
-  2. Chọn `Nhà cung cấp` (`S3 / Cloudflare R2 / MinIO` hoặc `SFTP / VPS`), kiểm tra `ID máy`, `Thời gian giữ khóa (giây)` (30–86400s), điền thông tin kết nối và bấm **`Kiểm tra kết nối`** → **`Lưu cài đặt`**.
+  2. Chọn `Nhà cung cấp` (`S3 / Cloudflare R2 / MinIO` hoặc `SFTP / VPS`), kiểm tra `ID máy`, `Thời gian giữ khóa (giây)` (30–86400s), điền thông tin kết nối. Có thể bật thêm **`Mã hóa đầu-cuối (E2E AES-256-GCM)`** và nhập `Passphrase E2E` để mã hóa gói nén ngay trên máy trước khi upload (mặc định tắt để tương thích bản sao lưu cũ). Bấm **`Kiểm tra kết nối`** → **`Lưu cài đặt`**.
   3. Tại trang **`Hồ sơ`**, dùng menu **`⋮`** (`Cloud Push`, `Cloud Pull`) hoặc menu **`Thêm`** (`Cloud Push đã chọn`, `Cloud Pull đã chọn`, `Mở khóa Cloud đã chọn` khi máy khác bị treo khóa). Profile phải đang **Dừng** trước khi Push/Pull.
+- **Bảo mật Local REST API (`X-API-Key`):** Trong **`Cài đặt` → `Chung & Local API (REST)`**, bạn có thể bật/tắt **`Yêu cầu xác thực X-API-Key`**, **Ẩn/Hiện**, **`Tạo khóa`** ngẫu nhiên 256-bit và **`Sao chép`**. Thay đổi có hiệu lực ngay sau khi nhấn **`Lưu cài đặt`**.
 - **`Automation & Nodes`:**
   - Tab **`Tác vụ Cron`**: bấm **`Tạo Job mới`**, đặt `Tên job`, biểu thức `Cron` 5 trường (ví dụ `*/30 * * * *`), `Nhóm đích`, `Tệp thực thi / Trình thông dịch` (`python3`, `node`...), `Tham số`, `Thư mục làm việc`, `Thời gian chờ tối đa (giây)` (5–86400s). Khi chạy, tiến trình nhận 3 biến môi trường: `MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`. Xem kết quả tại bảng `Nhật ký thực thi` hoặc chạy thử bằng **`Chạy ngay`**.
   - Tab **`Remote Node`**: bấm **`Thêm Node mới`**, nhập `Tên Node`, `URL gốc` (`http://<ip-vps>:19995`), `X-API-Key`, rồi bấm **`Kiểm tra kết nối`**, **`Tải danh sách hồ sơ`**, và điều khiển **`Bắt đầu`** / **`Dừng`** (tùy chọn **`Chạy headless (không giao diện)`**).

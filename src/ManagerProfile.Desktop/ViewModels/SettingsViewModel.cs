@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Api;
@@ -11,6 +12,9 @@ namespace ManagerProfile.Desktop.ViewModels;
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     public const string ApiPortKey = "api.port";
+    public const string ApiKeyKey = LocalApiOptions.ApiKeySettingKey;
+    public const string ApiRequireAuthKey = LocalApiOptions.RequireAuthSettingKey;
+    public const string ProxyKillSwitchEnabledKey = ProxySafetySettings.KillSwitchEnabledSettingKey;
     public const string ThemeKey = "ui.theme";
     public const string ProfilesDirKey = "storage.profiles_dir";
     public const string CoresDirKey = "storage.cores_dir";
@@ -23,6 +27,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly Action<Action> _dispatchToUi;
     private readonly Func<Task<string?>>? _profilesFolderPicker;
     private readonly Func<Task<string?>>? _coresFolderPicker;
+    private readonly Action<string>? _onCoresDirectoryChanged;
+    private readonly Action<bool, string?>? _onApiAuthChanged;
+    private readonly Func<string, Task<bool>>? _clipboardWriter;
 
     public SettingsViewModel(
         IAppSettingsRepository settingsRepository,
@@ -32,7 +39,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Action<Action>? dispatchToUi = null,
         ICloudSyncService? cloudSyncService = null,
         Func<Task<string?>>? profilesFolderPicker = null,
-        Func<Task<string?>>? coresFolderPicker = null)
+        Func<Task<string?>>? coresFolderPicker = null,
+        Action<string>? onCoresDirectoryChanged = null,
+        Action<bool, string?>? onApiAuthChanged = null,
+        Func<string, Task<bool>>? clipboardWriter = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
@@ -44,6 +54,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _dispatchToUi = dispatchToUi ?? (action => action());
         _profilesFolderPicker = profilesFolderPicker;
         _coresFolderPicker = coresFolderPicker;
+        _onCoresDirectoryChanged = onCoresDirectoryChanged;
+        _onApiAuthChanged = onApiAuthChanged;
+        _clipboardWriter = clipboardWriter;
 
         ThemeOptions =
         [
@@ -71,6 +84,80 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasApiPortError))]
     [NotifyPropertyChangedFor(nameof(CanSave))]
     private int _apiPort = LocalApiDefaults.DefaultPort;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApiKeyError))]
+    [NotifyPropertyChangedFor(nameof(HasApiKeyError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool _apiRequireAuth;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApiKeyError))]
+    [NotifyPropertyChangedFor(nameof(HasApiKeyError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private string _apiKey = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApiKeyPasswordChar))]
+    [NotifyPropertyChangedFor(nameof(ApiKeyToggleLabel))]
+    private bool _isApiKeyVisible;
+
+    [ObservableProperty]
+    private bool _proxyKillSwitchEnabled = true;
+
+    public char ApiKeyPasswordChar => IsApiKeyVisible ? '\0' : '•';
+    public string ApiKeyToggleLabel => IsApiKeyVisible ? "Ẩn" : "Hiện";
+
+    public string ApiKeyError =>
+        ApiRequireAuth && string.IsNullOrWhiteSpace(ApiKey)
+            ? "Vui lòng nhập hoặc tạo API Key trước khi bật xác thực X-API-Key."
+            : string.Empty;
+
+    public bool HasApiKeyError => !string.IsNullOrEmpty(ApiKeyError);
+
+    [RelayCommand]
+    public void ToggleApiKeyVisibility() => IsApiKeyVisible = !IsApiKeyVisible;
+
+    [RelayCommand]
+    public void GenerateApiKey()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        var generated = Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        ApiKey = generated;
+        IsApiKeyVisible = true;
+        FeedbackMessage = "Đã tạo khóa API ngẫu nhiên 256-bit. Nhấn 'Lưu cài đặt' để áp dụng.";
+    }
+
+    [RelayCommand]
+    public async Task CopyApiKeyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ApiKey))
+        {
+            FeedbackMessage = "Chưa có API Key để sao chép.";
+            return;
+        }
+
+        if (_clipboardWriter is null)
+        {
+            FeedbackMessage = "Không truy cập được khay nhớ tạm trên môi trường hiện tại.";
+            return;
+        }
+
+        try
+        {
+            var ok = await _clipboardWriter(ApiKey).ConfigureAwait(false);
+            _dispatchToUi(() => FeedbackMessage = ok
+                ? "Đã sao chép X-API-Key vào khay nhớ tạm."
+                : "Không sao chép tự động được API Key.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Lỗi sao chép API Key: {ex.Message}");
+        }
+    }
 
     [ObservableProperty]
     private FilterOption<string> _selectedThemeOption;
@@ -112,12 +199,20 @@ public sealed partial class SettingsViewModel : ViewModelBase
         CloudEnabled && HasCloudSync, SelectedCloudProviderOption.Value, SftpPort);
     public bool HasSftpPortError => !string.IsNullOrEmpty(SftpPortError);
 
+    public string CloudEncryptionPassphraseError =>
+        CloudEnabled && HasCloudSync && CloudEnableClientEncryption && string.IsNullOrWhiteSpace(CloudEncryptionPassphrase)
+            ? "Vui lòng nhập Passphrase E2E khi bật mã hóa đầu-cuối Cloud Sync."
+            : string.Empty;
+    public bool HasCloudEncryptionPassphraseError => !string.IsNullOrEmpty(CloudEncryptionPassphraseError);
+
     public bool CanSave =>
         !HasApiPortError &&
+        !HasApiKeyError &&
         !HasProfilesDirectoryError &&
         !HasCoresDirectoryError &&
         !HasS3EndpointError &&
-        !HasSftpPortError;
+        !HasSftpPortError &&
+        !HasCloudEncryptionPassphraseError;
 
     [RelayCommand]
     public async Task BrowseProfilesDirectoryAsync()
@@ -177,8 +272,22 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasS3EndpointError))]
     [NotifyPropertyChangedFor(nameof(SftpPortError))]
     [NotifyPropertyChangedFor(nameof(HasSftpPortError))]
+    [NotifyPropertyChangedFor(nameof(CloudEncryptionPassphraseError))]
+    [NotifyPropertyChangedFor(nameof(HasCloudEncryptionPassphraseError))]
     [NotifyPropertyChangedFor(nameof(CanSave))]
     private bool _cloudEnabled;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CloudEncryptionPassphraseError))]
+    [NotifyPropertyChangedFor(nameof(HasCloudEncryptionPassphraseError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool _cloudEnableClientEncryption;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CloudEncryptionPassphraseError))]
+    [NotifyPropertyChangedFor(nameof(HasCloudEncryptionPassphraseError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private string _cloudEncryptionPassphrase = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCloudS3Selected))]
@@ -264,6 +373,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ProviderKind = SelectedCloudProviderOption.Value,
         MachineId = CloudMachineId?.Trim() ?? string.Empty,
         LockLeaseSeconds = CloudLockLeaseSeconds,
+        EnableClientEncryption = CloudEnableClientEncryption,
+        EncryptionPassphrase = CloudEncryptionPassphrase ?? string.Empty,
         S3Endpoint = S3Endpoint?.Trim() ?? string.Empty,
         S3Region = string.IsNullOrWhiteSpace(S3Region) ? "auto" : S3Region.Trim(),
         S3Bucket = S3Bucket?.Trim() ?? string.Empty,
@@ -283,6 +394,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         var apiPortRaw = await _settingsRepository.GetAsync(ApiPortKey, cancellationToken).ConfigureAwait(false);
+        var apiRequireAuthRaw = await _settingsRepository.GetAsync(ApiRequireAuthKey, cancellationToken).ConfigureAwait(false);
+        var apiKeyRaw = await _settingsRepository.GetAsync(ApiKeyKey, cancellationToken).ConfigureAwait(false);
+        var killSwitchRaw = await _settingsRepository.GetAsync(ProxyKillSwitchEnabledKey, cancellationToken).ConfigureAwait(false);
         var themeRaw = await _settingsRepository.GetAsync(ThemeKey, cancellationToken).ConfigureAwait(false);
         var profilesRaw = await _settingsRepository.GetAsync(ProfilesDirKey, cancellationToken).ConfigureAwait(false);
         var coresRaw = await _settingsRepository.GetAsync(CoresDirKey, cancellationToken).ConfigureAwait(false);
@@ -298,6 +412,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
                       port is >= InputValidationHelper.MinApiPort and <= InputValidationHelper.MaxPort
                 ? port
                 : LocalApiDefaults.DefaultPort;
+            ApiRequireAuth = string.Equals(apiRequireAuthRaw, "true", StringComparison.OrdinalIgnoreCase);
+            ApiKey = apiKeyRaw ?? string.Empty;
+            ProxyKillSwitchEnabled = !string.Equals(killSwitchRaw, "false", StringComparison.OrdinalIgnoreCase);
             // Light is the default; only an explicitly saved "Dark" selects dark mode.
             SelectedThemeOption = string.Equals(themeRaw, "Dark", StringComparison.OrdinalIgnoreCase)
                 ? ThemeOptions[1]
@@ -359,6 +476,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         SelectedCloudProviderOption = CloudProviderOptions.FirstOrDefault(o => o.Value == s.ProviderKind) ?? CloudProviderOptions[0];
         CloudMachineId = s.MachineId;
         CloudLockLeaseSeconds = Math.Clamp(s.LockLeaseSeconds, CloudSyncSettings.MinLockLeaseSeconds, CloudSyncSettings.MaxLockLeaseSeconds);
+        CloudEnableClientEncryption = s.EnableClientEncryption;
+        CloudEncryptionPassphrase = s.EncryptionPassphrase;
         S3Endpoint = s.S3Endpoint;
         S3Region = s.S3Region;
         S3Bucket = s.S3Bucket;
@@ -383,6 +502,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (!string.IsNullOrEmpty(apiPortError))
         {
             ValidationError = apiPortError;
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(ApiKeyError))
+        {
+            ValidationError = ApiKeyError;
             return;
         }
 
@@ -414,19 +539,28 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
 
         var normalizedTheme = string.Equals(SelectedThemeOption.Value, "Dark", StringComparison.OrdinalIgnoreCase) ? "Dark" : "Light";
+        var trimmedCoresDir = CoresDirectory.Trim();
+        var trimmedApiKey = ApiKey?.Trim() ?? string.Empty;
+
         await _settingsRepository.SetAsync(ApiPortKey, ApiPort.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(ApiRequireAuthKey, ApiRequireAuth ? "true" : "false").ConfigureAwait(false);
+        await _settingsRepository.SetAsync(ApiKeyKey, trimmedApiKey).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(ProxyKillSwitchEnabledKey, ProxyKillSwitchEnabled ? "true" : "false").ConfigureAwait(false);
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);
-        await _settingsRepository.SetAsync(CoresDirKey, CoresDirectory.Trim()).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(CoresDirKey, trimmedCoresDir).ConfigureAwait(false);
         if (_cloudSyncService is not null && cloudSettingsToSave is not null)
         {
             await _cloudSyncService.SaveSettingsAsync(cloudSettingsToSave).ConfigureAwait(false);
         }
 
+        _onCoresDirectoryChanged?.Invoke(trimmedCoresDir);
+        _onApiAuthChanged?.Invoke(ApiRequireAuth, trimmedApiKey);
+
         _dispatchToUi(() =>
         {
             _onThemeChanged?.Invoke(normalizedTheme == "Dark");
-            FeedbackMessage = "Đã lưu cài đặt. Giao diện và Cloud Sync áp dụng ngay; khởi động lại app để đổi cổng API hoặc thư mục lưu trữ.";
+            FeedbackMessage = "Đã lưu cài đặt. Giao diện, xác thực X-API-Key, Proxy Kill-Switch, thư mục gói trình duyệt và Cloud Sync áp dụng ngay; khởi động lại app để đổi cổng API hoặc thư mục hồ sơ (hoặc nếu đang có phiên tải gói).";
         });
     }
 }

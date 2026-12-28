@@ -26,6 +26,8 @@ public sealed class CloudSyncSettings
     public const string ProviderKey = "cloud.provider";
     public const string MachineIdKey = "cloud.machine_id";
     public const string LockLeaseSecondsKey = "cloud.lock_lease_seconds";
+    public const string EnableClientEncryptionKey = "cloud.encryption.enabled";
+    public const string EncryptionPassphraseKey = "cloud.encryption.passphrase";
 
     public const string S3EndpointKey = "cloud.s3.endpoint";
     public const string S3RegionKey = "cloud.s3.region";
@@ -53,6 +55,8 @@ public sealed class CloudSyncSettings
     public CloudStorageProviderKind ProviderKind { get; set; } = CloudStorageProviderKind.S3Compatible;
     public string MachineId { get; set; } = string.Empty;
     public int LockLeaseSeconds { get; set; } = DefaultLockLeaseSeconds;
+    public bool EnableClientEncryption { get; set; }
+    public string EncryptionPassphrase { get; set; } = string.Empty;
 
     // S3 / Cloudflare R2 / MinIO
     public string S3Endpoint { get; set; } = string.Empty;
@@ -88,6 +92,11 @@ public sealed class CloudSyncSettings
         if (LockLeaseSeconds is < MinLockLeaseSeconds or > MaxLockLeaseSeconds)
         {
             errors.Add($"Lock lease duration must be between {MinLockLeaseSeconds} and {MaxLockLeaseSeconds} seconds.");
+        }
+
+        if (EnableClientEncryption && string.IsNullOrWhiteSpace(EncryptionPassphrase))
+        {
+            errors.Add("Encryption passphrase is required when Cloud Sync E2E encryption is enabled.");
         }
 
         if (!Enum.IsDefined(ProviderKind))
@@ -178,6 +187,8 @@ public sealed class CloudSyncSettings
         ProviderKind = ProviderKind,
         MachineId = MachineId,
         LockLeaseSeconds = LockLeaseSeconds,
+        EnableClientEncryption = EnableClientEncryption,
+        EncryptionPassphrase = EncryptionPassphrase,
         S3Endpoint = S3Endpoint,
         S3Region = S3Region,
         S3Bucket = S3Bucket,
@@ -225,7 +236,8 @@ public sealed record ProfileCloudMetadata(
     long ArchiveSizeBytes,
     long OriginalSizeBytes,
     double SavingsPercent,
-    string ObjectKey);
+    string ObjectKey,
+    bool IsEncrypted = false);
 
 public sealed record ProfileSyncLock(
     Guid ProfileId,
