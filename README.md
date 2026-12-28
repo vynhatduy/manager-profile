@@ -4,15 +4,20 @@
 
 🌐 **Website & Documentation (English / Tiếng Việt):** [https://vynhatduy.github.io/manager-profile/](https://vynhatduy.github.io/manager-profile/)
 
+📖 **Wiki:** [github.com/vynhatduy/manager-profile/wiki](https://github.com/vynhatduy/manager-profile/wiki) · ⬇️ **Download:** [Latest release](https://github.com/vynhatduy/manager-profile/releases/latest) · 💬 **Discussions:** [github.com/vynhatduy/manager-profile/discussions](https://github.com/vynhatduy/manager-profile/discussions)
+
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Avalonia UI](https://img.shields.io/badge/Avalonia%20UI-11.3.11-8B44AC)](https://avaloniaui.net/)
 [![SQLite](https://img.shields.io/badge/SQLite-Microsoft.Data.Sqlite%208.0-003B57)](https://learn.microsoft.com/dotnet/standard/data/sqlite/)
 [![Docker](https://img.shields.io/badge/Build-Docker%20Only-2496ED)](docker-compose.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![CI](https://github.com/vynhatduy/manager-profile/actions/workflows/ci.yml/badge.svg)](https://github.com/vynhatduy/manager-profile/actions/workflows/ci.yml)
 
 A **cross-platform, local-first, native desktop platform** for managing **Antidetect Browser** profiles and **Box Cloud Phone** devices (Android / iOS), built with **C# / .NET 8**, **Avalonia UI v11+**, **SQLite**, and an embedded **ASP.NET Core Kestrel Minimal API**.
 
 **0% Web / WebView UI** — rendered natively with Skia (targeting `< 80 MB RAM` idle footprint) so maximum host memory stays available for browser sessions and Android containers.
+
+![ManagerProfile dashboard](assets/dashboard.png)
 
 ---
 
@@ -22,7 +27,7 @@ A **cross-platform, local-first, native desktop platform** for managing **Antide
 | :--- | :--- |
 | [docs/en/API_REFERENCE.md](docs/en/API_REFERENCE.md) | Embedded Local REST API (`/api/v1/health`, `/api/v1/profiles/*`, `/api/v1/phones/*`), enums, HTTP error codes, and Python/Node.js recipes (Playwright, Puppeteer, ADB/Appium). |
 | [docs/en/USER_GUIDE.md](docs/en/USER_GUIDE.md) | Linux/Windows installation, First-Run Setup, Antidetect Browser workflows, RAM modes, Proxy/Cookie/Extension management, Cloud Sync, Automation & Box Cloud Phone UI guide. |
-| [docs/en/MAINTENANCE_AND_OPS.md](docs/en/MAINTENANCE_AND_OPS.md) | On-disk storage tree, SQLite migrations `V001`–`V007`, backup/restore runbook, `AppSettings` keys, Redroid Docker/ARM/zRAM/KSM operations, and troubleshooting table. |
+| [docs/en/MAINTENANCE_AND_OPS.md](docs/en/MAINTENANCE_AND_OPS.md) | On-disk storage tree, SQLite migrations `V001`–`V011`, backup/restore runbook, `AppSettings` keys, Redroid Docker/ARM/zRAM/KSM operations, and troubleshooting table. |
 | [docs/en/ARCHITECTURE_AND_DEV.md](docs/en/ARCHITECTURE_AND_DEV.md) | 9-project Modular Monolith diagram, core flows, `IPhoneProvider`/`ICloudStorageProvider` plugin guides, Docker-only build/test workflow, and Avalonia UI guard rules. |
 | [docs/en/RELEASE_GUIDE.md](docs/en/RELEASE_GUIDE.md) | Version bumping, Docker & per-OS packaging scripts, GitHub Actions automated release pipeline (`v*`), `SHA256SUMS.txt` verification, and pre-tag checklist. |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Versioned change history and regression test notes (Keep a Changelog). |
@@ -37,12 +42,12 @@ A **cross-platform, local-first, native desktop platform** for managing **Antide
 | :--- | :--- |
 | `src/ManagerProfile.Core` | Pure .NET 8 BCL domain entities, enums, validation, deterministic Fingerprint & Mobile Device Spec generators (`LuhnHelper`, `MobileDevicePresets`), Cron parser, Window layout calculator, archive exclusions, interfaces |
 | `src/ManagerProfile.Platform` | OS interop wrapped behind `OperatingSystem.IsWindows()/IsMacOS()/IsLinux()` (browser discovery, Win32 Job Objects / POSIX Process Groups, Linux `Pss:` memory reader, Window Tiling, Win32 LL Input Hooks) |
-| `src/ManagerProfile.Infrastructure` | SQLite (`V001`–`V007`), repositories, `CoreManager`, `BrowserDependencyService`, `ProfileStorageService`, `LocalProxyBridge`, `ChromiumLauncher` + CDP, `CloudSyncService` (S3/R2 SigV4 + SFTP), `PhoneManagerService`, `SimulatedPhoneProvider`, `RedroidDockerPhoneProvider`, `ScrcpyLauncher`, `AutomationSchedulerService`, `RemoteNodeClient` |
+| `src/ManagerProfile.Infrastructure` | SQLite (`V001`–`V011`), repositories, `CoreManager`, `BrowserDependencyService`, `ProfileStorageService`, `LocalProxyBridge`, `ChromiumLauncher` + CDP, `CloudSyncService` (S3/R2 SigV4 + SFTP), `PhoneManagerService`, `SimulatedPhoneProvider`, `RedroidDockerPhoneProvider`, `ScrcpyLauncher`, `AutomationSchedulerService`, `RemoteNodeClient` |
 | `src/ManagerProfile.Api` | Embedded Kestrel Minimal API (`LocalApiServer`, default `127.0.0.1:19995`, constant-time `X-API-Key` auth mandatory on non-loopback binds; 24 routes across Browser & Cloud Phone) |
 | `src/ManagerProfile.Node` | Lightweight headless Linux VPS daemon (**zero Avalonia/X11 dependencies**, defaults browser launches to `--headless=new`) |
 | `src/ManagerProfile.Desktop` | Native Avalonia UI v11+ app (`Profiles`, `Cloud Phone`, `Proxies`, `Extensions`, `Automation & Nodes`, `Settings`, Light default / Dark theme) |
 | `tests/ManagerProfile.Core.Tests` | Unit tests for Domain, Fingerprint, Mobile presets, Proxy helpers, Window Layout/Sync, Cloud rules, Cron parser, Phone app catalog |
-| `tests/ManagerProfile.Infra.Tests` | Integration tests for SQLite `V001`–`V007`, `CoreManager`, `LocalProxyBridge`, `ChromiumLauncher` + mock CDP, Process Manager, Browser & Phone REST API, Redroid provider, Scrcpy launcher, Cloud Sync S3 SigV4, Scheduler, Remote Node |
+| `tests/ManagerProfile.Infra.Tests` | Integration tests for SQLite `V001`–`V011`, `CoreManager`, `LocalProxyBridge`, `ChromiumLauncher` + mock CDP, Process Manager, Browser & Phone REST API, Redroid provider, Scrcpy launcher, Cloud Sync S3 SigV4, Scheduler, Remote Node |
 | `tests/ManagerProfile.Desktop.Tests` | Headless ViewModel & AXAML guard tests (`ZERO_HARDCODED_COLORS`, `AppIcon`, input alignment, Cloud Phone UI — no X11 required) |
 
 ---
@@ -75,10 +80,10 @@ docker compose run --rm dotnet dotnet test ManagerProfile.sln -c Release --no-bu
 ```
 
 Latest verified test results (`Release`, **`0 Warning(s), 0 Error(s)`**):
-- `ManagerProfile.Core.Tests`: **186 / 186 Passed**
-- `ManagerProfile.Desktop.Tests`: **72 / 72 Passed**
-- `ManagerProfile.Infra.Tests`: **159 / 159 Passed**
-- **Total: 417 / 417 Passed (100%)**
+- `ManagerProfile.Core.Tests`: **230 / 230 Passed**
+- `ManagerProfile.Desktop.Tests`: **94 / 94 Passed**
+- `ManagerProfile.Infra.Tests`: **201 / 201 Passed**
+- **Total: 525 / 525 Passed (100%)**
 
 ---
 
@@ -94,21 +99,21 @@ All JSON payloads use `snake_case`; enums serialize using their C# names (`Pasca
 
 ---
 
-## Native Cross-OS Packaging (`v1.0.0`)
+## Native Cross-OS Packaging (`v1.1.1`)
 
 ```bash
 # Build Linux (.tar.gz + optional .AppImage) and Windows Portable (.zip) + SHA256SUMS.txt inside Docker
-docker compose run --rm dotnet ./scripts/package-all.sh 1.0.0
+docker compose run --rm dotnet ./scripts/package-all.sh 1.1.1
 ```
 
-- **Linux (`linux-x64`):** `./scripts/package-linux.sh 1.0.0 linux-x64`
-- **Windows (`win-x64`):** `.\scripts\package-windows.ps1 -Version "1.0.0" -Runtime "win-x64"` *(native ReadyToRun + Inno Setup `.exe` built on GitHub Actions `windows-latest`)*
-- **macOS (`osx-arm64` / `osx-x64`):** `./scripts/package-macos.sh 1.0.0 osx-arm64`
+- **Linux (`linux-x64`):** `./scripts/package-linux.sh 1.1.1 linux-x64`
+- **Windows (`win-x64`):** `.\scripts\package-windows.ps1 -Version "1.1.1" -Runtime "win-x64"` *(native ReadyToRun + Inno Setup `.exe` built on GitHub Actions `windows-latest`)*
+- **macOS (`osx-arm64` / `osx-x64`):** `./scripts/package-macos.sh 1.1.1 osx-arm64`
 - **CI/CD:** Push tag `v*` or run `workflow_dispatch` on [`.github/workflows/release.yml`](.github/workflows/release.yml). Full details in [docs/en/RELEASE_GUIDE.md](docs/en/RELEASE_GUIDE.md).
 
 ---
 
-## SQLite Schema (`V001`–`V007`)
+## SQLite Schema (`V001`–`V011`)
 
 Migrations in `src/ManagerProfile.Infrastructure/Data/Migrations/`:
 - `V001InitialSchema` (`Groups`, `Tags`, `Proxies`, `BrowserCores`, `Extensions`, `Profiles`, `ProfileTags`, `AppSettings`, `SchemaMigrations`)
@@ -118,6 +123,10 @@ Migrations in `src/ManagerProfile.Infrastructure/Data/Migrations/`:
 - `V005AddCloudPhones` (`PhoneProviders`, `PhoneProfiles`, `PhoneProfileTags` + 5 built-in providers)
 - `V006AddRedroidProvider` (seeds `Android Docker (Redroid)`)
 - `V007AddPhoneRamModeAndBootstrapApps` (`PhoneProfiles.RamMode`, `BootstrapAppsJson`, `InstalledBootstrapAppsJson`)
+- `V008AddProxyRotateUrl` (`Proxies.RotateIpUrl`, `Proxies.LastRotatedAtUtc`)
+- `V009AddProfileSoftDelete` (`Profiles.DeletedAtUtc` + index, trash retention setting)
+- `V010AddVpnProfilesAndNetworkMode` (`VpnProfiles` table, `Profiles.NetworkMode`, `Profiles.VpnProfileId`)
+- `V011AddVpnProviders` (`VpnProviders` table, `VpnProfiles.ProviderId`/`ExternalId` + partial unique index)
 
 ---
 
