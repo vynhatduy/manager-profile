@@ -91,7 +91,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IVpnCheckerService? vpnChecker = null,
         ISingBoxEngineManager? singBoxEngineManager = null,
         Action? navigateToVpnVaultAction = null,
-        IVpnAutoConfigurator? vpnAutoConfigurator = null)
+        IVpnAutoConfigurator? vpnAutoConfigurator = null,
+        ICloudflareWarpProvisioner? warpProvisioner = null,
+        IVpnConfigParser? vpnConfigParser = null,
+        Func<Task>? onVpnVaultChanged = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -167,7 +170,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 vpnProfileRepository: vpnProfileRepository,
                 vpnChecker: vpnChecker,
                 navigateToVpnVaultAction: navigateToVpnVaultAction,
-                vpnAutoConfigurator: vpnAutoConfigurator);
+                vpnAutoConfigurator: vpnAutoConfigurator,
+                warpProvisioner: warpProvisioner,
+                vpnConfigParser: vpnConfigParser,
+                onVpnVaultChanged: onVpnVaultChanged);
         }
 
         if (autoProfileConfigurator is not null)

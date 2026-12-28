@@ -10,6 +10,7 @@ using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Launching;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Core.Proxies;
+using ManagerProfile.Core.Vpn;
 using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -27,7 +28,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly IVpnProfileRepository? _vpnProfileRepository;
     private readonly IVpnCheckerService? _vpnChecker;
     private readonly IVpnAutoConfigurator? _vpnAutoConfigurator;
+    private readonly ICloudflareWarpProvisioner? _warpProvisioner;
+    private readonly IVpnConfigParser _vpnConfigParser;
+    private readonly Func<Task>? _onVpnVaultChanged;
     private readonly Action? _navigateToVpnVaultAction;
+    private bool _vpnChangedDuringEdit;
     private readonly IBrowserCoreRepository _coreRepository;
     private readonly IExtensionRepository _extensionRepository;
     private readonly IAppSettingsRepository _settingsRepository;
@@ -69,7 +74,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         IVpnProfileRepository? vpnProfileRepository = null,
         IVpnCheckerService? vpnChecker = null,
         Action? navigateToVpnVaultAction = null,
-        IVpnAutoConfigurator? vpnAutoConfigurator = null)
+        IVpnAutoConfigurator? vpnAutoConfigurator = null,
+        ICloudflareWarpProvisioner? warpProvisioner = null,
+        IVpnConfigParser? vpnConfigParser = null,
+        Func<Task>? onVpnVaultChanged = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -88,6 +96,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _vpnProfileRepository = vpnProfileRepository;
         _vpnChecker = vpnChecker;
         _vpnAutoConfigurator = vpnAutoConfigurator;
+        _warpProvisioner = warpProvisioner;
+        _vpnConfigParser = vpnConfigParser ?? VpnConfigParser.Instance;
+        _onVpnVaultChanged = onVpnVaultChanged;
         _navigateToVpnVaultAction = navigateToVpnVaultAction;
         _coreRepository = coreRepository;
         _extensionRepository = extensionRepository;
@@ -115,6 +126,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             new("macOS", FingerprintOs.MacOS),
             new("Linux", FingerprintOs.Linux),
         ];
+
+        InlineVpnTemplateOptions = VpnConfigTemplates.All
+            .Select(t => new FilterOption<VpnConfigTemplate>(t.Name, t))
+            .ToArray();
+        _selectedInlineVpnTemplate = InlineVpnTemplateOptions.FirstOrDefault();
 
         QuickProxyTypeOptions =
         [
@@ -179,6 +195,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     public ObservableCollection<FilterOption<Guid?>> GroupOptions { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> ProxyOptions { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> VpnOptions { get; } = [];
+    public IReadOnlyList<FilterOption<VpnConfigTemplate>> InlineVpnTemplateOptions { get; }
     public ObservableCollection<FilterOption<Guid?>> PortableCoreOptions { get; } = [];
     public ObservableCollection<SelectableGuidItem> TagOptions { get; } = [];
     public ObservableCollection<SelectableGuidItem> ExtensionOptions { get; } = [];
@@ -255,15 +272,57 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    [NotifyPropertyChangedFor(nameof(CanAutoConfigureVpn))]
+    [NotifyPropertyChangedFor(nameof(CanCreateDedicatedWarp))]
+    [NotifyPropertyChangedFor(nameof(CanCreateInlineVpn))]
     private bool _isCheckingVpn;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    [NotifyPropertyChangedFor(nameof(CanAutoConfigureVpn))]
+    [NotifyPropertyChangedFor(nameof(CanCreateDedicatedWarp))]
+    [NotifyPropertyChangedFor(nameof(CanCreateInlineVpn))]
+    private bool _isCreatingDedicatedWarp;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    [NotifyPropertyChangedFor(nameof(CanAutoConfigureVpn))]
+    [NotifyPropertyChangedFor(nameof(CanCreateDedicatedWarp))]
+    [NotifyPropertyChangedFor(nameof(CanCreateInlineVpn))]
+    private bool _isCreatingInlineVpn;
+
+    [ObservableProperty]
+    private bool _isInlineVpnCreatorOpen;
+
+    [ObservableProperty]
+    private string _inlineVpnName = string.Empty;
+
+    [ObservableProperty]
+    private string _inlineVpnRawConfig = string.Empty;
+
+    [ObservableProperty]
+    private FilterOption<VpnConfigTemplate>? _selectedInlineVpnTemplate;
+
+    [ObservableProperty]
+    private bool _inlineVpnCheckLiveAfterCreate;
+
+    [ObservableProperty]
+    private string _inlineVpnStatusMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _inlineVpnErrorMessage = string.Empty;
 
     [ObservableProperty]
     private string _vpnCheckMessage = string.Empty;
 
     public bool HasNoVpns => _allVpns.Count == 0;
     public bool HasVpnAutoConfigurator => _vpnAutoConfigurator is not null;
-    public bool CanCheckSelectedVpn => _vpnChecker is not null && SelectedVpnOption?.Value is not null && !IsCheckingVpn;
-    public bool CanAutoConfigureVpn => _vpnAutoConfigurator is not null && !IsCheckingVpn;
+    public bool HasWarpProvisioner => _warpProvisioner is not null;
+    public bool HasInlineVpnCreator => _vpnProfileRepository is not null;
+    public bool CanCheckSelectedVpn => _vpnChecker is not null && SelectedVpnOption?.Value is not null && !IsCheckingVpn && !IsCreatingDedicatedWarp && !IsCreatingInlineVpn;
+    public bool CanAutoConfigureVpn => _vpnAutoConfigurator is not null && !IsCheckingVpn && !IsCreatingDedicatedWarp && !IsCreatingInlineVpn;
+    public bool CanCreateDedicatedWarp => _warpProvisioner is not null && !IsCheckingVpn && !IsCreatingDedicatedWarp && !IsCreatingInlineVpn;
+    public bool CanCreateInlineVpn => _vpnProfileRepository is not null && !IsCheckingVpn && !IsCreatingDedicatedWarp && !IsCreatingInlineVpn;
 
     public bool IsNetworkDirect
     {
@@ -910,6 +969,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 return;
             }
 
+            if (result.CreatedNew)
+            {
+                _vpnChangedDuringEdit = true;
+            }
+
             if (_vpnProfileRepository is not null)
             {
                 var updated = await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false);
@@ -925,6 +989,11 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             {
                 _dispatchToUi(() => VpnCheckMessage = result.SourceSummary);
             }
+
+            if (result.CreatedNew)
+            {
+                await NotifyVpnVaultChangedAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {
@@ -933,6 +1002,290 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         finally
         {
             _dispatchToUi(() => IsCheckingVpn = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CreateDedicatedWarpVpnAsync()
+    {
+        if (_warpProvisioner is null)
+        {
+            _dispatchToUi(() => VpnCheckMessage = "Dịch vụ tạo nhanh Cloudflare WARP chưa được cấu hình.");
+            return;
+        }
+
+        if (IsCheckingVpn || IsCreatingDedicatedWarp || IsCreatingInlineVpn)
+        {
+            return;
+        }
+
+        var suggestedName = BuildSuggestedVpnName("WARP");
+        _dispatchToUi(() =>
+        {
+            NetworkMode = ProfileNetworkMode.Vpn;
+            IsCreatingDedicatedWarp = true;
+            VpnCheckMessage = "Đang sinh khóa X25519 và tạo cấu hình Cloudflare WARP mới...";
+        });
+
+        try
+        {
+            var result = await _warpProvisioner.ProvisionAsync(name: suggestedName).ConfigureAwait(false);
+            if (!result.Success || result.VpnProfile is null)
+            {
+                _dispatchToUi(() => VpnCheckMessage = result.ErrorMessage ?? "Tạo cấu hình Cloudflare WARP mới thất bại.");
+                return;
+            }
+
+            _vpnChangedDuringEdit = true;
+            await ReloadVpnsAndSelectAsync(result.VpnProfile).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                ApplyVpnGeoIpIfAuto(result.VpnProfile.Id);
+                VpnCheckMessage = $"Đã tạo & gắn '{result.VpnProfile.Name}' ({result.VpnProfile.ServerAddress}:{result.VpnProfile.ServerPort}).";
+            });
+            await NotifyVpnVaultChangedAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnCheckMessage = $"Lỗi tạo Cloudflare WARP mới: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCreatingDedicatedWarp = false);
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleInlineVpnCreator()
+    {
+        var opening = !IsInlineVpnCreatorOpen;
+        if (opening)
+        {
+            NetworkMode = ProfileNetworkMode.Vpn;
+            InlineVpnErrorMessage = string.Empty;
+            InlineVpnStatusMessage = string.Empty;
+        }
+
+        IsInlineVpnCreatorOpen = opening;
+    }
+
+    [RelayCommand]
+    public void CancelInlineVpnCreator()
+    {
+        IsInlineVpnCreatorOpen = false;
+        InlineVpnErrorMessage = string.Empty;
+        InlineVpnStatusMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    public void InsertInlineVpnTemplate()
+    {
+        if (SelectedInlineVpnTemplate?.Value is not VpnConfigTemplate template)
+        {
+            return;
+        }
+
+        InlineVpnRawConfig = template.Content;
+        if (string.IsNullOrWhiteSpace(InlineVpnName))
+        {
+            InlineVpnName = template.Name.Replace(" mẫu", string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+
+        InlineVpnErrorMessage = string.Empty;
+        InlineVpnStatusMessage = $"Đã chèn mẫu '{template.Name}'. Thay thông tin máy chủ/khóa thật rồi bấm Tạo & gắn vào Profile.";
+    }
+
+    public async Task ImportInlineVpnConfFileAsync(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+            var fileBaseName = Path.GetFileNameWithoutExtension(filePath);
+            var fileName = Path.GetFileName(filePath);
+            _dispatchToUi(() =>
+            {
+                NetworkMode = ProfileNetworkMode.Vpn;
+                IsInlineVpnCreatorOpen = true;
+                InlineVpnRawConfig = content;
+                if (string.IsNullOrWhiteSpace(InlineVpnName) && !string.IsNullOrWhiteSpace(fileBaseName))
+                {
+                    InlineVpnName = fileBaseName;
+                }
+
+                InlineVpnErrorMessage = string.Empty;
+                InlineVpnStatusMessage = $"Đã nạp nội dung từ '{fileName}'. Bấm Tạo & gắn vào Profile để hoàn tất.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => InlineVpnErrorMessage = $"Không đọc được file cấu hình: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task CreateInlineVpnAsync()
+    {
+        if (_vpnProfileRepository is null)
+        {
+            _dispatchToUi(() => InlineVpnErrorMessage = "Kho VPN chưa được cấu hình.");
+            return;
+        }
+
+        if (IsCheckingVpn || IsCreatingDedicatedWarp || IsCreatingInlineVpn)
+        {
+            return;
+        }
+
+        var rawInput = InlineVpnRawConfig;
+        if (string.IsNullOrWhiteSpace(rawInput))
+        {
+            _dispatchToUi(() => InlineVpnErrorMessage = "Vui lòng chọn file .conf hoặc dán cấu hình WireGuard / liên kết vless://, vmess://, trojan://, ss://.");
+            return;
+        }
+
+        var explicitName = string.IsNullOrWhiteSpace(InlineVpnName) ? null : InlineVpnName.Trim();
+        var single = _vpnConfigParser.ParseSingle(rawInput, explicitName);
+        ParsedVpnConfig? chosenConfig = null;
+        var extraNote = string.Empty;
+
+        if (single.Success && single.Config is not null)
+        {
+            chosenConfig = single.Config;
+        }
+        else
+        {
+            var bulk = _vpnConfigParser.ParseBulk(rawInput, explicitName);
+            if (bulk.ValidConfigs.Count == 0)
+            {
+                var errMsg = bulk.Errors.Count > 0
+                    ? $"Cấu hình VPN không hợp lệ (dòng {bulk.Errors[0].LineNumber}): {bulk.Errors[0].Reason}"
+                    : single.ErrorMessage ?? "Cấu hình VPN không hợp lệ.";
+                _dispatchToUi(() =>
+                {
+                    InlineVpnErrorMessage = errMsg;
+                    InlineVpnStatusMessage = string.Empty;
+                });
+                return;
+            }
+
+            chosenConfig = bulk.ValidConfigs[0];
+            var skippedValid = bulk.ValidConfigs.Count - 1;
+            var errorCount = bulk.Errors.Count;
+            if (skippedValid > 0 || errorCount > 0)
+            {
+                extraNote = $" (chỉ lấy cấu hình hợp lệ đầu tiên; bỏ qua {skippedValid} mục dư và {errorCount} dòng lỗi)";
+            }
+        }
+
+        var finalName = explicitName
+            ?? (!string.IsNullOrWhiteSpace(chosenConfig.Name) ? chosenConfig.Name : BuildSuggestedVpnName("VPN"));
+        var entity = VpnConfigParser.ToVpnProfile(chosenConfig, finalName, "Tạo nhanh từ ngăn kéo Profile");
+
+        _dispatchToUi(() =>
+        {
+            IsCreatingInlineVpn = true;
+            InlineVpnErrorMessage = string.Empty;
+            InlineVpnStatusMessage = "Đang lưu cấu hình VPN mã hóa vào Kho VPN...";
+        });
+
+        try
+        {
+            await _vpnProfileRepository.CreateAsync(entity).ConfigureAwait(false);
+            _vpnChangedDuringEdit = true;
+            await ReloadVpnsAndSelectAsync(entity).ConfigureAwait(false);
+
+            string summary;
+            if (InlineVpnCheckLiveAfterCreate && _vpnChecker is not null)
+            {
+                _dispatchToUi(() => VpnCheckMessage = $"Đã tạo '{entity.Name}'. Đang kiểm tra kết nối Live...");
+                var checkResult = await _vpnChecker.CheckVpnAsync(entity.Id).ConfigureAwait(false);
+                await ReloadVpnsAndSelectAsync(entity).ConfigureAwait(false);
+                summary = checkResult.IsOnline
+                    ? $"Đã tạo & gắn '{entity.Name}' • Live: {checkResult.ExitIp ?? "—"} ({checkResult.CountryCode ?? "N/A"}, {checkResult.LatencyMs ?? 0} ms){extraNote}."
+                    : $"Đã tạo & gắn '{entity.Name}' (chưa kết nối được: {checkResult.ErrorMessage ?? "không phản hồi"}){extraNote}.";
+            }
+            else
+            {
+                summary = $"Đã tạo & gắn '{entity.Name}' ({entity.ServerAddress}:{entity.ServerPort}){extraNote}.";
+            }
+
+            _dispatchToUi(() =>
+            {
+                NetworkMode = ProfileNetworkMode.Vpn;
+                ApplyVpnGeoIpIfAuto(entity.Id);
+                VpnCheckMessage = summary;
+                InlineVpnName = string.Empty;
+                InlineVpnRawConfig = string.Empty;
+                InlineVpnErrorMessage = string.Empty;
+                InlineVpnStatusMessage = string.Empty;
+                IsInlineVpnCreatorOpen = false;
+            });
+
+            await NotifyVpnVaultChangedAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                InlineVpnErrorMessage = $"Không thể tạo cấu hình VPN: {ex.Message}";
+                InlineVpnStatusMessage = string.Empty;
+            });
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCreatingInlineVpn = false);
+        }
+    }
+
+    private string? BuildSuggestedVpnName(string prefix)
+    {
+        var trimmedProfileName = Name?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedProfileName))
+        {
+            return null;
+        }
+
+        var combined = $"{prefix} - {trimmedProfileName}";
+        return combined.Length > MaxNameLength ? combined[..MaxNameLength] : combined;
+    }
+
+    private async Task ReloadVpnsAndSelectAsync(VpnProfile fallbackProfile)
+    {
+        var updated = _vpnProfileRepository is not null
+            ? await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false)
+            : [fallbackProfile];
+        _dispatchToUi(() =>
+        {
+            _allVpns = updated.ToList();
+            if (_allVpns.All(v => v.Id != fallbackProfile.Id))
+            {
+                _allVpns.Add(fallbackProfile);
+            }
+
+            NetworkMode = ProfileNetworkMode.Vpn;
+            RebuildVpnOptions(fallbackProfile.Id);
+        });
+    }
+
+    private async Task NotifyVpnVaultChangedAsync()
+    {
+        if (_onVpnVaultChanged is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _onVpnVaultChanged().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Keep inline VPN creation resilient if external UI refresh fails.
         }
     }
 
@@ -1102,6 +1455,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 NetworkMode = ProfileNetworkMode.Direct;
                 ProxyMode = ProxyInputMode.Direct;
                 VpnCheckMessage = string.Empty;
+                ResetInlineVpnCreatorState();
+                _vpnChangedDuringEdit = false;
                 SelectedQuickProxyTypeOption = QuickProxyTypeOptions[0];
                 QuickProxyHost = string.Empty;
                 QuickProxyPortText = string.Empty;
@@ -1261,10 +1616,27 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     [RelayCommand]
     public void Cancel()
     {
+        var shouldNotifyVpnVault = _vpnChangedDuringEdit;
+        _vpnChangedDuringEdit = false;
         IsOpen = false;
+        ResetInlineVpnCreatorState();
         ValidationError = string.Empty;
         CookieStatusMessage = string.Empty;
         StartupUrlsHint = string.Empty;
+        if (shouldNotifyVpnVault)
+        {
+            _ = NotifyVpnVaultChangedAsync();
+        }
+    }
+
+    private void ResetInlineVpnCreatorState()
+    {
+        IsInlineVpnCreatorOpen = false;
+        InlineVpnName = string.Empty;
+        InlineVpnRawConfig = string.Empty;
+        InlineVpnCheckLiveAfterCreate = false;
+        InlineVpnStatusMessage = string.Empty;
+        InlineVpnErrorMessage = string.Empty;
     }
 
     [RelayCommand]
@@ -1562,6 +1934,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             }
 
             _dispatchToUi(() => IsOpen = false);
+            _vpnChangedDuringEdit = false;
             if (_onSaved is not null)
             {
                 await _onSaved().ConfigureAwait(false);
@@ -1658,6 +2031,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 SelectedVpnOption = VpnOptions.FirstOrDefault();
             }
             VpnCheckMessage = string.Empty;
+            ResetInlineVpnCreatorState();
+            _vpnChangedDuringEdit = false;
 
             QuickProxyHost = string.Empty;
             QuickProxyPortText = string.Empty;
