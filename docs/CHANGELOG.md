@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`docs/english-documentation-suite` (2026-12-28):** Chuẩn hóa cấu trúc tài liệu song ngữ `docs/en/` & `docs/vi/` và bổ sung trọn bộ 5 tài liệu Kỹ thuật Tiếng Anh khớp 100% mã nguồn:
+  - Di chuyển (giữ lịch sử `git mv`) 5 tài liệu Tiếng Việt sang `docs/vi/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`, `ARCHITECTURE_AND_DEV.md`, `RELEASE_GUIDE.md`); giữ nguyên `docs/CHANGELOG.md` tại gốc `docs/`.
+  - Tạo trọn bộ 5 tài liệu Tiếng Anh tương ứng trong `docs/en/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`, `ARCHITECTURE_AND_DEV.md`, `RELEASE_GUIDE.md`) kèm thanh chuyển ngôn ngữ ở đầu mọi file trong `docs/en/` & `docs/vi/` và ghi song song nhãn nút tiếng Anh/Việt trong `docs/en/USER_GUIDE.md`.
+  - Đồng bộ `README.md` (Tiếng Anh) & `README.vi.md` (Tiếng Việt): cập nhật thông số thực tế (`417/417` tests, SQLite `V001`–`V007`, cả 2 phân hệ Antidetect Browser & Box Cloud Phone) và bảng mục lục trỏ đúng `docs/en/` & `docs/vi/`.
+
 - **`docs/system-documentation-suite` (2026-12-28):** Bổ sung trọn bộ 5 tài liệu hệ thống tiếng Việt trong `docs/`, đối chiếu trực tiếp 100% từ mã nguồn hiện hành (không thay đổi logic ứng dụng):
   - `docs/API_REFERENCE.md`: chuẩn kết nối loopback/API key/JSON `snake_case`/enum, bảng mã HTTP, 9 endpoint Browser (`/api/v1/health`, `/api/v1/profiles/*`), 15 endpoint Cloud Phone (`/api/v1/phones/*`), và code mẫu Python/Node.js (Playwright, Puppeteer, ADB/Appium).
   - `docs/USER_GUIDE.vi.md`: hướng dẫn cài đặt Linux (`.AppImage`, `.tar.gz`) & Windows (`Setup.exe`, `Portable.zip`), `First-Run Setup`, quản lý Browser/RAM/Proxy/Cookie/Extension/Window Sync/Cloud Sync/Automation & Box Cloud Phone (11 Bootstrap Apps, `VirtualPhoneScreenWindow`, `scrcpy`).

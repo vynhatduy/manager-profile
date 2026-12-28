@@ -2,7 +2,9 @@
 
 Tài liệu dành cho kỹ sư vận hành/DevOps và người dùng nâng cao, đối chiếu trực tiếp từ `src/ManagerProfile.Infrastructure/`, `src/ManagerProfile.Platform/`, `src/ManagerProfile.Desktop/Services/CrashLogger.cs` và `scripts/build-redroid-arm.sh`.
 
-> **Liên kết nhanh:** [README.vi.md](../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Hướng dẫn Sử dụng](USER_GUIDE.vi.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
+> **Ngôn ngữ:** [English](../en/MAINTENANCE_AND_OPS.md) | **Tiếng Việt**
+>
+> **Liên kết nhanh:** [README.vi.md](../../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Hướng dẫn Sử dụng](USER_GUIDE.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
 
 ---
 

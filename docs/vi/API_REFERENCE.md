@@ -2,7 +2,9 @@
 
 Tài liệu này mô tả **chính xác 100% theo mã nguồn hiện tại** (`src/ManagerProfile.Api/`, `src/ManagerProfile.Core/`, `src/ManagerProfile.Node/`) toàn bộ giao diện **Local REST API** dùng để điều khiển **Antidetect Browser** và **Box Cloud Phone** từ script tự động hóa (Python, Node.js, Playwright, Puppeteer, ADB/Appium hoặc AI Agent).
 
-> **Liên kết nhanh:** [README.vi.md](../README.vi.md) · [Hướng dẫn Sử dụng](USER_GUIDE.vi.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
+> **Ngôn ngữ:** [English](../en/API_REFERENCE.md) | **Tiếng Việt**
+>
+> **Liên kết nhanh:** [README.vi.md](../../README.vi.md) · [Hướng dẫn Sử dụng](USER_GUIDE.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
 
 ---
 

@@ -2,7 +2,9 @@
 
 Tài liệu mô tả kiến trúc thực tế theo `ManagerProfile.sln`, các file `.csproj`, `src/ManagerProfile.Desktop/Services/AppServices.cs`, `src/ManagerProfile.Node/Program.cs`, các interface cốt lõi và bộ test kiểm tra quy chuẩn trong `tests/`.
 
-> **Liên kết nhanh:** [README.vi.md](../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Hướng dẫn Đóng gói & Phát hành](RELEASE_GUIDE.md)
+> **Ngôn ngữ:** [English](../en/ARCHITECTURE_AND_DEV.md) | **Tiếng Việt**
+>
+> **Liên kết nhanh:** [README.vi.md](../../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Hướng dẫn Đóng gói & Phát hành](RELEASE_GUIDE.md)
 
 ---
 
