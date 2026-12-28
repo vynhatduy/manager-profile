@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Deterministic>true</Deterministic>
-    <Version>1.0.0</Version>
+    <Version>1.1.1</Version>
     <Product>ManagerProfile</Product>
     <Company>ManagerProfile Contributors</Company>
     <Authors>ManagerProfile Contributors</Authors>

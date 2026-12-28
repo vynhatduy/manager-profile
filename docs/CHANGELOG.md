@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
 ### Changed
 - **`refactor/settings-single-col-subnav` (2026-12-28):** Thiết kế lại trang **Cài đặt (`SettingsView.axaml`)** từ bố cục 2 cột sang **1 cột duy nhất giãn kín toàn chiều ngang kèm thanh menu con ngang (`Sub-navigation Tab Bar`)**:
   - **Bố cục 4 hàng (`Grid RowDefinitions="Auto,Auto,*,Auto"`):** Hàng 0 là tiêu đề `Cài đặt` duy nhất (ẩn `ShowPageHeader` trùng trên `MainWindow` khi ở `NavigationSection.Settings`, trạng thái Local API vẫn ở thẻ đáy Sidebar); Hàng 1 là thanh menu con pill nằm ngang (`WrapPanel`, chống cắt/tràn ở ~1280px) gom gọn toàn bộ 6 card vào **5 tab**: **`Chung`** (`Chung & Local API (REST)` + `Thư mục lưu trữ`), **`Cloud Sync`** (`Cloud Sync (S3 / Cloudflare R2 / SFTP)`), **`Bảo trì`** (`Thùng rác & Bảo trì bộ nhớ đệm`), **`Cập nhật`** (`Cập nhật ứng dụng`) và **`Chẩn đoán`** (`Chẩn đoán hệ thống`); Hàng 2 giữ banner `ValidationError` xuyên suốt các tab và `ScrollViewer` (`HorizontalScrollBarVisibility="Disabled"`, `VerticalScrollBarVisibility="Auto"`) chứa card giãn 100% chiều rộng (không còn `MaxWidth` cố định), mở rộng chiều cao `Ghi chú phát hành (Release Notes)` (`220–520px`) và log `CrashLogger` (`300–680px`); Hàng 3 giữ thanh chân trang **`Lưu cài đặt`** cố định toàn chiều ngang.
