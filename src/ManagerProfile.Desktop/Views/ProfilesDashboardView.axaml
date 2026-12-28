@@ -90,6 +90,8 @@
                                 <MenuItem Header="Tạo hồ sơ tùy chỉnh" Command="{Binding NewProfileCommand}" />
                                 <MenuItem Header="Tạo nhanh ngẫu nhiên 1 chạm" Command="{Binding QuickCreateOneProfileCommand}" />
                                 <MenuItem Header="Tạo nhanh hàng loạt (1–50)" Command="{Binding OpenQuickBatchDialogCommand}" IsVisible="{Binding HasAutoProfileConfigurator}" />
+                                <Separator IsVisible="{Binding HasBulkTransfer}" />
+                                <MenuItem Header="Nhập CSV / JSON..." Command="{Binding ImportProfilesCommand}" IsVisible="{Binding HasBulkTransfer}" />
                             </MenuFlyout>
                         </Button.Flyout>
                         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -170,6 +172,11 @@
                                     Command="{Binding SelectQuickTabCommand}"
                                     CommandParameter="{x:Static vm:DashboardQuickTab.Tag}"
                                     Content="Thẻ" />
+                            <Button Classes="tab-link"
+                                    Classes.active="{Binding IsTabTrash}"
+                                    Command="{Binding SelectQuickTabCommand}"
+                                    CommandParameter="{x:Static vm:DashboardQuickTab.Trash}"
+                                    Content="{Binding TrashTabLabel}" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,0,4">
@@ -219,6 +226,15 @@
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                         <MenuItem Header="Tạo nhanh ngẫu nhiên 1 chạm" Command="{Binding QuickCreateOneProfileCommand}" />
                                         <MenuItem Header="Tạo nhanh hàng loạt" Command="{Binding OpenQuickBatchDialogCommand}" IsVisible="{Binding HasAutoProfileConfigurator}" />
+                                        <Separator IsVisible="{Binding HasBulkTransfer}" />
+                                        <MenuItem Header="Nhập CSV / JSON..." Command="{Binding ImportProfilesCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                        <MenuItem Header="Xuất JSON (kèm Cookie)..." Command="{Binding ExportProfilesJsonWithCookiesCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                        <MenuItem Header="Xuất JSON..." Command="{Binding ExportProfilesJsonCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                        <MenuItem Header="Xuất CSV..." Command="{Binding ExportProfilesCsvCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                        <Separator />
+                                        <MenuItem Header="Dọn Cache đã chọn" Command="{Binding CleanSelectedCacheCommand}" IsVisible="{Binding HasCacheCleaner}" />
+                                        <MenuItem Header="Gắn Proxy tự động (Chưa dùng 1-1)" Command="{Binding AutoAssignUnusedProxiesCommand}" IsVisible="{Binding HasProxyAutoAssign}" />
+                                        <MenuItem Header="Gắn Proxy tự động (Cân bằng)" Command="{Binding AutoAssignBalancedProxiesCommand}" IsVisible="{Binding HasProxyAutoAssign}" />
                                         <Separator />
                                         <MenuItem Header="Cloud Push đã chọn" Command="{Binding CloudPushSelectedCommand}" IsVisible="{Binding HasCloudSync}" />
                                         <MenuItem Header="Cloud Pull đã chọn" Command="{Binding CloudPullSelectedCommand}" IsVisible="{Binding HasCloudSync}" />
@@ -249,6 +265,38 @@
                         <TextBlock Text="Lọc theo thẻ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <ComboBox ItemsSource="{Binding TagFilters}" SelectedItem="{Binding SelectedTagFilter}" Width="200" FontSize="12" />
                     </WrapPanel>
+
+                    <Border IsVisible="{Binding ShowTrashActionsStrip}"
+                            Background="{DynamicResource WarningBgBrush}"
+                            BorderBrush="{DynamicResource SoftNoticeBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <controls:AppIcon Width="14" Height="14"
+                                                  Data="{x:Static vm:AppIconCatalog.Trash}"
+                                                  Foreground="{DynamicResource WarningBrush}"
+                                                  VerticalAlignment="Center" />
+                                <TextBlock Text="Các hồ sơ trong Thùng rác vẫn giữ nguyên thư mục user-data-dir (Cookie/phiên đăng nhập) cho đến khi xóa vĩnh viễn hoặc quá hạn lưu trữ."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="Dọn sạch Thùng rác"
+                                    Command="{Binding RequestEmptyTrashCommand}"
+                                    IsEnabled="{Binding HasTrashItems}"
+                                    MinHeight="32"
+                                    Padding="12,4"
+                                    CornerRadius="8"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Background="{DynamicResource DangerBgBrush}"
+                                    Foreground="{DynamicResource DangerBrush}" />
+                        </Grid>
+                    </Border>
 
                     <Border IsVisible="{Binding IsFilterPanelOpen}"
                             Background="{DynamicResource SurfaceBgBrush}"
@@ -445,7 +493,7 @@
                                             <TextBlock Text="{Binding CreatedAtDisplay}"
                                                        FontSize="12"
                                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding LastRunShortDisplay}"
+                                            <TextBlock Text="{Binding DateSubtitleDisplay}"
                                                        FontSize="10"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                                        TextTrimming="CharacterEllipsis" />
@@ -486,42 +534,71 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Hành động" Width="136" CanUserResize="False">
+                            <DataGridTemplateColumn Header="Hành động" Width="196" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Button Classes="open-btn"
-                                                    Classes.running="{Binding IsRunning}"
-                                                    Classes.loading="{Binding IsActionLoading}"
-                                                    Command="{Binding ToggleCommand}"
-                                                    ToolTip.Tip="{Binding EngineDisplayName}">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <controls:AppIcon Width="13" Height="13"
-                                                              VerticalAlignment="Center"
-                                                              IsVisible="{Binding !IsActionLoading}"
-                                                              Data="{Binding ActionIconPath}" />
-                                                    <TextBlock Text="{Binding ActionButtonDisplayText}" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                                                </StackPanel>
-                                            </Button>
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <!-- Active Profile Actions -->
+                                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsActiveProfile}">
+                                                <Button Classes="open-btn"
+                                                        Classes.running="{Binding IsRunning}"
+                                                        Classes.loading="{Binding IsActionLoading}"
+                                                        Command="{Binding ToggleCommand}"
+                                                        ToolTip.Tip="{Binding EngineDisplayName}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <controls:AppIcon Width="13" Height="13"
+                                                                  VerticalAlignment="Center"
+                                                                  IsVisible="{Binding !IsActionLoading}"
+                                                                  Data="{Binding ActionIconPath}" />
+                                                        <TextBlock Text="{Binding ActionButtonDisplayText}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                                    </StackPanel>
+                                                </Button>
 
-                                            <Button Classes="icon-tool" Padding="5,6" ToolTip.Tip="Tùy chọn hồ sơ">
-                                                <Button.Flyout>
-                                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                        <MenuItem Header="Sửa hồ sơ" Command="{Binding EditCommand}" />
-                                                        <MenuItem Header="Nhân bản" Command="{Binding CloneCommand}" />
-                                                        <MenuItem Header="Sao chép UUID" Command="{Binding CopyUuidCommand}" />
-                                                        <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeMemoryCommand}" IsEnabled="{Binding IsRunning}" />
-                                                        <MenuItem Header="Đổi IP Proxy" Command="{Binding RotateProxyCommand}" IsEnabled="{Binding HasProxyRotateUrl}" />
-                                                        <Separator />
-                                                        <MenuItem Header="Cloud Push" Command="{Binding CloudPushCommand}" />
-                                                        <MenuItem Header="Cloud Pull" Command="{Binding CloudPullCommand}" />
-                                                        <Separator />
-                                                        <MenuItem Header="Xóa hồ sơ" Command="{Binding DeleteCommand}" />
-                                                    </MenuFlyout>
-                                                </Button.Flyout>
-                                                <controls:AppIcon Width="14" Height="14"
-                                                          Data="{x:Static vm:AppIconCatalog.MoreVertical}" />
-                                            </Button>
+                                                <Button Classes="icon-tool" Padding="5,6" ToolTip.Tip="Tùy chọn hồ sơ">
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuItem Header="Sửa hồ sơ" Command="{Binding EditCommand}" />
+                                                            <MenuItem Header="Nhân bản" Command="{Binding CloneCommand}" />
+                                                            <MenuItem Header="Sao chép UUID" Command="{Binding CopyUuidCommand}" />
+                                                            <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeMemoryCommand}" IsEnabled="{Binding IsRunning}" />
+                                                            <MenuItem Header="Dọn Cache" Command="{Binding CleanCacheCommand}" IsEnabled="{Binding !IsRunning}" />
+                                                            <MenuItem Header="Đổi IP Proxy" Command="{Binding RotateProxyCommand}" IsEnabled="{Binding HasProxyRotateUrl}" />
+                                                            <Separator />
+                                                            <MenuItem Header="Nhập Cookie..." Command="{Binding ImportCookieCommand}" IsEnabled="{Binding !IsRunning}" />
+                                                            <MenuItem Header="Xuất Cookie..." Command="{Binding ExportCookieCommand}" IsEnabled="{Binding !IsRunning}" />
+                                                            <Separator />
+                                                            <MenuItem Header="Cloud Push" Command="{Binding CloudPushCommand}" />
+                                                            <MenuItem Header="Cloud Pull" Command="{Binding CloudPullCommand}" />
+                                                            <Separator />
+                                                            <MenuItem Header="Chuyển vào Thùng rác" Command="{Binding DeleteCommand}" />
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                    <controls:AppIcon Width="14" Height="14"
+                                                              Data="{x:Static vm:AppIconCatalog.MoreVertical}" />
+                                                </Button>
+                                            </StackPanel>
+
+                                            <!-- Trashed Profile Actions -->
+                                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsTrashed}">
+                                                <Button Content="Khôi phục"
+                                                        Command="{Binding RestoreCommand}"
+                                                        MinHeight="30"
+                                                        Padding="10,4"
+                                                        CornerRadius="8"
+                                                        FontSize="11"
+                                                        FontWeight="SemiBold"
+                                                        Background="{DynamicResource SuccessBgBrush}"
+                                                        Foreground="{DynamicResource SuccessBrush}" />
+                                                <Button Content="Xóa vĩnh viễn"
+                                                        Command="{Binding PermanentDeleteCommand}"
+                                                        MinHeight="30"
+                                                        Padding="9,4"
+                                                        CornerRadius="8"
+                                                        FontSize="11"
+                                                        FontWeight="SemiBold"
+                                                        Background="{DynamicResource DangerBgBrush}"
+                                                        Foreground="{DynamicResource DangerBrush}" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -587,6 +664,24 @@
                                     HorizontalAlignment="Center" />
                         </StackPanel>
                     </Border>
+
+                    <!-- Empty Trash State -->
+                    <Border IsVisible="{Binding ShowEmptyTrashState}"
+                            Background="{DynamicResource CardBrush}"
+                            Padding="28">
+                        <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:AppIcon Width="32" Height="32"
+                                      Data="{x:Static vm:AppIconCatalog.Trash}"
+                                      Foreground="{DynamicResource BorderBrush}" />
+                            <TextBlock Text="Thùng rác đang trống"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="Hồ sơ bị xóa sẽ tạm lưu tại đây kèm nguyên vẹn dữ liệu user-data-dir."
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
                 </Grid>
 
                 <!-- Row 4: Fixed Bottom Bulk Actions & Pagination Footer -->
@@ -612,7 +707,7 @@
                                               Data="{x:Static vm:AppIconCatalog.SyncLink}" />
                                 </Button>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasSelection}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowActiveBulkActions}">
                                 <Border Background="{DynamicResource AccentBgBrush}"
                                         CornerRadius="10"
                                         Padding="8,3"
@@ -624,9 +719,47 @@
                                 </Border>
                                 <Button Content="Mở" Command="{Binding StartSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
                                 <Button Content="Đóng" Command="{Binding StopSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Đồng bộ" Command="{Binding OpenWindowSyncCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button Content="Dọn Cache" Command="{Binding CleanSelectedCacheCommand}" IsVisible="{Binding HasCacheCleaner}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
+                                <Button MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" IsVisible="{Binding HasProxyAutoAssign}">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                            <MenuItem Header="Gắn tự động — Chưa dùng (1-1)" Command="{Binding AutoAssignUnusedProxiesCommand}" />
+                                            <MenuItem Header="Gắn tự động — Cân bằng ít dùng nhất" Command="{Binding AutoAssignBalancedProxiesCommand}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Gắn Proxy tự động" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        <controls:AppIcon Width="10" Height="10" VerticalAlignment="Center" Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                            <MenuItem Header="Xuất JSON (kèm Cookie)..." Command="{Binding ExportProfilesJsonWithCookiesCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                            <MenuItem Header="Xuất JSON..." Command="{Binding ExportProfilesJsonCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                            <MenuItem Header="Xuất CSV..." Command="{Binding ExportProfilesCsvCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                            <Separator IsVisible="{Binding HasBulkTransfer}" />
+                                            <MenuItem Header="Xuất Cookie hàng loạt..." Command="{Binding ExportSelectedCookiesBatchCommand}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Xuất" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        <controls:AppIcon Width="10" Height="10" VerticalAlignment="Center" Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                            <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" />
+                                            <MenuItem Header="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" />
+                                            <MenuItem Header="Đồng bộ cửa sổ" Command="{Binding OpenWindowSyncCommand}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Tiện ích" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        <controls:AppIcon Width="10" Height="10" VerticalAlignment="Center" Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Content="Xóa" Command="{Binding RequestDeleteSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12"
                                         Foreground="{DynamicResource DangerBrush}" />
                                 <Button Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
@@ -717,7 +850,7 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center">
                 <StackPanel Spacing="14">
-                    <TextBlock Text="Xác nhận xóa hồ sơ"
+                    <TextBlock Text="{Binding PendingDeleteTitle}"
                                FontSize="17"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -731,7 +864,7 @@
                                 MinHeight="36"
                                 Padding="14,6"
                                 CornerRadius="8" />
-                        <Button Content="Xóa vĩnh viễn"
+                        <Button Content="{Binding PendingDeleteConfirmText}"
                                 Command="{Binding ConfirmDeleteSelectedCommand}"
                                 MinHeight="36"
                                 Padding="14,6"

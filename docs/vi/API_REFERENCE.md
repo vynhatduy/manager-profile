@@ -89,11 +89,16 @@ Host: 127.0.0.1:19995
 | Method | Path | Query Params | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | — | Kiểm tra trạng thái server, version, số session browser đang chạy |
-| `GET` | `/api/v1/profiles` | `groupId` / `group_id`, `tag` (GUID hoặc tên), `status`, `search` | Liệt kê danh sách profile |
-| `GET` | `/api/v1/profiles/{id}` | — | Lấy chi tiết một profile (kèm `resource_limits`, `startup_urls`, `tag_ids`) |
+| `GET` | `/api/v1/profiles` | `groupId` / `group_id`, `tag` (GUID hoặc tên), `status`, `search` | Liệt kê danh sách profile đang hoạt động (loại trừ Thùng rác) |
+| `GET` | `/api/v1/profiles/trash` | — | Liệt kê danh sách profile đang nằm trong Thùng rác |
+| `DELETE` | `/api/v1/profiles/trash` | — | Dọn sạch toàn bộ Thùng rác (xóa hẳn SQLite + `user-data-dir`) |
+| `POST` | `/api/v1/profiles/clean-cache` | — | Dọn Cache hàng loạt (tất cả hoặc theo `profile_ids`), bỏ qua profile đang chạy |
+| `GET` | `/api/v1/profiles/{id}` | — | Lấy chi tiết một profile đang hoạt động (`404` nếu đang trong Thùng rác) |
 | `POST` | `/api/v1/profiles` | — | Tạo profile mới (tự sinh fingerprint & `user-data-dir`) |
 | `PUT` | `/api/v1/profiles/{id}` | — | Cập nhật thông tin profile, proxy, extensions, tags, `resource_limits` |
-| `DELETE` | `/api/v1/profiles/{id}` | `force=true\|false` | Xóa profile và thư mục `user-data-dir` (`409` nếu đang chạy và thiếu `force=true`) |
+| `DELETE` | `/api/v1/profiles/{id}` | `permanent=true\|false`, `force=true\|false` | Mặc định chuyển vào Thùng rác (giữ `user-data-dir`); thêm `?permanent=true` để xóa vĩnh viễn DB + đĩa |
+| `POST` | `/api/v1/profiles/{id}/restore` | — | Khôi phục profile từ Thùng rác (`409` nếu không ở trong Thùng rác) |
+| `POST` | `/api/v1/profiles/{id}/clean-cache` | — | Dọn Cache an toàn cho 1 profile (`409` nếu đang chạy) |
 | `POST` | `/api/v1/profiles/{id}/start` | — | Mở trình duyệt, tự chuẩn bị gói browser (nếu có `BrowserDependencyService`), bật `LocalProxyBridge` & CDP |
 | `POST` | `/api/v1/profiles/{id}/stop` | — | Dừng cây tiến trình trình duyệt, đóng proxy bridge và giải phóng debug port |
 | `POST` | `/api/v1/profiles/{id}/rotate-proxy` | — | Gửi yêu cầu đổi IP tới `RotateIpUrl` của proxy đang gắn với profile và tự động check GeoIP mới |
@@ -211,12 +216,54 @@ Host: 127.0.0.1:19995
 - **Response:** `200 OK` trả về `ProfileResponse`.
 - **Mã lỗi thường gặp:** `400`, `404`, `409` (`profile_running`).
 
-#### `DELETE /api/v1/profiles/{id}?force=true`
+#### `DELETE /api/v1/profiles/{id}?permanent=true&force=true`
 
-- Xóa bản ghi trong SQLite và thư mục dữ liệu `<profiles_root>/<id>/<engine>/`.
+- **Mặc định (`permanent=false`):** chuyển profile vào Thùng rác (`deleted_at_utc` được gán UTC hiện tại) và **giữ nguyên** thư mục `<profiles_root>/<id>/<engine>/` để có thể khôi phục nguyên vẹn Cookie/phiên đăng nhập. Trả `404` nếu profile đã ở trong Thùng rác.
+- **Xóa vĩnh viễn (`permanent=true`):** xóa hẳn bản ghi trong SQLite và dọn sạch thư mục dữ liệu `<profiles_root>/<id>/<engine>/` (chấp nhận cả profile đang hoạt động lẫn trong Thùng rác).
 - Nếu profile đang chạy và không truyền `?force=true`, server trả `409 profile_running`.
 - **Response:** `204 No Content`.
 - **Mã lỗi thường gặp:** `400`, `404`, `409` (`profile_running`).
+
+#### `GET /api/v1/profiles/trash`
+
+- Trả về mảng `ProfileResponse` (kèm trường `deleted_at_utc`) của toàn bộ hồ sơ đang nằm trong Thùng rác, sắp xếp mới xóa nhất trước.
+
+#### `POST /api/v1/profiles/{id}/restore`
+
+- Khôi phục một hồ sơ từ Thùng rác về trạng thái hoạt động (`deleted_at_utc = null`).
+- **Response:** `200 OK` trả về `ProfileResponse`. Trả `404` nếu không tồn tại, `409` (`profile_not_in_trash`) nếu hồ sơ chưa bị xóa mềm.
+
+#### `DELETE /api/v1/profiles/trash`
+
+- Dọn sạch toàn bộ hồ sơ trong Thùng rác (xóa cứng bản ghi SQLite và dọn sạch thư mục `user-data-dir` tương ứng).
+- **Response (`200 OK` — `EmptyTrashResponse`):**
+```json
+{
+  "deleted_count": 3,
+  "deleted_storage_count": 3
+}
+```
+
+#### `POST /api/v1/profiles/{id}/clean-cache`
+
+- Dọn các thư mục rác Chromium (`Cache`, `Code Cache`, `GPUCache`, `GrShaderCache`, `DawnCache`, `ShaderCache`, `Crashpad`, `Service Worker/CacheStorage` và lock file cũ) trong `user-data-dir` dựa trên `ProfileArchiveExcludeRules`.
+- Giữ nguyên tuyệt đối `Cookies`, `Local Storage`, `IndexedDB`, `Login Data`, `Bookmarks`, `Preferences`, `Extensions` và `Service Worker/ScriptCache`.
+- Trả **`409 Conflict`** (`error: "profile_running"`) nếu hồ sơ đang chạy; `404` nếu không tồn tại hoặc đang ở Thùng rác.
+- **Response (`200 OK` — `CleanCacheResponse`):**
+```json
+{
+  "cleaned_profiles_count": 1,
+  "skipped_running_count": 0,
+  "deleted_files_count": 142,
+  "freed_bytes": 84934656
+}
+```
+
+#### `POST /api/v1/profiles/clean-cache`
+
+- Request body tùy chọn (`{ "profile_ids": ["..."] }`; để trống sẽ quét toàn bộ profile đang dừng và chưa vào Thùng rác).
+- Tự động bỏ qua các profile đang chạy (`skipped_running_count`).
+- **Response:** `200 OK` trả về `CleanCacheResponse`.
 
 #### `POST /api/v1/profiles/{id}/start`
 

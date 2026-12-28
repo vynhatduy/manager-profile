@@ -21,6 +21,7 @@ public sealed class Profile
     public ProfileStatus Status { get; set; } = ProfileStatus.Stopped;
     public DateTimeOffset? LastStartedAt { get; set; }
     public DateTimeOffset? LastStoppedAt { get; set; }
+    public DateTimeOffset? DeletedAtUtc { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

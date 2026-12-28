@@ -1307,13 +1307,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         }
     }
 
-    private static CookieFormat DetectCookieFormat(string content)
-    {
-        var trimmed = content.TrimStart();
-        return trimmed.StartsWith('[') || trimmed.StartsWith('{')
-            ? CookieFormat.Json
-            : CookieFormat.Netscape;
-    }
+    private static CookieFormat DetectCookieFormat(string content) =>
+        ManagerProfile.Infrastructure.Storage.CookieSerializer.DetectFormat(content);
 
     private void PopulateFromProfile(
         Profile profile,

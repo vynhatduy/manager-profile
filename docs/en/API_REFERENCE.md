@@ -89,11 +89,16 @@ Host: 127.0.0.1:19995
 | Method | Path | Query Parameters | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | — | Server status, version, active browser session count, and listening URL |
-| `GET` | `/api/v1/profiles` | `groupId` / `group_id`, `tag` (GUID or name), `status`, `search` | List profiles with optional filtering |
-| `GET` | `/api/v1/profiles/{id}` | — | Get profile details (including `resource_limits`, `startup_urls`, `tag_ids`) |
+| `GET` | `/api/v1/profiles` | `groupId` / `group_id`, `tag` (GUID or name), `status`, `search` | List active profiles (excludes Trash) |
+| `GET` | `/api/v1/profiles/trash` | — | List profiles currently in Trash |
+| `DELETE` | `/api/v1/profiles/trash` | — | Empty Trash (permanently delete SQLite rows and `user-data-dir` folders) |
+| `POST` | `/api/v1/profiles/clean-cache` | — | Bulk clean caches (all stopped active profiles or specified `profile_ids`) |
+| `GET` | `/api/v1/profiles/{id}` | — | Get active profile details (`404` if soft-deleted in Trash) |
 | `POST` | `/api/v1/profiles` | — | Create a profile (auto-generates fingerprint & `user-data-dir` if omitted) |
 | `PUT` | `/api/v1/profiles/{id}` | — | Update profile metadata, proxy, extensions, tags, or `resource_limits` |
-| `DELETE` | `/api/v1/profiles/{id}` | `force=true\|false` | Delete profile and `user-data-dir` (`409` while running unless `force=true`) |
+| `DELETE` | `/api/v1/profiles/{id}` | `permanent=true\|false`, `force=true\|false` | Defaults to soft delete (keeps `user-data-dir`); pass `?permanent=true` to purge DB and disk |
+| `POST` | `/api/v1/profiles/{id}/restore` | — | Restore a profile from Trash (`409` if not currently trashed) |
+| `POST` | `/api/v1/profiles/{id}/clean-cache` | — | Safely clean cache folders for one profile (`409` if running) |
 | `POST` | `/api/v1/profiles/{id}/start` | — | Prepare dependency (if wired), launch browser, start `LocalProxyBridge` & CDP |
 | `POST` | `/api/v1/profiles/{id}/stop` | — | Terminate browser process tree, close proxy bridge, and release debugging port |
 | `POST` | `/api/v1/profiles/{id}/rotate-proxy` | — | Call the assigned proxy's `RotateIpUrl` and automatically re-check GeoIP |
@@ -210,11 +215,53 @@ Host: 127.0.0.1:19995
 - Changing `browser_engine` while the profile is running returns `409 profile_running`.
 - **Response:** `200 OK` with `ProfileResponse`.
 
-#### `DELETE /api/v1/profiles/{id}?force=true`
+#### `DELETE /api/v1/profiles/{id}?permanent=true&force=true`
 
-- Removes the database row and deletes `<profiles_root>/<id>/<engine>/`.
+- **Default (`permanent=false`):** soft-deletes the profile into Trash (`deleted_at_utc` set to UTC now) and **preserves** `<profiles_root>/<id>/<engine>/` so cookies/sessions can be restored. Returns `404` if already trashed.
+- **Permanent delete (`permanent=true`):** hard-deletes the SQLite row and removes `<profiles_root>/<id>/<engine>/` (works for both active and trashed profiles).
 - Returns `409 profile_running` if the profile is active without `?force=true`.
 - **Response:** `204 No Content`.
+
+#### `GET /api/v1/profiles/trash`
+
+- Returns an array of `ProfileResponse` objects (including `deleted_at_utc`) for profiles in Trash, ordered newest deleted first.
+
+#### `POST /api/v1/profiles/{id}/restore`
+
+- Restores a soft-deleted profile (`deleted_at_utc = null`).
+- **Response:** `200 OK` with `ProfileResponse`. Returns `404` if missing, or `409` (`profile_not_in_trash`) if active.
+
+#### `DELETE /api/v1/profiles/trash`
+
+- Permanently deletes every profile in Trash and removes each corresponding `user-data-dir`.
+- **Response (`200 OK` — `EmptyTrashResponse`):**
+```json
+{
+  "deleted_count": 3,
+  "deleted_storage_count": 3
+}
+```
+
+#### `POST /api/v1/profiles/{id}/clean-cache`
+
+- Removes regenerable Chromium cache directories (`Cache`, `Code Cache`, `GPUCache`, `GrShaderCache`, `DawnCache`, `ShaderCache`, `Crashpad`, `Service Worker/CacheStorage`, and stale lock files) using `ProfileArchiveExcludeRules`.
+- Strictly preserves `Cookies`, `Local Storage`, `IndexedDB`, `Login Data`, `Bookmarks`, `Preferences`, `Extensions`, and `Service Worker/ScriptCache`.
+- Returns **`409 Conflict`** (`error: "profile_running"`) while the profile is running, or `404` if missing/trashed.
+- **Response (`200 OK` — `CleanCacheResponse`):**
+```json
+{
+  "cleaned_profiles_count": 1,
+  "skipped_running_count": 0,
+  "deleted_files_count": 142,
+  "freed_bytes": 84934656
+}
+```
+
+#### `POST /api/v1/profiles/clean-cache`
+
+- Accepts an optional JSON body (`{ "profile_ids": ["..."] }`; omit or leave empty to scan all stopped active profiles).
+- Running profiles are safely skipped (`skipped_running_count`).
+- **Response:** `200 OK` with `CleanCacheResponse`.
 
 #### `POST /api/v1/profiles/{id}/start`
 

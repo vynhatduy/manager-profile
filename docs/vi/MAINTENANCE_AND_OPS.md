@@ -56,7 +56,7 @@ Tài liệu dành cho kỹ sư vận hành/DevOps và người dùng nâng cao, 
             └── *.apk|*.xapk|*.apkm # Kho APK chung — tự quét & tái sử dụng cho mọi máy tạo sau
 ```
 
-### 1.3 Lịch sử SQLite Migrations hiện tại (`V001`–`V008`)
+### 1.3 Lịch sử SQLite Migrations hiện tại (`V001`–`V009`)
 
 Mọi migration nằm trong `src/ManagerProfile.Infrastructure/Data/Migrations/` và được chạy tự động qua `DatabaseMigrator.InitializeAsync()` bên trong transaction, ghi nhận vào bảng `SchemaMigrations`:
 
@@ -70,8 +70,9 @@ Mọi migration nằm trong `src/ManagerProfile.Infrastructure/Data/Migrations/`
 | `6` | `V006AddRedroidProvider` | `AddRedroidProvider` | Seed idempotent provider `Android Docker (Redroid)` (`IsBuiltIn = 1`, `IsEnabled = 1`, `SupportedOs = 'Android'`, `CredentialsJson = RedroidProviderSettings.ToJson()`). |
 | `7` | `V007AddPhoneRamModeAndBootstrapApps` | `AddPhoneRamModeAndBootstrapApps` | Thêm 3 cột vào `PhoneProfiles`: `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`. |
 | `8` | `V008AddProxyRotateUrl` | `AddProxyRotateUrl` | Thêm 2 cột vào `Proxies`: `RotateIpUrl TEXT NULL` và `LastRotatedAtUtc TEXT NULL`. |
+| `9` | `V009AddProfileSoftDelete` | `AddProfileSoftDelete` | Thêm cột `DeletedAtUtc TEXT NULL` và index `IX_Profiles_DeletedAtUtc` vào bảng `Profiles`; seed `trash.retention_days='30'`. |
 
-*(Schema version hiện tại: **`8`**.)*
+*(Schema version hiện tại: **`9`**.)*
 
 ### 1.4 Quy trình Sao lưu & Khôi phục an toàn (trước khi nâng cấp)
 
@@ -99,7 +100,8 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 
 | Khóa `AppSettings` | Giá trị mặc định / Kiểu | Nơi đọc/ghi & Ý nghĩa |
 | :--- | :--- | :--- |
-| `app.schema_version` | `'8'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
+| `app.schema_version` | `'9'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
+| `trash.retention_days` | `'30'` | Số ngày giữ profile trong Thùng rác trước khi tự động dọn vĩnh viễn khi khởi động app (`0` = tắt tự động dọn). |
 | `api.port` | `'19995'` | Cổng Local REST API (`LocalApiOptions.PortSettingKey`). |
 | `api.require_auth` | `'false'` | Bật/tắt yêu cầu header `X-API-Key` trên Local REST API (`LocalApiOptions.RequireAuthSettingKey`). |
 | `api.key` | *(trống, mã hóa `enc:v1:`)* | Khóa xác thực `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), tự động mã hóa cục bộ. |

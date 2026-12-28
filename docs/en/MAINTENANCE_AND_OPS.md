@@ -56,7 +56,7 @@ Operational runbook for DevOps engineers and power users, derived directly from 
             └── *.apk|*.xapk|*.apkm # Shared local APK store auto-detected across profiles
 ```
 
-### 1.3 SQLite Migration History (`V001`–`V008`)
+### 1.3 SQLite Migration History (`V001`–`V009`)
 
 All migrations live under `src/ManagerProfile.Infrastructure/Data/Migrations/` and execute transactionally via `DatabaseMigrator.InitializeAsync()`, recorded in `SchemaMigrations`:
 
@@ -70,8 +70,9 @@ All migrations live under `src/ManagerProfile.Infrastructure/Data/Migrations/` a
 | `6` | `V006AddRedroidProvider` | `AddRedroidProvider` | Idempotently seeds `Android Docker (Redroid)` (`IsBuiltIn = 1`, `IsEnabled = 1`, `SupportedOs = 'Android'`, `CredentialsJson = RedroidProviderSettings.ToJson()`). |
 | `7` | `V007AddPhoneRamModeAndBootstrapApps` | `AddPhoneRamModeAndBootstrapApps` | Adds `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, and `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'` to `PhoneProfiles`. |
 | `8` | `V008AddProxyRotateUrl` | `AddProxyRotateUrl` | Adds `RotateIpUrl TEXT NULL` and `LastRotatedAtUtc TEXT NULL` to `Proxies`. |
+| `9` | `V009AddProfileSoftDelete` | `AddProfileSoftDelete` | Adds `DeletedAtUtc TEXT NULL` and index `IX_Profiles_DeletedAtUtc` to `Profiles`; seeds `trash.retention_days='30'`. |
 
-*(Current schema version: **`8`**.)*
+*(Current schema version: **`9`**.)*
 
 ### 1.4 Safe Backup & Restore Procedure
 
@@ -99,7 +100,8 @@ Complete inventory of keys referenced in the codebase:
 
 | `AppSettings` Key | Default / Type | Purpose & Code Notes |
 | :--- | :--- | :--- |
-| `app.schema_version` | `'8'` | Current SQLite schema version (updated by migrations). |
+| `app.schema_version` | `'9'` | Current SQLite schema version (updated by migrations). |
+| `trash.retention_days` | `'30'` | Number of days soft-deleted profiles are retained in Trash before automatic startup purge (`0` = disabled). |
 | `api.port` | `'19995'` | Local REST API port (`LocalApiOptions.PortSettingKey`). |
 | `api.require_auth` | `'false'` | Enforces `X-API-Key` header on Local REST API routes (`LocalApiOptions.RequireAuthSettingKey`). |
 | `api.key` | *(empty, `enc:v1:` encrypted)* | Shared secret for `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), encrypted locally at rest. |

@@ -162,15 +162,38 @@ public sealed class DashboardViewModelTests
         Assert.Equal(3, ctx.Dashboard.TotalCount);
         Assert.True(row.IsRunning);
 
-        // Confirm stops running session, deletes DB record and user-data-dir.
+        // Confirm stops running session, soft-deletes into Trash (keeps user-data-dir), and increments TrashCount.
         ctx.Dashboard.RequestDeleteSelectedCommand.Execute(null);
         await ctx.Dashboard.ConfirmDeleteSelectedCommand.ExecuteAsync(null);
 
         Assert.False(ctx.Dashboard.IsDeleteConfirmationOpen);
         Assert.Equal(2, ctx.Dashboard.TotalCount);
+        Assert.Equal(1, ctx.Dashboard.TrashCount);
+        var trashed = await ctx.Profiles.GetByIdAsync(row.Id);
+        Assert.NotNull(trashed);
+        Assert.NotNull(trashed!.DeletedAtUtc);
+        Assert.DoesNotContain(row.Id, ctx.Storage.DeletedProfileIds);
+        Assert.Null(ctx.Launcher.GetSession(row.Id));
+
+        // Switch to Trash tab -> restore brings it back intact.
+        ctx.Dashboard.SelectQuickTab(DashboardQuickTab.Trash);
+        var trashRow = Assert.Single(ctx.Dashboard.FilteredProfiles);
+        Assert.Equal(row.Id, trashRow.Id);
+        Assert.True(trashRow.IsTrashed);
+        await ctx.Dashboard.RestoreProfileAsync(trashRow);
+        Assert.Equal(3, ctx.Dashboard.TotalCount);
+        Assert.Equal(0, ctx.Dashboard.TrashCount);
+
+        // Soft-delete again -> permanent delete from Trash removes DB record and user-data-dir.
+        ctx.Dashboard.SelectQuickTab(DashboardQuickTab.All);
+        var restoredRow = ctx.Dashboard.FilteredProfiles.Single(r => r.Id == row.Id);
+        ctx.Dashboard.RequestDeleteSingle(restoredRow);
+        await ctx.Dashboard.ConfirmDeleteSelectedCommand.ExecuteAsync(null);
+        ctx.Dashboard.SelectQuickTab(DashboardQuickTab.Trash);
+        ctx.Dashboard.RequestPermanentDeleteSingle(Assert.Single(ctx.Dashboard.FilteredProfiles));
+        await ctx.Dashboard.ConfirmDeleteSelectedCommand.ExecuteAsync(null);
         Assert.Null(await ctx.Profiles.GetByIdAsync(row.Id));
         Assert.Contains(row.Id, ctx.Storage.DeletedProfileIds);
-        Assert.Null(ctx.Launcher.GetSession(row.Id));
     }
 
     [Fact]

@@ -36,6 +36,15 @@ internal static class ProfileEndpoints
         api.MapGet("/profiles", (HttpContext context, CancellationToken ct) =>
             ListProfilesAsync(context, deps, ct));
 
+        api.MapGet("/profiles/trash", (CancellationToken ct) =>
+            ListTrashedProfilesAsync(deps, ct));
+
+        api.MapDelete("/profiles/trash", (CancellationToken ct) =>
+            EmptyTrashAsync(deps, ct));
+
+        api.MapPost("/profiles/clean-cache", (HttpContext context, CancellationToken ct) =>
+            CleanProfilesCacheAsync(context, deps, ct));
+
         api.MapGet("/profiles/{id}", (string id, CancellationToken ct) =>
             GetProfileAsync(id, deps, ct));
 
@@ -47,6 +56,12 @@ internal static class ProfileEndpoints
 
         api.MapDelete("/profiles/{id}", (string id, HttpContext context, CancellationToken ct) =>
             DeleteProfileAsync(id, context, deps, ct));
+
+        api.MapPost("/profiles/{id}/restore", (string id, CancellationToken ct) =>
+            RestoreProfileAsync(id, deps, ct));
+
+        api.MapPost("/profiles/{id}/clean-cache", (string id, CancellationToken ct) =>
+            CleanProfileCacheAsync(id, deps, ct));
 
         api.MapPost("/profiles/{id}/start", (string id, HttpContext context, CancellationToken ct) =>
             StartProfileAsync(id, context, deps, defaultHeadless, ct));
@@ -154,6 +169,145 @@ internal static class ProfileEndpoints
         return Results.Ok(result);
     }
 
+    private static async Task<IResult> ListTrashedProfilesAsync(
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        var trashed = await deps.Profiles.GetDeletedAsync(ct).ConfigureAwait(false);
+        var result = new List<ProfileResponse>(trashed.Count);
+        foreach (var profile in trashed)
+        {
+            result.Add(await MapProfileResponseAsync(profile, deps, ct).ConfigureAwait(false));
+        }
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> EmptyTrashAsync(
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        var trashed = await deps.Profiles.GetDeletedAsync(ct).ConfigureAwait(false);
+        var deletedCount = 0;
+        var deletedStorageCount = 0;
+
+        foreach (var profile in trashed)
+        {
+            if (deps.BrowserLauncher.GetSession(profile.Id) is not null)
+            {
+                await deps.BrowserLauncher.StopAsync(profile.Id, ct).ConfigureAwait(false);
+            }
+
+            if (await deps.Profiles.HardDeleteAsync(profile.Id, ct).ConfigureAwait(false))
+            {
+                deletedCount++;
+            }
+
+            if (await deps.ProfileStorage.DeleteUserDataDirectoryAsync(profile.Id, profile.BrowserEngine, ct).ConfigureAwait(false))
+            {
+                deletedStorageCount++;
+            }
+        }
+
+        return Results.Ok(new EmptyTrashResponse(deletedCount, deletedStorageCount));
+    }
+
+    private static async Task<IResult> RestoreProfileAsync(
+        string id,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return NotFound(profileId);
+        }
+
+        if (!profile.DeletedAtUtc.HasValue)
+        {
+            return Conflict("profile_not_in_trash", $"Profile '{profileId}' is not in the trash.");
+        }
+
+        await deps.Profiles.RestoreAsync(profileId, ct).ConfigureAwait(false);
+        var restored = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (restored is null)
+        {
+            return NotFound(profileId);
+        }
+
+        return Results.Ok(await MapProfileResponseAsync(restored, deps, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CleanProfileCacheAsync(
+        string id,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (!TryParseProfileId(id, out var profileId, out var idError))
+        {
+            return idError!;
+        }
+
+        var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
+        if (profile is null || profile.DeletedAtUtc.HasValue)
+        {
+            return NotFound(profileId);
+        }
+
+        if (deps.BrowserLauncher.GetSession(profileId) is not null || profile.Status == ProfileStatus.Running)
+        {
+            return Conflict("profile_running", $"Profile '{profileId}' is currently running. Stop it before cleaning cache.");
+        }
+
+        if (deps.CacheCleaner is null)
+        {
+            return Results.Json(
+                new ApiErrorResponse("service_unavailable", "Profile cache cleaner service is not configured."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var result = await deps.CacheCleaner.CleanProfileAsync(profileId, ct).ConfigureAwait(false);
+        return Results.Ok(new CleanCacheResponse(
+            result.CleanedProfilesCount,
+            result.SkippedRunningCount,
+            result.DeletedFilesCount,
+            result.FreedBytes));
+    }
+
+    private static async Task<IResult> CleanProfilesCacheAsync(
+        HttpContext context,
+        LocalApiDependencies deps,
+        CancellationToken ct)
+    {
+        if (deps.CacheCleaner is null)
+        {
+            return Results.Json(
+                new ApiErrorResponse("service_unavailable", "Profile cache cleaner service is not configured."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var (req, readError) = await TryReadJsonAsync<CleanCacheRequest>(context, allowEmpty: true, ct)
+            .ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        var result = await deps.CacheCleaner.CleanProfilesAsync(req?.ProfileIds, ct).ConfigureAwait(false);
+        return Results.Ok(new CleanCacheResponse(
+            result.CleanedProfilesCount,
+            result.SkippedRunningCount,
+            result.DeletedFilesCount,
+            result.FreedBytes));
+    }
+
     private static async Task<IResult> GetProfileAsync(
         string id,
         LocalApiDependencies deps,
@@ -165,7 +319,7 @@ internal static class ProfileEndpoints
         }
 
         var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
-        if (profile is null)
+        if (profile is null || profile.DeletedAtUtc.HasValue)
         {
             return NotFound(profileId);
         }
@@ -338,7 +492,7 @@ internal static class ProfileEndpoints
         }
 
         var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
-        if (profile is null)
+        if (profile is null || profile.DeletedAtUtc.HasValue)
         {
             return NotFound(profileId);
         }
@@ -512,6 +666,12 @@ internal static class ProfileEndpoints
             return NotFound(profileId);
         }
 
+        var permanent = ParseBoolQuery(context.Request.Query, "permanent");
+        if (!permanent && profile.DeletedAtUtc.HasValue)
+        {
+            return NotFound(profileId);
+        }
+
         var force = ParseBoolQuery(context.Request.Query, "force");
         var isActive = deps.BrowserLauncher.GetSession(profileId) is not null;
         if (isActive)
@@ -524,8 +684,15 @@ internal static class ProfileEndpoints
             await deps.BrowserLauncher.StopAsync(profileId, ct).ConfigureAwait(false);
         }
 
-        await deps.Profiles.DeleteAsync(profileId, ct).ConfigureAwait(false);
-        await deps.ProfileStorage.DeleteUserDataDirectoryAsync(profileId, profile.BrowserEngine, ct).ConfigureAwait(false);
+        if (permanent)
+        {
+            await deps.Profiles.HardDeleteAsync(profileId, ct).ConfigureAwait(false);
+            await deps.ProfileStorage.DeleteUserDataDirectoryAsync(profileId, profile.BrowserEngine, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await deps.Profiles.SoftDeleteAsync(profileId, DateTime.UtcNow, ct).ConfigureAwait(false);
+        }
 
         return Results.NoContent();
     }
@@ -543,7 +710,7 @@ internal static class ProfileEndpoints
         }
 
         var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
-        if (profile is null)
+        if (profile is null || profile.DeletedAtUtc.HasValue)
         {
             return NotFound(profileId);
         }
@@ -676,7 +843,7 @@ internal static class ProfileEndpoints
         }
 
         var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
-        if (profile is null)
+        if (profile is null || profile.DeletedAtUtc.HasValue)
         {
             return NotFound(profileId);
         }
@@ -703,7 +870,7 @@ internal static class ProfileEndpoints
         }
 
         var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
-        if (profile is null)
+        if (profile is null || profile.DeletedAtUtc.HasValue)
         {
             return NotFound(profileId);
         }
@@ -770,7 +937,7 @@ internal static class ProfileEndpoints
         }
 
         var profile = await deps.Profiles.GetByIdAsync(profileId, ct).ConfigureAwait(false);
-        if (profile is null)
+        if (profile is null || profile.DeletedAtUtc.HasValue)
         {
             return NotFound(profileId);
         }
@@ -908,7 +1075,8 @@ internal static class ProfileEndpoints
             LastStartedAt: profile.LastStartedAt,
             LastStoppedAt: profile.LastStoppedAt,
             CreatedAt: profile.CreatedAt,
-            UpdatedAt: profile.UpdatedAt);
+            UpdatedAt: profile.UpdatedAt,
+            DeletedAtUtc: profile.DeletedAtUtc);
     }
 
     private static (FingerprintProfile? Profile, IResult? Error) ParseAndValidateFingerprint(string json)

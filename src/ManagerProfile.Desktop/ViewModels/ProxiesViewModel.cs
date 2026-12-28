@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Proxies;
 using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -150,6 +152,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     private readonly IGroupRepository _groupRepository;
     private readonly IProfileRepository _profileRepository;
     private readonly IProxyCheckerService _proxyChecker;
+    private readonly IProxyAutoAssignService? _proxyAutoAssign;
     private readonly int _maxConcurrency;
     private readonly Action<Action> _dispatchToUi;
 
@@ -159,7 +162,8 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         IProfileRepository profileRepository,
         IProxyCheckerService proxyChecker,
         int maxConcurrency = 5,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IProxyAutoAssignService? proxyAutoAssign = null)
     {
         ArgumentNullException.ThrowIfNull(proxyRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -170,6 +174,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         _groupRepository = groupRepository;
         _profileRepository = profileRepository;
         _proxyChecker = proxyChecker;
+        _proxyAutoAssign = proxyAutoAssign;
         _maxConcurrency = Math.Max(1, maxConcurrency);
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -179,11 +184,20 @@ public sealed partial class ProxiesViewModel : ViewModelBase
             new("Dùng chung (một Proxy)", ProxyAssignMode.Shared),
         ];
         _selectedAssignMode = AssignModes[0];
+
+        AutoAssignStrategies =
+        [
+            new("Chưa dùng (1-1)", ProxyAssignStrategy.UnusedOnly),
+            new("Cân bằng ít dùng nhất", ProxyAssignStrategy.LeastUsedBalanced),
+        ];
+        _selectedAutoAssignStrategy = AutoAssignStrategies[0];
     }
 
     public ObservableCollection<ProxyRowViewModel> Proxies { get; } = [];
     public ObservableCollection<FilterOption<Guid>> TargetGroups { get; } = [];
     public IReadOnlyList<FilterOption<ProxyAssignMode>> AssignModes { get; }
+    public IReadOnlyList<FilterOption<ProxyAssignStrategy>> AutoAssignStrategies { get; }
+    public bool HasAutoAssignService => _proxyAutoAssign is not null;
 
     [ObservableProperty]
     private string _bulkImportText = string.Empty;
@@ -196,6 +210,9 @@ public sealed partial class ProxiesViewModel : ViewModelBase
 
     [ObservableProperty]
     private FilterOption<ProxyAssignMode> _selectedAssignMode;
+
+    [ObservableProperty]
+    private FilterOption<ProxyAssignStrategy> _selectedAutoAssignStrategy;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoProxies))]
@@ -447,6 +464,32 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         await LoadAsync().ConfigureAwait(false);
         _dispatchToUi(() =>
             FeedbackMessage = $"Đã gán Proxy cho {profiles.Count} hồ sơ trong '{SelectedTargetGroup.Label}' ({SelectedAssignMode.Label}).");
+    }
+
+    [RelayCommand]
+    public async Task AutoAssignAsync()
+    {
+        if (_proxyAutoAssign is null)
+        {
+            FeedbackMessage = "Dịch vụ gắn Proxy tự động chưa được cấu hình.";
+            return;
+        }
+
+        try
+        {
+            var result = await _proxyAutoAssign.AutoAssignAsync(new ProxyAutoAssignRequest(
+                ProfileIds: null,
+                Strategy: SelectedAutoAssignStrategy.Value,
+                OverwriteExistingProxy: false)).ConfigureAwait(false);
+
+            await LoadAsync().ConfigureAwait(false);
+            _dispatchToUi(() =>
+                FeedbackMessage = $"Gắn Proxy tự động ({SelectedAutoAssignStrategy.Label}): đã gắn {result.AssignedCount}, bỏ qua đã có {result.SkippedAlreadyHasProxyCount}, thiếu Proxy {result.UnassignedDueToNoProxyCount}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Lỗi gắn Proxy tự động: {ex.Message}");
+        }
     }
 
     [RelayCommand]

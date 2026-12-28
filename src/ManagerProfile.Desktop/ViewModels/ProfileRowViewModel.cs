@@ -14,8 +14,13 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     private readonly Func<ProfileRowViewModel, Task>? _cloudPushAction;
     private readonly Func<ProfileRowViewModel, Task>? _cloudPullAction;
     private readonly Action<ProfileRowViewModel>? _deleteAction;
+    private readonly Func<ProfileRowViewModel, Task>? _restoreAction;
+    private readonly Action<ProfileRowViewModel>? _permanentDeleteAction;
     private readonly Func<ProfileRowViewModel, Task>? _copyUuidAction;
     private readonly Func<ProfileRowViewModel, Task>? _purgeMemoryAction;
+    private readonly Func<ProfileRowViewModel, Task>? _cleanCacheAction;
+    private readonly Func<ProfileRowViewModel, Task>? _importCookieAction;
+    private readonly Func<ProfileRowViewModel, Task>? _exportCookieAction;
     private readonly Func<ProfileRowViewModel, Task>? _rotateProxyAction;
 
     public ProfileRowViewModel(
@@ -46,7 +51,13 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         Func<ProfileRowViewModel, Task>? copyUuidAction = null,
         Func<ProfileRowViewModel, Task>? purgeMemoryAction = null,
         bool hasProxyRotateUrl = false,
-        Func<ProfileRowViewModel, Task>? rotateProxyAction = null)
+        Func<ProfileRowViewModel, Task>? rotateProxyAction = null,
+        DateTimeOffset? deletedAtUtc = null,
+        Func<ProfileRowViewModel, Task>? restoreAction = null,
+        Action<ProfileRowViewModel>? permanentDeleteAction = null,
+        Func<ProfileRowViewModel, Task>? cleanCacheAction = null,
+        Func<ProfileRowViewModel, Task>? importCookieAction = null,
+        Func<ProfileRowViewModel, Task>? exportCookieAction = null)
     {
         Id = id;
         Name = name;
@@ -95,20 +106,31 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         _cloudPushAction = cloudPushAction;
         _cloudPullAction = cloudPullAction;
         _deleteAction = deleteAction;
+        _restoreAction = restoreAction;
+        _permanentDeleteAction = permanentDeleteAction;
         _copyUuidAction = copyUuidAction;
         _purgeMemoryAction = purgeMemoryAction;
+        _cleanCacheAction = cleanCacheAction;
+        _importCookieAction = importCookieAction;
+        _exportCookieAction = exportCookieAction;
         HasProxyRotateUrl = hasProxyRotateUrl;
         _rotateProxyAction = rotateProxyAction;
+        DeletedAtUtc = deletedAtUtc;
 
-        ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy);
-        EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy);
-        CloneCommand = new AsyncRelayCommand(ExecuteCloneAsync, () => !IsBusy);
-        CloudPushCommand = new AsyncRelayCommand(ExecuteCloudPushAsync, () => !IsBusy && !IsCloudBusy);
-        CloudPullCommand = new AsyncRelayCommand(ExecuteCloudPullAsync, () => !IsBusy && !IsCloudBusy);
-        DeleteCommand = new RelayCommand(ExecuteDelete, () => !IsBusy);
+        ToggleCommand = new AsyncRelayCommand(ExecuteToggleAsync, () => !IsBusy && !IsTrashed);
+        EditCommand = new AsyncRelayCommand(ExecuteEditAsync, () => !IsBusy && !IsTrashed);
+        CloneCommand = new AsyncRelayCommand(ExecuteCloneAsync, () => !IsBusy && !IsTrashed);
+        CloudPushCommand = new AsyncRelayCommand(ExecuteCloudPushAsync, () => !IsBusy && !IsCloudBusy && !IsTrashed);
+        CloudPullCommand = new AsyncRelayCommand(ExecuteCloudPullAsync, () => !IsBusy && !IsCloudBusy && !IsTrashed);
+        DeleteCommand = new RelayCommand(ExecuteDelete, () => !IsBusy && !IsTrashed);
+        RestoreCommand = new AsyncRelayCommand(ExecuteRestoreAsync, () => !IsBusy && IsTrashed);
+        PermanentDeleteCommand = new RelayCommand(ExecutePermanentDelete, () => !IsBusy && IsTrashed);
         CopyUuidCommand = new AsyncRelayCommand(ExecuteCopyUuidAsync);
         PurgeMemoryCommand = new AsyncRelayCommand(ExecutePurgeMemoryAsync, () => IsRunning && !IsBusy);
-        RotateProxyCommand = new AsyncRelayCommand(ExecuteRotateProxyAsync, () => HasProxyRotateUrl && !IsBusy);
+        CleanCacheCommand = new AsyncRelayCommand(ExecuteCleanCacheAsync, () => !IsRunning && !IsBusy && !IsTrashed);
+        ImportCookieCommand = new AsyncRelayCommand(ExecuteImportCookieAsync, () => !IsRunning && !IsBusy && !IsTrashed);
+        ExportCookieCommand = new AsyncRelayCommand(ExecuteExportCookieAsync, () => !IsRunning && !IsBusy && !IsTrashed);
+        RotateProxyCommand = new AsyncRelayCommand(ExecuteRotateProxyAsync, () => HasProxyRotateUrl && !IsBusy && !IsTrashed);
     }
 
     public Guid Id { get; }
@@ -140,6 +162,15 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public string OsDisplayName { get; }
     public string OsIconPath { get; }
     public DateTimeOffset? LastStartedAt { get; }
+    public DateTimeOffset? DeletedAtUtc { get; }
+    public bool IsTrashed => DeletedAtUtc.HasValue;
+    public bool IsActiveProfile => !IsTrashed;
+
+    public string DeletedAtDisplay => DeletedAtUtc is { } deleted
+        ? $"Xóa {deleted.ToLocalTime():dd/MM HH:mm}"
+        : string.Empty;
+
+    public string DateSubtitleDisplay => IsTrashed ? DeletedAtDisplay : LastRunShortDisplay;
 
     public string LastRunDisplay => LastStartedAt is { } last
         ? $"Lần chạy cuối: {last.ToLocalTime():dd/MM HH:mm}"
@@ -156,8 +187,13 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public IAsyncRelayCommand CloudPushCommand { get; }
     public IAsyncRelayCommand CloudPullCommand { get; }
     public IRelayCommand DeleteCommand { get; }
+    public IAsyncRelayCommand RestoreCommand { get; }
+    public IRelayCommand PermanentDeleteCommand { get; }
     public IAsyncRelayCommand CopyUuidCommand { get; }
     public IAsyncRelayCommand PurgeMemoryCommand { get; }
+    public IAsyncRelayCommand CleanCacheCommand { get; }
+    public IAsyncRelayCommand ImportCookieCommand { get; }
+    public IAsyncRelayCommand ExportCookieCommand { get; }
     public bool HasProxyRotateUrl { get; }
     public IAsyncRelayCommand RotateProxyCommand { get; }
 
@@ -274,7 +310,13 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     partial void OnIsSelectedChanged(bool value) => _selectionChanged?.Invoke(this);
 
-    partial void OnStatusChanged(ProfileStatus value) => PurgeMemoryCommand.NotifyCanExecuteChanged();
+    partial void OnStatusChanged(ProfileStatus value)
+    {
+        PurgeMemoryCommand.NotifyCanExecuteChanged();
+        CleanCacheCommand.NotifyCanExecuteChanged();
+        ImportCookieCommand.NotifyCanExecuteChanged();
+        ExportCookieCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -284,7 +326,12 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         CloudPushCommand.NotifyCanExecuteChanged();
         CloudPullCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        RestoreCommand.NotifyCanExecuteChanged();
+        PermanentDeleteCommand.NotifyCanExecuteChanged();
         PurgeMemoryCommand.NotifyCanExecuteChanged();
+        CleanCacheCommand.NotifyCanExecuteChanged();
+        ImportCookieCommand.NotifyCanExecuteChanged();
+        ExportCookieCommand.NotifyCanExecuteChanged();
         RotateProxyCommand.NotifyCanExecuteChanged();
     }
 
@@ -311,11 +358,25 @@ public sealed partial class ProfileRowViewModel : ObservableObject
 
     private void ExecuteDelete() => _deleteAction?.Invoke(this);
 
+    private Task ExecuteRestoreAsync() =>
+        _restoreAction is not null ? _restoreAction(this) : Task.CompletedTask;
+
+    private void ExecutePermanentDelete() => _permanentDeleteAction?.Invoke(this);
+
     private Task ExecuteCopyUuidAsync() =>
         _copyUuidAction is not null ? _copyUuidAction(this) : Task.CompletedTask;
 
     private Task ExecutePurgeMemoryAsync() =>
         _purgeMemoryAction is not null ? _purgeMemoryAction(this) : Task.CompletedTask;
+
+    private Task ExecuteCleanCacheAsync() =>
+        _cleanCacheAction is not null ? _cleanCacheAction(this) : Task.CompletedTask;
+
+    private Task ExecuteImportCookieAsync() =>
+        _importCookieAction is not null ? _importCookieAction(this) : Task.CompletedTask;
+
+    private Task ExecuteExportCookieAsync() =>
+        _exportCookieAction is not null ? _exportCookieAction(this) : Task.CompletedTask;
 
     private Task ExecuteRotateProxyAsync() =>
         _rotateProxyAction is not null ? _rotateProxyAction(this) : Task.CompletedTask;

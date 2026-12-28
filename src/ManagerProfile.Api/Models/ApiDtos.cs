@@ -35,7 +35,23 @@ public sealed record ProfileResponse(
     DateTimeOffset? LastStartedAt,
     DateTimeOffset? LastStoppedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? DeletedAtUtc = null);
+
+public sealed record EmptyTrashResponse(
+    int DeletedCount,
+    int DeletedStorageCount);
+
+public sealed class CleanCacheRequest
+{
+    public IReadOnlyList<Guid>? ProfileIds { get; set; }
+}
+
+public sealed record CleanCacheResponse(
+    int CleanedProfilesCount,
+    int SkippedRunningCount,
+    int DeletedFilesCount,
+    long FreedBytes);
 
 public sealed class CreateProfileRequest
 {

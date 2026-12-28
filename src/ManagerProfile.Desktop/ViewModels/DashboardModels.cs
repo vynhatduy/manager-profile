@@ -23,6 +23,7 @@ public enum DashboardQuickTab
     Running = 1,
     Group = 2,
     Tag = 3,
+    Trash = 4,
 }
 
 public enum DrawerSection

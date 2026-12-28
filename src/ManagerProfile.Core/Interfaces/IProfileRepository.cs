@@ -15,6 +15,11 @@ public interface IProfileRepository
     Task<IReadOnlyList<Profile>> SearchAsync(string query, CancellationToken cancellationToken = default);
     Task<bool> UpdateAsync(Profile profile, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteAsync(Guid id, DateTime deletedAtUtc, CancellationToken cancellationToken = default);
+    Task<bool> RestoreAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Profile>> GetDeletedAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Profile>> PurgeExpiredTrashAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
+    Task<bool> HardDeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Guid>> GetTagIdsAsync(Guid profileId, CancellationToken cancellationToken = default);
     Task SetTagsAsync(Guid profileId, IEnumerable<Guid> tagIds, CancellationToken cancellationToken = default);
     Task AddTagAsync(Guid profileId, Guid tagId, CancellationToken cancellationToken = default);

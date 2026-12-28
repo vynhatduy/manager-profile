@@ -6,6 +6,7 @@ using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Desktop.Services;
+using ManagerProfile.Infrastructure.Storage;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -26,15 +27,33 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IBrowserDependencyService? _browserDependencyService;
     private readonly Func<string, Task<bool>>? _clipboardWriter;
     private readonly IProxyCheckerService? _proxyChecker;
+    private readonly IProfileBulkTransferService? _bulkTransfer;
+    private readonly IProfileCacheCleanerService? _cacheCleaner;
+    private readonly IProxyAutoAssignService? _proxyAutoAssign;
+    private readonly Func<Task<string?>>? _bulkImportFilePicker;
+    private readonly Func<string, string, Task<string?>>? _bulkExportFilePicker;
+    private readonly Func<Task<string?>>? _cookieOpenFilePicker;
+    private readonly Func<string, Task<string?>>? _cookieSaveFilePicker;
+    private readonly Func<Task<string?>>? _folderPicker;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
     private readonly List<ProfileRowViewModel> _allRows = [];
+    private readonly List<ProfileRowViewModel> _trashRows = [];
     private readonly Dictionary<Guid, Profile> _profilesById = [];
     private readonly Dictionary<Guid, ProxyServer> _proxiesById = [];
     private WindowLayoutOptions _tilingOptions = new();
     private bool _updatingSelection;
     private bool _disposed;
+
+    private enum PendingDeleteActionMode
+    {
+        SoftDelete = 0,
+        PermanentDelete = 1,
+        EmptyTrash = 2,
+    }
+
+    private PendingDeleteActionMode _pendingDeleteMode = PendingDeleteActionMode.SoftDelete;
 
     public ProfilesDashboardViewModel(
         IProfileRepository profileRepository,
@@ -55,7 +74,15 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IAutoProfileConfigurator? autoProfileConfigurator = null,
         IBrowserDependencyService? browserDependencyService = null,
         Func<string, Task<bool>>? clipboardWriter = null,
-        IProxyCheckerService? proxyChecker = null)
+        IProxyCheckerService? proxyChecker = null,
+        IProfileBulkTransferService? bulkTransfer = null,
+        IProfileCacheCleanerService? cacheCleaner = null,
+        IProxyAutoAssignService? proxyAutoAssign = null,
+        Func<Task<string?>>? bulkImportFilePicker = null,
+        Func<string, string, Task<string?>>? bulkExportFilePicker = null,
+        Func<Task<string?>>? cookieOpenFilePicker = null,
+        Func<string, Task<string?>>? cookieSaveFilePicker = null,
+        Func<Task<string?>>? folderPicker = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -81,6 +108,14 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _browserDependencyService = browserDependencyService;
         _clipboardWriter = clipboardWriter;
         _proxyChecker = proxyChecker;
+        _bulkTransfer = bulkTransfer;
+        _cacheCleaner = cacheCleaner;
+        _proxyAutoAssign = proxyAutoAssign;
+        _bulkImportFilePicker = bulkImportFilePicker;
+        _bulkExportFilePicker = bulkExportFilePicker;
+        _cookieOpenFilePicker = cookieOpenFilePicker;
+        _cookieSaveFilePicker = cookieSaveFilePicker;
+        _folderPicker = folderPicker;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -181,9 +216,15 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public DependencyDownloadViewModel DependencyDownload { get; } = new();
     public bool HasAutoProfileConfigurator => _autoProfileConfigurator is not null;
     public bool HasCloudSync => _cloudSyncService is not null;
+    public bool HasBulkTransfer => _bulkTransfer is not null;
+    public bool HasCacheCleaner => _cacheCleaner is not null;
+    public bool HasProxyAutoAssign => _proxyAutoAssign is not null;
     public bool HasNoProfiles => TotalCount == 0;
-    public bool ShowEmptyLibraryState => TotalCount == 0 && !IsLoading;
-    public bool ShowEmptyFilterState => TotalCount > 0 && FilteredProfiles.Count == 0;
+    public bool ShowEmptyLibraryState => !IsTabTrash && TotalCount == 0 && !IsLoading;
+    public bool ShowEmptyFilterState => !IsTabTrash && TotalCount > 0 && FilteredProfiles.Count == 0;
+    public bool ShowEmptyTrashState => IsTabTrash && FilteredProfiles.Count == 0 && !IsLoading;
+    public bool ShowActiveBulkActions => HasSelection && !IsTabTrash;
+    public bool HasTrashItems => TrashCount > 0;
     public WindowSyncViewModel? WindowSync { get; }
     public bool IsSyncActive => WindowSync?.IsActive ?? false;
 
@@ -250,8 +291,17 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(ShowActiveBulkActions))]
     [NotifyPropertyChangedFor(nameof(SelectionSummary))]
     private int _selectedCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TrashTabLabel))]
+    [NotifyPropertyChangedFor(nameof(HasTrashItems))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyTrashState))]
+    private int _trashCount;
+
+    public string TrashTabLabel => $"Thùng rác ({TrashCount})";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunningProgressPercent))]
@@ -275,8 +325,14 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [NotifyPropertyChangedFor(nameof(IsTabRunning))]
     [NotifyPropertyChangedFor(nameof(IsTabGroup))]
     [NotifyPropertyChangedFor(nameof(IsTabTag))]
+    [NotifyPropertyChangedFor(nameof(IsTabTrash))]
     [NotifyPropertyChangedFor(nameof(ShowQuickGroupStrip))]
     [NotifyPropertyChangedFor(nameof(ShowQuickTagStrip))]
+    [NotifyPropertyChangedFor(nameof(ShowTrashActionsStrip))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyLibraryState))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyFilterState))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyTrashState))]
+    [NotifyPropertyChangedFor(nameof(ShowActiveBulkActions))]
     private DashboardQuickTab _selectedQuickTab = DashboardQuickTab.All;
 
     [ObservableProperty]
@@ -309,8 +365,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public bool IsTabRunning => SelectedQuickTab == DashboardQuickTab.Running;
     public bool IsTabGroup => SelectedQuickTab == DashboardQuickTab.Group;
     public bool IsTabTag => SelectedQuickTab == DashboardQuickTab.Tag;
+    public bool IsTabTrash => SelectedQuickTab == DashboardQuickTab.Trash;
     public bool ShowQuickGroupStrip => SelectedQuickTab == DashboardQuickTab.Group;
     public bool ShowQuickTagStrip => SelectedQuickTab == DashboardQuickTab.Tag;
+    public bool ShowTrashActionsStrip => SelectedQuickTab == DashboardQuickTab.Trash;
     public bool CanGoPreviousPage => CurrentPage > 1;
     public bool CanGoNextPage => CurrentPage < TotalPages;
     public string PageIndicatorText => $"{CurrentPage} / {TotalPages}";
@@ -322,7 +380,14 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [RelayCommand]
     public void SelectQuickTab(DashboardQuickTab tab)
     {
+        var wasTrash = SelectedQuickTab == DashboardQuickTab.Trash;
         SelectedQuickTab = tab;
+        var isTrash = tab == DashboardQuickTab.Trash;
+        if (wasTrash != isTrash)
+        {
+            ClearSelection();
+        }
+
         switch (tab)
         {
             case DashboardQuickTab.All:
@@ -333,6 +398,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 break;
             case DashboardQuickTab.Group:
             case DashboardQuickTab.Tag:
+            case DashboardQuickTab.Trash:
+                SelectedStatusFilter = StatusFilters[0];
                 break;
         }
 
@@ -406,6 +473,12 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
     [ObservableProperty]
     private string _pendingDeleteMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _pendingDeleteTitle = "Xác nhận xóa hồ sơ";
+
+    [ObservableProperty]
+    private string _pendingDeleteConfirmText = "Chuyển vào Thùng rác";
 
     [ObservableProperty]
     private int _tileRows = 2;
@@ -583,6 +656,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         try
         {
             var profiles = await _profileRepository.GetAllAsync().ConfigureAwait(false);
+            var trashedProfiles = await _profileRepository.GetDeletedAsync().ConfigureAwait(false);
             var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
             var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
             var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
@@ -590,6 +664,11 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
             var tagIdsByProfile = new Dictionary<Guid, IReadOnlyList<Guid>>();
             foreach (var profile in profiles)
+            {
+                tagIdsByProfile[profile.Id] = await _profileRepository.GetTagIdsAsync(profile.Id).ConfigureAwait(false);
+            }
+
+            foreach (var profile in trashedProfiles)
             {
                 tagIdsByProfile[profile.Id] = await _profileRepository.GetTagIdsAsync(profile.Id).ConfigureAwait(false);
             }
@@ -639,69 +718,13 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 _allRows.Clear();
                 foreach (var profile in profiles)
                 {
-                    var groupName = profile.GroupId.HasValue && groupNames.TryGetValue(profile.GroupId.Value, out var gn)
-                        ? gn
-                        : string.Empty;
+                    _allRows.Add(CreateProfileRow(profile, groupNames, tagNamesMap, tagIdsByProfile, activeSessions, snapshots, readyByEngine, prevSelected));
+                }
 
-                    var tagIds = tagIdsByProfile.GetValueOrDefault(profile.Id) ?? [];
-                    var tagNames = tagIds
-                        .Where(tagNamesMap.ContainsKey)
-                        .Select(id => tagNamesMap[id])
-                        .ToArray();
-
-                    var proxyDisplay = "Trực tiếp";
-                    var countryCode = string.Empty;
-                    var hasProxyRotateUrl = false;
-                    if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy))
-                    {
-                        proxyDisplay = proxy.ProxyType == ProxyType.Direct
-                            ? "Trực tiếp"
-                            : $"{proxy.Host}:{proxy.Port}";
-                        countryCode = proxy.CountryCode ?? string.Empty;
-                        hasProxyRotateUrl = proxy.ProxyType != ProxyType.Direct && !string.IsNullOrWhiteSpace(proxy.RotateIpUrl);
-                    }
-
-                    var isRunning = activeSessions.Contains(profile.Id);
-                    var status = isRunning ? ProfileStatus.Running : profile.Status == ProfileStatus.Running ? ProfileStatus.Stopped : profile.Status;
-                    var ram = isRunning && snapshots.TryGetValue(profile.Id, out var snap) ? snap.MemoryBytes : 0L;
-                    var overLimit = isRunning && snapshots.TryGetValue(profile.Id, out var overSnap) && overSnap.IsOverMemoryLimit;
-                    var osType = TryParseOs(profile.FingerprintJson);
-
-                    var row = new ProfileRowViewModel(
-                        id: profile.Id,
-                        name: profile.Name,
-                        notes: profile.Notes,
-                        engineType: profile.BrowserEngine,
-                        groupId: profile.GroupId,
-                        groupName: groupName,
-                        tagIds: tagIds,
-                        tagNames: tagNames,
-                        proxyDisplay: proxyDisplay,
-                        proxyCountryCode: countryCode,
-                        userDataDir: profile.UserDataDir,
-                        status: status,
-                        ramBytes: ram,
-                        selectionChanged: _ => OnRowSelectionChanged(),
-                        toggleAction: ToggleProfileAsync,
-                        editAction: EditProfileAsync,
-                        cloneAction: CloneProfileAsync,
-                        cloudPushAction: _cloudSyncService is not null ? CloudPushProfileAsync : null,
-                        cloudPullAction: _cloudSyncService is not null ? CloudPullProfileAsync : null,
-                        createdAt: profile.CreatedAt,
-                        osType: osType,
-                        deleteAction: RequestDeleteSingle,
-                        lastStartedAt: profile.LastStartedAt,
-                        needsResourcePackage: readyByEngine.TryGetValue(profile.BrowserEngine, out var engineReady) && !engineReady,
-                        copyUuidAction: CopyUuidAsync,
-                        purgeMemoryAction: PurgeProfileMemoryAsync,
-                        hasProxyRotateUrl: hasProxyRotateUrl,
-                        rotateProxyAction: _proxyChecker is not null ? RotateProfileProxyAsync : null)
-                    {
-                        IsSelected = prevSelected.Contains(profile.Id),
-                        IsOverMemoryLimit = overLimit,
-                    };
-
-                    _allRows.Add(row);
+                _trashRows.Clear();
+                foreach (var profile in trashedProfiles)
+                {
+                    _trashRows.Add(CreateProfileRow(profile, groupNames, tagNamesMap, tagIdsByProfile, activeSessions, snapshots, readyByEngine, prevSelected));
                 }
 
                 GroupCount = groups.Count;
@@ -711,7 +734,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
                 ApplyFilters();
                 RecalculateCounts();
-                FeedbackMessage = $"Đã tải {_allRows.Count} hồ sơ.";
+                FeedbackMessage = $"Đã tải {_allRows.Count} hồ sơ ({_trashRows.Count} trong Thùng rác).";
             });
         }
         catch (Exception ex)
@@ -791,6 +814,11 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         try
         {
             foreach (var row in _allRows)
+            {
+                row.IsSelected = false;
+            }
+
+            foreach (var row in _trashRows)
             {
                 row.IsSelected = false;
             }
@@ -1476,10 +1504,13 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     public void RequestDeleteSingle(ProfileRowViewModel row)
     {
         _pendingSingleDeleteIds = [row.Id];
+        _pendingDeleteMode = PendingDeleteActionMode.SoftDelete;
         PendingDeleteCount = 1;
+        PendingDeleteTitle = "Chuyển vào Thùng rác";
+        PendingDeleteConfirmText = "Chuyển vào Thùng rác";
         PendingDeleteMessage = row.IsRunning
-            ? $"Xóa hồ sơ '{row.Name}'? Phiên đang chạy sẽ được dừng trước và toàn bộ thư mục dữ liệu cô lập sẽ bị xóa vĩnh viễn."
-            : $"Xóa hồ sơ '{row.Name}'? Thư mục dữ liệu cô lập của hồ sơ sẽ bị xóa vĩnh viễn.";
+            ? $"Chuyển hồ sơ '{row.Name}' vào Thùng rác? Phiên đang chạy sẽ được dừng trước và dữ liệu user-data-dir được giữ nguyên để có thể khôi phục."
+            : $"Chuyển hồ sơ '{row.Name}' vào Thùng rác? Dữ liệu user-data-dir (Cookie/phiên đăng nhập) được giữ nguyên để có thể khôi phục.";
         IsDeleteConfirmationOpen = true;
     }
 
@@ -1493,18 +1524,63 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         }
 
         _pendingSingleDeleteIds = null;
+        _pendingDeleteMode = PendingDeleteActionMode.SoftDelete;
         var runningSelected = _allRows.Count(r => r.IsSelected && r.IsRunning);
         PendingDeleteCount = count;
+        PendingDeleteTitle = "Chuyển vào Thùng rác";
+        PendingDeleteConfirmText = "Chuyển vào Thùng rác";
         PendingDeleteMessage = runningSelected > 0
-            ? $"Xóa {count} hồ sơ đã chọn? {runningSelected} phiên đang chạy sẽ được dừng trước và thư mục dữ liệu cô lập của chúng sẽ bị xóa vĩnh viễn."
-            : $"Xóa {count} hồ sơ đã chọn? Thư mục dữ liệu cô lập của chúng sẽ bị xóa vĩnh viễn.";
+            ? $"Chuyển {count} hồ sơ đã chọn vào Thùng rác? {runningSelected} phiên đang chạy sẽ được dừng trước và dữ liệu user-data-dir được giữ nguyên để có thể khôi phục."
+            : $"Chuyển {count} hồ sơ đã chọn vào Thùng rác? Dữ liệu user-data-dir được giữ nguyên để có thể khôi phục.";
         IsDeleteConfirmationOpen = true;
+    }
+
+    public void RequestPermanentDeleteSingle(ProfileRowViewModel row)
+    {
+        _pendingSingleDeleteIds = [row.Id];
+        _pendingDeleteMode = PendingDeleteActionMode.PermanentDelete;
+        PendingDeleteCount = 1;
+        PendingDeleteTitle = "Xác nhận xóa vĩnh viễn";
+        PendingDeleteConfirmText = "Xóa vĩnh viễn";
+        PendingDeleteMessage = $"Xóa vĩnh viễn hồ sơ '{row.Name}'? Thao tác này không thể hoàn tác và sẽ dọn sạch toàn bộ thư mục user-data-dir.";
+        IsDeleteConfirmationOpen = true;
+    }
+
+    [RelayCommand]
+    public void RequestEmptyTrash()
+    {
+        if (_trashRows.Count == 0)
+        {
+            return;
+        }
+
+        _pendingSingleDeleteIds = null;
+        _pendingDeleteMode = PendingDeleteActionMode.EmptyTrash;
+        PendingDeleteCount = _trashRows.Count;
+        PendingDeleteTitle = "Dọn sạch Thùng rác";
+        PendingDeleteConfirmText = "Dọn sạch Thùng rác";
+        PendingDeleteMessage = $"Xóa vĩnh viễn toàn bộ {_trashRows.Count} hồ sơ trong Thùng rác? Toàn bộ bản ghi SQLite và thư mục user-data-dir tương ứng sẽ bị xóa sạch.";
+        IsDeleteConfirmationOpen = true;
+    }
+
+    [RelayCommand]
+    public async Task RestoreProfileAsync(ProfileRowViewModel row)
+    {
+        if (!row.IsTrashed)
+        {
+            return;
+        }
+
+        await _profileRepository.RestoreAsync(row.Id).ConfigureAwait(false);
+        await LoadAsync().ConfigureAwait(false);
+        _dispatchToUi(() => FeedbackMessage = $"Đã khôi phục hồ sơ '{row.Name}' từ Thùng rác.");
     }
 
     [RelayCommand]
     public void CancelDelete()
     {
         _pendingSingleDeleteIds = null;
+        _pendingDeleteMode = PendingDeleteActionMode.SoftDelete;
         IsDeleteConfirmationOpen = false;
         PendingDeleteCount = 0;
         PendingDeleteMessage = string.Empty;
@@ -1513,43 +1589,444 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     [RelayCommand]
     public async Task ConfirmDeleteSelectedAsync()
     {
-        var targets = _pendingSingleDeleteIds is { Length: > 0 } singleIds
-            ? _allRows.Where(r => singleIds.Contains(r.Id)).ToArray()
-            : _allRows.Where(r => r.IsSelected).ToArray();
+        var mode = _pendingDeleteMode;
+        var singleIds = _pendingSingleDeleteIds;
         _pendingSingleDeleteIds = null;
+        _pendingDeleteMode = PendingDeleteActionMode.SoftDelete;
         IsDeleteConfirmationOpen = false;
         PendingDeleteCount = 0;
         PendingDeleteMessage = string.Empty;
 
-        if (targets.Length == 0)
+        if (mode == PendingDeleteActionMode.SoftDelete)
+        {
+            var targets = singleIds is { Length: > 0 }
+                ? _allRows.Where(r => singleIds.Contains(r.Id)).ToArray()
+                : _allRows.Where(r => r.IsSelected).ToArray();
+            if (targets.Length == 0)
+            {
+                return;
+            }
+
+            var deletedAt = DateTime.UtcNow;
+            foreach (var row in targets)
+            {
+                if (_browserLauncher.GetSession(row.Id) is not null || row.IsRunning)
+                {
+                    try { await _browserLauncher.StopAsync(row.Id).ConfigureAwait(false); } catch { }
+                }
+
+                await _profileRepository.SoftDeleteAsync(row.Id, deletedAt).ConfigureAwait(false);
+            }
+
+            await LoadAsync().ConfigureAwait(false);
+            _dispatchToUi(() => FeedbackMessage = $"Đã chuyển {targets.Length} hồ sơ vào Thùng rác.");
+            return;
+        }
+
+        var permanentTargets = mode == PendingDeleteActionMode.EmptyTrash
+            ? _trashRows.ToArray()
+            : singleIds is { Length: > 0 }
+                ? _trashRows.Where(r => singleIds.Contains(r.Id)).ToArray()
+                : _trashRows.Where(r => r.IsSelected).ToArray();
+
+        if (permanentTargets.Length == 0)
         {
             return;
         }
 
-        foreach (var row in targets)
+        foreach (var row in permanentTargets)
         {
-            if (_browserLauncher.GetSession(row.Id) is not null || row.IsRunning)
+            if (_browserLauncher.GetSession(row.Id) is not null)
             {
                 try { await _browserLauncher.StopAsync(row.Id).ConfigureAwait(false); } catch { }
             }
 
-            await _profileRepository.DeleteAsync(row.Id).ConfigureAwait(false);
+            await _profileRepository.HardDeleteAsync(row.Id).ConfigureAwait(false);
             await _profileStorage.DeleteUserDataDirectoryAsync(row.Id, row.EngineType).ConfigureAwait(false);
         }
 
-        _dispatchToUi(() =>
+        await LoadAsync().ConfigureAwait(false);
+        _dispatchToUi(() => FeedbackMessage = mode == PendingDeleteActionMode.EmptyTrash
+            ? $"Đã dọn sạch {permanentTargets.Length} hồ sơ khỏi Thùng rác."
+            : $"Đã xóa vĩnh viễn {permanentTargets.Length} hồ sơ.");
+    }
+
+    [RelayCommand]
+    public async Task ImportProfilesAsync()
+    {
+        if (_bulkTransfer is null)
         {
-            var removedIds = targets.Select(t => t.Id).ToHashSet();
-            _allRows.RemoveAll(r => removedIds.Contains(r.Id));
-            foreach (var id in removedIds)
+            FeedbackMessage = "Dịch vụ Nhập/Xuất hàng loạt chưa được cấu hình.";
+            return;
+        }
+
+        if (_bulkImportFilePicker is null)
+        {
+            FeedbackMessage = "Hộp thoại chọn tệp chưa khả dụng.";
+            return;
+        }
+
+        try
+        {
+            var path = await _bulkImportFilePicker().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(path))
             {
-                _profilesById.Remove(id);
+                return;
             }
 
-            ApplyFilters();
-            RecalculateCounts();
-            FeedbackMessage = $"Đã xóa {targets.Length} hồ sơ.";
+            await ImportProfilesFromFileAsync(path).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Nhập hồ sơ thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ImportProfilesFromFileAsync(string filePath)
+    {
+        if (_bulkTransfer is null)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Dịch vụ Nhập/Xuất hàng loạt chưa được cấu hình.");
+            return;
+        }
+
+        await using var stream = File.OpenRead(filePath);
+        var isJson = string.Equals(Path.GetExtension(filePath), ".json", StringComparison.OrdinalIgnoreCase);
+        var result = isJson
+            ? await _bulkTransfer.ImportFromJsonAsync(stream).ConfigureAwait(false)
+            : await _bulkTransfer.ImportFromCsvAsync(stream).ConfigureAwait(false);
+
+        await LoadAsync().ConfigureAwait(false);
+        _dispatchToUi(() =>
+        {
+            var firstErr = result.Errors.Count > 0
+                ? $" Lỗi đầu: Dòng {result.Errors[0].RowNumber} — {result.Errors[0].Reason}"
+                : string.Empty;
+            FeedbackMessage = $"Nhập xong: {result.ImportedCount}/{result.TotalRows} hồ sơ (bỏ qua {result.SkippedCount}).{firstErr}";
         });
+    }
+
+    [RelayCommand]
+    public Task ExportProfilesCsvAsync() => ExportProfilesInternalAsync(isJson: false, includeCookies: false);
+
+    [RelayCommand]
+    public Task ExportProfilesJsonAsync() => ExportProfilesInternalAsync(isJson: true, includeCookies: false);
+
+    [RelayCommand]
+    public Task ExportProfilesJsonWithCookiesAsync() => ExportProfilesInternalAsync(isJson: true, includeCookies: true);
+
+    private async Task ExportProfilesInternalAsync(bool isJson, bool includeCookies)
+    {
+        if (_bulkTransfer is null)
+        {
+            FeedbackMessage = "Dịch vụ Nhập/Xuất hàng loạt chưa được cấu hình.";
+            return;
+        }
+
+        if (_bulkExportFilePicker is null)
+        {
+            FeedbackMessage = "Hộp thoại lưu tệp chưa khả dụng.";
+            return;
+        }
+
+        var ext = isJson ? "json" : "csv";
+        var suffix = isJson && includeCookies ? "-with-cookies" : string.Empty;
+        var suggestedName = $"manager-profiles-{DateTime.Now:yyyyMMdd-HHmm}{suffix}.{ext}";
+
+        try
+        {
+            var path = await _bulkExportFilePicker(suggestedName, ext).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            await ExportProfilesToFileAsync(path, isJson, includeCookies).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Xuất hồ sơ thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ExportProfilesToFileAsync(string filePath, bool isJson, bool includeCookies)
+    {
+        if (_bulkTransfer is null)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Dịch vụ Nhập/Xuất hàng loạt chưa được cấu hình.");
+            return;
+        }
+
+        var selectedIds = _allRows.Where(r => r.IsSelected).Select(r => r.Id).ToArray();
+        IEnumerable<Guid>? filterIds = selectedIds.Length > 0 ? selectedIds : null;
+
+        var parent = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        await using var stream = File.Create(filePath);
+        var count = isJson
+            ? await _bulkTransfer.ExportToJsonAsync(stream, filterIds, includeCookies).ConfigureAwait(false)
+            : await _bulkTransfer.ExportToCsvAsync(stream, filterIds).ConfigureAwait(false);
+
+        _dispatchToUi(() => FeedbackMessage = isJson && includeCookies
+            ? $"Đã xuất {count} hồ sơ (kèm Cookie) ra '{Path.GetFileName(filePath)}'."
+            : $"Đã xuất {count} hồ sơ ra '{Path.GetFileName(filePath)}'.");
+    }
+
+    public async Task CleanProfileCacheAsync(ProfileRowViewModel row)
+    {
+        if (_cacheCleaner is null)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Dịch vụ dọn Cache chưa được cấu hình.");
+            return;
+        }
+
+        if (row.IsRunning || _browserLauncher.GetSession(row.Id) is not null)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Vui lòng dừng hồ sơ '{row.Name}' trước khi dọn Cache.");
+            return;
+        }
+
+        try
+        {
+            var result = await _cacheCleaner.CleanProfileAsync(row.Id).ConfigureAwait(false);
+            var freed = StorageSizeFormatter.FormatBytes(result.FreedBytes);
+            _dispatchToUi(() => FeedbackMessage = result.SkippedRunningCount > 0
+                ? $"Hồ sơ '{row.Name}' đang chạy nên đã bỏ qua dọn Cache."
+                : $"Đã dọn Cache cho '{row.Name}': xóa {result.DeletedFilesCount} tệp, giải phóng {freed}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Dọn Cache cho '{row.Name}' thất bại: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task CleanSelectedCacheAsync()
+    {
+        if (_cacheCleaner is null)
+        {
+            FeedbackMessage = "Dịch vụ dọn Cache chưa được cấu hình.";
+            return;
+        }
+
+        var selectedIds = _allRows.Where(r => r.IsSelected).Select(r => r.Id).ToArray();
+        if (selectedIds.Length == 0)
+        {
+            FeedbackMessage = "Hãy chọn ít nhất một hồ sơ để dọn Cache.";
+            return;
+        }
+
+        try
+        {
+            var result = await _cacheCleaner.CleanProfilesAsync(selectedIds).ConfigureAwait(false);
+            var freed = StorageSizeFormatter.FormatBytes(result.FreedBytes);
+            var skipNote = result.SkippedRunningCount > 0
+                ? $" (bỏ qua {result.SkippedRunningCount} đang chạy)"
+                : string.Empty;
+            _dispatchToUi(() =>
+                FeedbackMessage = $"Đã dọn Cache {result.CleanedProfilesCount} hồ sơ: xóa {result.DeletedFilesCount} tệp, giải phóng {freed}{skipNote}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Dọn Cache hàng loạt thất bại: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public Task AutoAssignUnusedProxiesAsync() => AutoAssignProxiesAsync(ProxyAssignStrategy.UnusedOnly);
+
+    [RelayCommand]
+    public Task AutoAssignBalancedProxiesAsync() => AutoAssignProxiesAsync(ProxyAssignStrategy.LeastUsedBalanced);
+
+    public async Task AutoAssignProxiesAsync(ProxyAssignStrategy strategy, bool overwriteExistingProxy = false)
+    {
+        if (_proxyAutoAssign is null)
+        {
+            FeedbackMessage = "Dịch vụ gắn Proxy tự động chưa được cấu hình.";
+            return;
+        }
+
+        var selectedIds = _allRows.Where(r => r.IsSelected).Select(r => r.Id).ToArray();
+        var request = new ProxyAutoAssignRequest(
+            ProfileIds: selectedIds.Length > 0 ? selectedIds : null,
+            Strategy: strategy,
+            OverwriteExistingProxy: overwriteExistingProxy);
+
+        try
+        {
+            var result = await _proxyAutoAssign.AutoAssignAsync(request).ConfigureAwait(false);
+            await LoadAsync().ConfigureAwait(false);
+            var strategyLabel = strategy == ProxyAssignStrategy.UnusedOnly
+                ? "Chưa dùng (1-1)"
+                : "Cân bằng ít dùng nhất";
+            _dispatchToUi(() =>
+                FeedbackMessage = $"Gắn Proxy tự động ({strategyLabel}): đã gắn {result.AssignedCount}, bỏ qua đã có {result.SkippedAlreadyHasProxyCount}, thiếu Proxy {result.UnassignedDueToNoProxyCount}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Gắn Proxy tự động thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ImportProfileCookiesAsync(ProfileRowViewModel row)
+    {
+        if (row.IsRunning || _browserLauncher.GetSession(row.Id) is not null)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Vui lòng dừng hồ sơ '{row.Name}' trước khi nhập Cookie để tránh xung đột khóa tệp.");
+            return;
+        }
+
+        if (_cookieOpenFilePicker is null)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Hộp thoại chọn tệp Cookie chưa khả dụng.");
+            return;
+        }
+
+        try
+        {
+            var path = await _cookieOpenFilePicker().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            await ImportProfileCookiesFromFileAsync(row, path).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Nhập Cookie cho '{row.Name}' thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ImportProfileCookiesFromFileAsync(ProfileRowViewModel row, string filePath)
+    {
+        if (row.IsRunning || _browserLauncher.GetSession(row.Id) is not null)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Vui lòng dừng hồ sơ '{row.Name}' trước khi nhập Cookie để tránh xung đột khóa tệp.");
+            return;
+        }
+
+        var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+        var format = CookieSerializer.DetectFormat(content, filePath);
+        var count = await _profileStorage.ImportCookiesAsync(row.Id, row.EngineType, filePath, format).ConfigureAwait(false);
+        _dispatchToUi(() => FeedbackMessage = $"Đã nhập {count} cookie ({format}) vào hồ sơ '{row.Name}'.");
+    }
+
+    public async Task ExportProfileCookiesAsync(ProfileRowViewModel row)
+    {
+        if (row.IsRunning || _browserLauncher.GetSession(row.Id) is not null)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Vui lòng dừng hồ sơ '{row.Name}' trước khi xuất Cookie để tránh xung đột khóa tệp.");
+            return;
+        }
+
+        if (_cookieSaveFilePicker is null)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Hộp thoại lưu tệp Cookie chưa khả dụng.");
+            return;
+        }
+
+        try
+        {
+            var suggested = SafeFileNameHelper.BuildCookieFileName(row.Name, row.Id, ".json");
+            var path = await _cookieSaveFilePicker(suggested).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            await ExportProfileCookiesToFileAsync(row, path).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Xuất Cookie cho '{row.Name}' thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ExportProfileCookiesToFileAsync(ProfileRowViewModel row, string filePath)
+    {
+        if (row.IsRunning || _browserLauncher.GetSession(row.Id) is not null)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Vui lòng dừng hồ sơ '{row.Name}' trước khi xuất Cookie để tránh xung đột khóa tệp.");
+            return;
+        }
+
+        var format = string.Equals(Path.GetExtension(filePath), ".txt", StringComparison.OrdinalIgnoreCase)
+            ? CookieFormat.Netscape
+            : CookieFormat.Json;
+        var count = await _profileStorage.ExportCookiesAsync(row.Id, row.EngineType, filePath, format).ConfigureAwait(false);
+        _dispatchToUi(() => FeedbackMessage = $"Đã xuất {count} cookie ({format}) từ hồ sơ '{row.Name}'.");
+    }
+
+    [RelayCommand]
+    public async Task ExportSelectedCookiesBatchAsync()
+    {
+        var targets = _allRows.Where(r => r.IsSelected).ToArray();
+        if (targets.Length == 0)
+        {
+            FeedbackMessage = "Hãy chọn ít nhất một hồ sơ để xuất Cookie hàng loạt.";
+            return;
+        }
+
+        if (_folderPicker is null)
+        {
+            FeedbackMessage = "Hộp thoại chọn thư mục đích chưa khả dụng.";
+            return;
+        }
+
+        try
+        {
+            var folder = await _folderPicker().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                return;
+            }
+
+            await ExportSelectedCookiesToFolderAsync(folder).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Xuất Cookie hàng loạt thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ExportSelectedCookiesToFolderAsync(string destinationFolder)
+    {
+        var targets = _allRows.Where(r => r.IsSelected).ToArray();
+        if (targets.Length == 0)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Hãy chọn ít nhất một hồ sơ để xuất Cookie hàng loạt.");
+            return;
+        }
+
+        Directory.CreateDirectory(destinationFolder);
+        var exportedProfiles = 0;
+        var skippedRunning = 0;
+        var totalCookies = 0;
+
+        foreach (var row in targets)
+        {
+            if (row.IsRunning || _browserLauncher.GetSession(row.Id) is not null)
+            {
+                skippedRunning++;
+                continue;
+            }
+
+            var fileName = SafeFileNameHelper.BuildCookieFileName(row.Name, row.Id, ".json");
+            var destPath = Path.Combine(destinationFolder, fileName);
+            var count = await _profileStorage.ExportCookiesAsync(row.Id, row.EngineType, destPath, CookieFormat.Json)
+                .ConfigureAwait(false);
+            exportedProfiles++;
+            totalCookies += count;
+        }
+
+        var skipNote = skippedRunning > 0 ? $" (bỏ qua {skippedRunning} đang chạy)" : string.Empty;
+        _dispatchToUi(() =>
+            FeedbackMessage = $"Đã xuất Cookie cho {exportedProfiles}/{targets.Length} hồ sơ ({totalCookies} cookie){skipNote}.");
     }
 
     private void ApplyFilters()
@@ -1560,7 +2037,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         var engine = SelectedEngineFilter?.Value;
         var status = SelectedStatusFilter?.Value;
 
-        var matched = _allRows.Where(row =>
+        var sourceRows = SelectedQuickTab == DashboardQuickTab.Trash ? _trashRows : _allRows;
+        var matched = sourceRows.Where(row =>
         {
             if (groupId.HasValue && row.GroupId != groupId.Value)
             {
@@ -1577,7 +2055,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 return false;
             }
 
-            if (status.HasValue && row.Status != status.Value)
+            if (!IsTabTrash && status.HasValue && row.Status != status.Value)
             {
                 return false;
             }
@@ -1608,6 +2086,87 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         RebuildCurrentPage();
         RecalculateSelection();
         OnPropertyChanged(nameof(ShowEmptyFilterState));
+        OnPropertyChanged(nameof(ShowEmptyTrashState));
+    }
+
+    private ProfileRowViewModel CreateProfileRow(
+        Profile profile,
+        IReadOnlyDictionary<Guid, string> groupNames,
+        IReadOnlyDictionary<Guid, string> tagNamesMap,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> tagIdsByProfile,
+        IReadOnlySet<Guid> activeSessions,
+        IReadOnlyDictionary<Guid, ManagedProcessSnapshot> snapshots,
+        IReadOnlyDictionary<BrowserEngineType, bool> readyByEngine,
+        IReadOnlySet<Guid> prevSelected)
+    {
+        var groupName = profile.GroupId.HasValue && groupNames.TryGetValue(profile.GroupId.Value, out var gn)
+            ? gn
+            : string.Empty;
+
+        var tagIds = tagIdsByProfile.GetValueOrDefault(profile.Id) ?? [];
+        var tagNames = tagIds
+            .Where(tagNamesMap.ContainsKey)
+            .Select(id => tagNamesMap[id])
+            .ToArray();
+
+        var proxyDisplay = "Trực tiếp";
+        var countryCode = string.Empty;
+        var hasProxyRotateUrl = false;
+        if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy))
+        {
+            proxyDisplay = proxy.ProxyType == ProxyType.Direct
+                ? "Trực tiếp"
+                : $"{proxy.Host}:{proxy.Port}";
+            countryCode = proxy.CountryCode ?? string.Empty;
+            hasProxyRotateUrl = proxy.ProxyType != ProxyType.Direct && !string.IsNullOrWhiteSpace(proxy.RotateIpUrl);
+        }
+
+        var isTrashed = profile.DeletedAtUtc.HasValue;
+        var isRunning = !isTrashed && activeSessions.Contains(profile.Id);
+        var status = isRunning ? ProfileStatus.Running : profile.Status == ProfileStatus.Running ? ProfileStatus.Stopped : profile.Status;
+        var ram = isRunning && snapshots.TryGetValue(profile.Id, out var snap) ? snap.MemoryBytes : 0L;
+        var overLimit = isRunning && snapshots.TryGetValue(profile.Id, out var overSnap) && overSnap.IsOverMemoryLimit;
+        var osType = TryParseOs(profile.FingerprintJson);
+
+        return new ProfileRowViewModel(
+            id: profile.Id,
+            name: profile.Name,
+            notes: profile.Notes,
+            engineType: profile.BrowserEngine,
+            groupId: profile.GroupId,
+            groupName: groupName,
+            tagIds: tagIds,
+            tagNames: tagNames,
+            proxyDisplay: proxyDisplay,
+            proxyCountryCode: countryCode,
+            userDataDir: profile.UserDataDir,
+            status: status,
+            ramBytes: ram,
+            selectionChanged: _ => OnRowSelectionChanged(),
+            toggleAction: ToggleProfileAsync,
+            editAction: EditProfileAsync,
+            cloneAction: CloneProfileAsync,
+            cloudPushAction: _cloudSyncService is not null ? CloudPushProfileAsync : null,
+            cloudPullAction: _cloudSyncService is not null ? CloudPullProfileAsync : null,
+            createdAt: profile.CreatedAt,
+            osType: osType,
+            deleteAction: RequestDeleteSingle,
+            lastStartedAt: profile.LastStartedAt,
+            needsResourcePackage: !isTrashed && readyByEngine.TryGetValue(profile.BrowserEngine, out var engineReady) && !engineReady,
+            copyUuidAction: CopyUuidAsync,
+            purgeMemoryAction: PurgeProfileMemoryAsync,
+            hasProxyRotateUrl: hasProxyRotateUrl,
+            rotateProxyAction: _proxyChecker is not null ? RotateProfileProxyAsync : null,
+            deletedAtUtc: profile.DeletedAtUtc,
+            restoreAction: RestoreProfileAsync,
+            permanentDeleteAction: RequestPermanentDeleteSingle,
+            cleanCacheAction: _cacheCleaner is not null ? CleanProfileCacheAsync : null,
+            importCookieAction: ImportProfileCookiesAsync,
+            exportCookieAction: ExportProfileCookiesAsync)
+        {
+            IsSelected = !isTrashed && prevSelected.Contains(profile.Id),
+            IsOverMemoryLimit = overLimit,
+        };
     }
 
     private void RebuildCurrentPage()
@@ -1667,7 +2226,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
     private void RecalculateSelection()
     {
-        SelectedCount = _allRows.Count(r => r.IsSelected);
+        var sourceRows = SelectedQuickTab == DashboardQuickTab.Trash ? _trashRows : _allRows;
+        SelectedCount = sourceRows.Count(r => r.IsSelected);
         _updatingSelection = true;
         try
         {
@@ -1682,6 +2242,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private void RecalculateCounts()
     {
         TotalCount = _allRows.Count;
+        TrashCount = _trashRows.Count;
         RunningCount = _allRows.Count(r => r.Status == ProfileStatus.Running);
         StoppedCount = _allRows.Count(r => r.Status == ProfileStatus.Stopped);
         var totalRamBytes = _allRows
@@ -1691,6 +2252,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(HasNoProfiles));
         OnPropertyChanged(nameof(ShowEmptyLibraryState));
         OnPropertyChanged(nameof(ShowEmptyFilterState));
+        OnPropertyChanged(nameof(ShowEmptyTrashState));
     }
 
     private async Task<BrowserCore?> ResolveBrowserCoreAsync(Profile profile)

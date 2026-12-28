@@ -183,9 +183,17 @@ public sealed class LocalApiServerTests
         Assert.Equal(JsonValueKind.Null, statusStopped.GetProperty("ws_endpoint").ValueKind);
         Assert.Equal(JsonValueKind.Null, statusStopped.GetProperty("proxy_local_port").ValueKind);
 
-        // 9. DELETE /api/v1/profiles/{id} cleans SQLite row and user-data-dir.
+        // 9. DELETE /api/v1/profiles/{id} soft-deletes (keeps user-data-dir); ?permanent=true purges DB and disk.
         using var deleteResp = await fixture.Client.DeleteAsync($"/api/v1/profiles/{profileId}");
         Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+        var softDeleted = await fixture.Db.Profiles.GetByIdAsync(profileId);
+        Assert.NotNull(softDeleted);
+        Assert.NotNull(softDeleted!.DeletedAtUtc);
+        Assert.True(Directory.Exists(userDataDir));
+        Assert.Equal(HttpStatusCode.NotFound, (await fixture.Client.GetAsync($"/api/v1/profiles/{profileId}")).StatusCode);
+
+        using var permDeleteResp = await fixture.Client.DeleteAsync($"/api/v1/profiles/{profileId}?permanent=true");
+        Assert.Equal(HttpStatusCode.NoContent, permDeleteResp.StatusCode);
         Assert.Null(await fixture.Db.Profiles.GetByIdAsync(profileId));
         Assert.False(Directory.Exists(userDataDir));
     }
@@ -257,6 +265,13 @@ public sealed class LocalApiServerTests
         using var forceDeleteResp = await fixture.Client.DeleteAsync($"/api/v1/profiles/{id}?force=true");
         Assert.Equal(HttpStatusCode.NoContent, forceDeleteResp.StatusCode);
         Assert.Equal(0, fixture.PortAllocator.AllocatedCount);
+        var softDeletedForce = await fixture.Db.Profiles.GetByIdAsync(id);
+        Assert.NotNull(softDeletedForce);
+        Assert.NotNull(softDeletedForce!.DeletedAtUtc);
+        Assert.True(Directory.Exists(udd));
+
+        using var permForceDeleteResp = await fixture.Client.DeleteAsync($"/api/v1/profiles/{id}?permanent=true");
+        Assert.Equal(HttpStatusCode.NoContent, permForceDeleteResp.StatusCode);
         Assert.Null(await fixture.Db.Profiles.GetByIdAsync(id));
         Assert.False(Directory.Exists(udd));
     }
