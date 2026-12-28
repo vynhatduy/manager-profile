@@ -126,7 +126,23 @@ public partial class App : Application
                 services.AutomationScheduler,
                 services.RemoteNodes,
                 services.RemoteNodeClient,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                profileRepository: services.Profiles,
+                batchRunner: services.BatchAutomationRunner,
+                scriptFilePicker: () => PickFileAsync(
+                    mainWindow,
+                    "Chọn kịch bản Automation (Python / Node / Shell)",
+                    [
+                        new FilePickerFileType("Scripts (*.py, *.js, *.sh)") { Patterns = ["*.py", "*.js", "*.mjs", "*.cjs", "*.sh"] },
+                        new FilePickerFileType("All Files (*.*)") { Patterns = ["*.*"] },
+                    ]),
+                clipboardWriter: async text =>
+                {
+                    var clipboard = mainWindow?.Clipboard;
+                    if (clipboard is null) return false;
+                    await clipboard.SetTextAsync(text);
+                    return true;
+                });
 
             MainWindowViewModel? viewModel = null;
             var settingsVm = new SettingsViewModel(
@@ -139,7 +155,11 @@ public partial class App : Application
                 profilesFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục lưu hồ sơ"),
                 coresFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục gói tài nguyên trình duyệt"),
                 onCoresDirectoryChanged: dir => services.CoreManagerOptions.UpdateCoresDirectory(dir),
-                onApiAuthChanged: (requireAuth, apiKey) => services.LocalApiServer.UpdateAuthConfiguration(requireAuth, apiKey),
+                onApiAuthChanged: (requireAuth, apiKey) =>
+                {
+                    services.LocalApiServer.UpdateAuthConfiguration(requireAuth, apiKey);
+                    services.UpdateCachedApiKey(apiKey);
+                },
                 clipboardWriter: async text =>
                 {
                     var clipboard = mainWindow?.Clipboard;
@@ -151,7 +171,12 @@ public partial class App : Application
                     await clipboard.SetTextAsync(text);
                     return true;
                 },
-                cacheCleaner: services.CacheCleaner);
+                cacheCleaner: services.CacheCleaner,
+                diagnosticsService: services.Diagnostics,
+                updateService: services.AppUpdater,
+                apiStatusProvider: () => viewModel?.ApiStatusText ?? "—",
+                openUrlAction: OpenExternalHttpUrl,
+                onUpdateCheckCompleted: result => viewModel?.ApplyUpdateCheckResult(result));
 
             var cloudPhonesVm = new CloudPhonesViewModel(
                 services.PhoneManager,
@@ -299,6 +324,43 @@ public partial class App : Application
         {
             _openPhoneWindows.Remove(phoneId);
             window.Close();
+        }
+    }
+
+    private static void OpenExternalHttpUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url) ||
+            !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.ToString())
+                {
+                    UseShellExecute = true,
+                });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                var info = new System.Diagnostics.ProcessStartInfo("open") { UseShellExecute = false };
+                info.ArgumentList.Add(uri.ToString());
+                System.Diagnostics.Process.Start(info);
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                var info = new System.Diagnostics.ProcessStartInfo("xdg-open") { UseShellExecute = false };
+                info.ArgumentList.Add(uri.ToString());
+                System.Diagnostics.Process.Start(info);
+            }
+        }
+        catch
+        {
+            // Safe no-op on headless environments.
         }
     }
 
@@ -469,6 +531,27 @@ public partial class App : Application
             {
                 // Non-fatal; system browsers are re-scanned before a profile first launches.
             }
+
+            // Gentle background check for newer GitHub releases (never blocks or fails startup).
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var autoCheckRaw = await services.AppSettings
+                        .GetAsync(ManagerProfile.Core.Models.UpdateSettings.AutoCheckEnabledSettingKey)
+                        .ConfigureAwait(false);
+                    if (string.Equals(autoCheckRaw, "false", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+
+                    var updateResult = await services.AppUpdater.CheckForUpdatesAsync().ConfigureAwait(false);
+                    viewModel.ApplyUpdateCheckResult(updateResult);
+                }
+                catch
+                {
+                }
+            });
         }
         catch (Exception ex)
         {

@@ -151,7 +151,7 @@ Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở 
   - `Lưới tùy chỉnh (N × M)`
   - `Xếp tầng (Cascade)`
 - **Đồng bộ thao tác cửa sổ (Window Synchronizer):** Nhấn biểu tượng liên kết cạnh nút xếp cửa sổ để mở hộp thoại **`Đồng bộ cửa sổ`**: chọn **`Cửa sổ chính (Master)`**, tick các **`Cửa sổ phụ (Slave)`**, chọn sự kiện (`Nhấp chuột`, `Di chuyển chuột`, `Cuộn`, `Bàn phím`), chỉnh **`Jitter tối thiểu/tối đa (ms)`** (0–5000 ms) rồi bắt đầu đồng bộ.
-  > **Lưu ý nền tảng:** Đồng bộ input native đầy đủ hiện hỗ trợ trên **Windows**. Trên Linux/macOS, hộp thoại sẽ hiển thị ghi chú tương thích rõ ràng.
+  > **Lưu ý nền tảng:** Hỗ trợ native đầy đủ trên **Windows** (Win32 hooks), **Linux X11** (`libX11`/`libXtst` — phiên **Wayland** thuần hoặc thiếu `DISPLAY` sẽ hiển thị cảnh báo tiếng Việt hướng dẫn chuyển sang Xorg/X11) và **macOS** (`CoreGraphics CGEventTap` — cần bật quyền trong *System Settings → Privacy & Security → Accessibility*).
 - **Cloud Sync (đa máy S3 / Cloudflare R2 / MinIO / SFTP):**
   1. Vào **`Cài đặt`** → bật **`Cloud Sync (S3 / Cloudflare R2 / SFTP)`**.
   2. Chọn `Nhà cung cấp` (`S3 / Cloudflare R2 / MinIO` hoặc `SFTP / VPS`), kiểm tra `ID máy`, `Thời gian giữ khóa (giây)` (30–86400s), điền thông tin kết nối. Có thể bật thêm **`Mã hóa đầu-cuối (E2E AES-256-GCM)`** và nhập `Passphrase E2E` để mã hóa gói nén ngay trên máy trước khi upload (mặc định tắt để tương thích bản sao lưu cũ). Bấm **`Kiểm tra kết nối`** → **`Lưu cài đặt`**.
@@ -174,6 +174,10 @@ Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở 
 - **`Automation & Nodes`:**
   - Tab **`Tác vụ Cron`**: bấm **`Tạo Job mới`**, đặt `Tên job`, biểu thức `Cron` 5 trường (ví dụ `*/30 * * * *`), `Nhóm đích`, `Tệp thực thi / Trình thông dịch` (`python3`, `node`...), `Tham số`, `Thư mục làm việc`, `Thời gian chờ tối đa (giây)` (5–86400s). Khi chạy, tiến trình nhận 3 biến môi trường: `MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`. Xem kết quả tại bảng `Nhật ký thực thi` hoặc chạy thử bằng **`Chạy ngay`**.
   - Tab **`Remote Node`**: bấm **`Thêm Node mới`**, nhập `Tên Node`, `URL gốc` (`http://<ip-vps>:19995`), `X-API-Key`, rồi bấm **`Kiểm tra kết nối`**, **`Tải danh sách hồ sơ`**, và điều khiển **`Bắt đầu`** / **`Dừng`** (tùy chọn **`Chạy headless (không giao diện)`**).
+  - Tab **`Chạy hàng loạt`**: chọn nhiều hồ sơ (hoặc **`Chọn hết`**), chọn script (`python3`/`node`/`/bin/sh`), chỉnh **`Số luồng đồng thời (1–20)`**, **`Timeout / hồ sơ (giây)`**, tùy chọn **`Tự mở & đóng trình duyệt`** (luôn gọi `StopAsync` trong `finally` kể cả khi lỗi/timeout), dùng các biến môi trường `MP_PROFILE_ID`, `MP_PROFILE_NAME`, `MP_API_URL`, `MP_API_KEY`, `MP_DEBUG_PORT`, `MP_WS_ENDPOINT` hoặc placeholder `{profile_id}`, `{ws_endpoint}`, `{debug_port}`. Theo dõi trực tiếp tiến độ từng hồ sơ và **Nhật ký thời gian thực** (lọc theo hồ sơ, **`Sao chép log`**, **`Xóa log`**), hoặc bấm **`Dừng tất cả`**.
+- **Chẩn đoán & Kiểm tra cập nhật (`Cài đặt` → `Chẩn đoán & Kiểm tra cập nhật`):**
+  - Bấm **`Kiểm tra cập nhật ngay`** (hoặc bật **`Tự động kiểm tra cập nhật khi khởi động`**). Khi có bản mới trên GitHub Releases, góc dưới thanh bên sẽ hiện badge **`Có bản mới vX.Y.Z`** để mở nhanh trang tải.
+  - Bấm **`Làm mới báo cáo`** để xem phiên bản, OS/Arch, trạng thái Local API, dung lượng đĩa trống và log `CrashLogger`; **`Quét & Dọn khóa SingletonLock`** để dọn khóa treo chỉ trên các hồ sơ đang dừng; **`Sao chép báo cáo`** hoặc **`Xóa log cũ`**.
 
 ---
 

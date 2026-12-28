@@ -102,6 +102,8 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 | :--- | :--- | :--- |
 | `app.schema_version` | `'9'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
 | `trash.retention_days` | `'30'` | Số ngày giữ profile trong Thùng rác trước khi tự động dọn vĩnh viễn khi khởi động app (`0` = tắt tự động dọn). |
+| `updates.auto_check_enabled` | `'true'` | Bật/tắt tự động kiểm tra bản phát hành mới từ GitHub Releases khi khởi động (`UpdateSettings.AutoCheckEnabledSettingKey`). |
+| `updates.github_repo` | `'vynhatduy/manager-profile'` | Kho GitHub (`owner/repo`) dùng để kiểm tra cập nhật (`UpdateSettings.GitHubRepoSettingKey`). |
 | `api.port` | `'19995'` | Cổng Local REST API (`LocalApiOptions.PortSettingKey`). |
 | `api.require_auth` | `'false'` | Bật/tắt yêu cầu header `X-API-Key` trên Local REST API (`LocalApiOptions.RequireAuthSettingKey`). |
 | `api.key` | *(trống, mã hóa `enc:v1:`)* | Khóa xác thực `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), tự động mã hóa cục bộ. |

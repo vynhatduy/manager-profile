@@ -19,7 +19,11 @@ public static class WindowSynchronizerFactory
 
         if (OperatingSystem.IsLinux())
         {
-            return new WindowSyncCoordinator(new LinuxInputHook(), new LinuxInputDispatcher(), browserLauncher);
+            var echoTracker = new SyntheticEventTracker();
+            return new WindowSyncCoordinator(
+                new LinuxX11InputHook(echoTracker),
+                new LinuxX11InputDispatcher(echoTracker),
+                browserLauncher);
         }
 
         throw new PlatformNotSupportedException($"Unsupported OS for window synchronization: {PlatformInfo.CurrentOsName}.");

@@ -102,6 +102,8 @@ Complete inventory of keys referenced in the codebase:
 | :--- | :--- | :--- |
 | `app.schema_version` | `'9'` | Current SQLite schema version (updated by migrations). |
 | `trash.retention_days` | `'30'` | Number of days soft-deleted profiles are retained in Trash before automatic startup purge (`0` = disabled). |
+| `updates.auto_check_enabled` | `'true'` | Enables/disables background GitHub Releases update check on startup (`UpdateSettings.AutoCheckEnabledSettingKey`). |
+| `updates.github_repo` | `'vynhatduy/manager-profile'` | GitHub repository (`owner/repo`) queried for latest releases (`UpdateSettings.GitHubRepoSettingKey`). |
 | `api.port` | `'19995'` | Local REST API port (`LocalApiOptions.PortSettingKey`). |
 | `api.require_auth` | `'false'` | Enforces `X-API-Key` header on Local REST API routes (`LocalApiOptions.RequireAuthSettingKey`). |
 | `api.key` | *(empty, `enc:v1:` encrypted)* | Shared secret for `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), encrypted locally at rest. |

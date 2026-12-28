@@ -277,6 +277,166 @@
                 </StackPanel>
             </Border>
 
+            <!-- Diagnostics & Auto-Update Center -->
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="16">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Chẩn đoán &amp; Kiểm tra cập nhật" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <!-- GitHub Releases Update Check -->
+                    <StackPanel IsVisible="{Binding HasUpdateService}" Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Tự động kiểm tra cập nhật khi khởi động"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Kiểm tra phiên bản mới từ GitHub Releases (timeout 10s, không làm chậm khởi động nếu mất mạng)."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsChecked="{Binding AutoCheckUpdatesEnabled}"
+                                          OnContent="Bật"
+                                          OffContent="Tắt"
+                                          FontSize="12" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding UpdateGitHubRepo}"
+                                     Watermark="owner/repo (mặc định vynhatduy/manager-profile)"
+                                     MinHeight="36"
+                                     VerticalContentAlignment="Center"
+                                     CornerRadius="10"
+                                     FontSize="12" />
+                            <Button Grid.Column="1"
+                                    Command="{Binding CheckForUpdatesCommand}"
+                                    IsEnabled="{Binding !IsCheckingUpdates}"
+                                    MinHeight="36"
+                                    Padding="14,6"
+                                    CornerRadius="10"
+                                    FontSize="12"
+                                    Background="{DynamicResource AccentBgBrush}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    FontWeight="SemiBold">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Download}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Kiểm tra cập nhật ngay" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="2"
+                                    Content="Mở trang tải"
+                                    Command="{Binding OpenUpdateDownloadCommand}"
+                                    IsVisible="{Binding HasUpdateReleaseUrl}"
+                                    MinHeight="36"
+                                    Padding="12,6"
+                                    CornerRadius="10"
+                                    FontSize="12"
+                                    Background="{DynamicResource SuccessBgBrush}"
+                                    Foreground="{DynamicResource SuccessBrush}"
+                                    FontWeight="SemiBold" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}">
+                                <Run Text="Hiện tại: v" /><Run Text="{Binding CurrentAppVersion}" />
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}">
+                                <Run Text="Mới nhất: " /><Run Text="{Binding LatestAppVersion}" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding UpdateStatusMessage}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Environment Diagnostics & Stale SingletonLock Cleaner -->
+                    <Border IsVisible="{Binding HasDiagnosticsService}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="0,12,0,0">
+                        <StackPanel Spacing="10">
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Command="{Binding RefreshDiagnosticsCommand}"
+                                        IsEnabled="{Binding !IsBusyDiagnostics}"
+                                        MinHeight="34"
+                                        Padding="12,5"
+                                        Margin="0,0,8,4"
+                                        CornerRadius="10"
+                                        FontSize="12">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Activity}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Làm mới báo cáo" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Content="Quét &amp; Dọn khóa SingletonLock"
+                                        Command="{Binding ScanAndCleanStaleLocksCommand}"
+                                        IsEnabled="{Binding !IsBusyDiagnostics}"
+                                        MinHeight="34"
+                                        Padding="12,5"
+                                        Margin="0,0,8,4"
+                                        CornerRadius="10"
+                                        FontSize="12"
+                                        Background="{DynamicResource WarningBgBrush}"
+                                        Foreground="{DynamicResource WarningBrush}"
+                                        FontWeight="SemiBold" />
+                                <Button Content="Sao chép báo cáo"
+                                        Command="{Binding CopyDiagnosticsReportCommand}"
+                                        MinHeight="34"
+                                        Padding="12,5"
+                                        Margin="0,0,8,4"
+                                        CornerRadius="10"
+                                        FontSize="12" />
+                                <Button Content="Xóa log cũ"
+                                        Command="{Binding ClearCrashLogsCommand}"
+                                        IsEnabled="{Binding !IsBusyDiagnostics}"
+                                        MinHeight="34"
+                                        Padding="12,5"
+                                        Margin="0,0,0,4"
+                                        CornerRadius="10"
+                                        FontSize="12"
+                                        Background="{DynamicResource DangerBgBrush}"
+                                        Foreground="{DynamicResource DangerBrush}" />
+                            </WrapPanel>
+
+                            <Border Background="{DynamicResource InputBgBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,8">
+                                <TextBlock Text="{Binding DiagnosticsSummaryText}"
+                                           FontFamily="Consolas, Menlo, monospace"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <TextBlock Text="{Binding StaleLockSummaryText}"
+                                       IsVisible="{Binding StaleLockSummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Log sự cố gần nhất (CrashLogger)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding CrashLogText}"
+                                         IsReadOnly="True"
+                                         AcceptsReturn="True"
+                                         MinHeight="110"
+                                         MaxHeight="200"
+                                         FontFamily="Consolas, Menlo, monospace"
+                                         FontSize="11"
+                                         VerticalContentAlignment="Top"
+                                         Padding="10,8" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <!-- Cloud Sync (S3 / Cloudflare R2 / SFTP) -->
             <Border IsVisible="{Binding HasCloudSync}"
                     Background="{DynamicResource CardBgBrush}"

@@ -16,6 +16,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public const string ApiRequireAuthKey = LocalApiOptions.RequireAuthSettingKey;
     public const string ProxyKillSwitchEnabledKey = ProxySafetySettings.KillSwitchEnabledSettingKey;
     public const string TrashRetentionDaysKey = TrashSettings.RetentionDaysSettingKey;
+    public const string UpdateAutoCheckEnabledKey = UpdateSettings.AutoCheckEnabledSettingKey;
+    public const string UpdateGitHubRepoKey = UpdateSettings.GitHubRepoSettingKey;
     public const string ThemeKey = "ui.theme";
     public const string ProfilesDirKey = "storage.profiles_dir";
     public const string CoresDirKey = "storage.cores_dir";
@@ -23,6 +25,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IAppSettingsRepository _settingsRepository;
     private readonly ICloudSyncService? _cloudSyncService;
     private readonly IProfileCacheCleanerService? _cacheCleaner;
+    private readonly IDiagnosticsService? _diagnosticsService;
+    private readonly IAppUpdateService? _updateService;
+    private readonly Func<string>? _apiStatusProvider;
+    private readonly Action<string>? _openUrlAction;
+    private readonly Action<AppUpdateCheckResult>? _onUpdateCheckCompleted;
     private readonly string _defaultProfilesDir;
     private readonly string _defaultCoresDir;
     private readonly Action<bool>? _onThemeChanged;
@@ -45,13 +52,24 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Action<string>? onCoresDirectoryChanged = null,
         Action<bool, string?>? onApiAuthChanged = null,
         Func<string, Task<bool>>? clipboardWriter = null,
-        IProfileCacheCleanerService? cacheCleaner = null)
+        IProfileCacheCleanerService? cacheCleaner = null,
+        IDiagnosticsService? diagnosticsService = null,
+        IAppUpdateService? updateService = null,
+        Func<string>? apiStatusProvider = null,
+        Action<string>? openUrlAction = null,
+        Action<AppUpdateCheckResult>? onUpdateCheckCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
         _settingsRepository = settingsRepository;
         _cloudSyncService = cloudSyncService;
         _cacheCleaner = cacheCleaner;
+        _diagnosticsService = diagnosticsService;
+        _updateService = updateService;
+        _apiStatusProvider = apiStatusProvider;
+        _openUrlAction = openUrlAction;
+        _onUpdateCheckCompleted = onUpdateCheckCompleted;
+        _currentAppVersion = updateService?.CurrentVersion ?? "1.0.0";
         _defaultProfilesDir = defaultProfilesDir;
         _defaultCoresDir = defaultCoresDir;
         _onThemeChanged = onThemeChanged;
@@ -121,6 +139,226 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public bool HasCacheCleaner => _cacheCleaner is not null;
     public bool HasCacheCleanFeedback => !string.IsNullOrWhiteSpace(CacheCleanFeedback);
+    public bool HasDiagnosticsService => _diagnosticsService is not null;
+    public bool HasUpdateService => _updateService is not null;
+
+    // Diagnostics & Updates
+    [ObservableProperty]
+    private bool _autoCheckUpdatesEnabled = true;
+
+    [ObservableProperty]
+    private string _updateGitHubRepo = UpdateSettings.DefaultGitHubRepo;
+
+    [ObservableProperty]
+    private string _currentAppVersion = "1.0.0";
+
+    [ObservableProperty]
+    private string _latestAppVersion = "—";
+
+    [ObservableProperty]
+    private bool _hasUpdateAvailable;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateReleaseUrl))]
+    private string _updateReleaseUrl = string.Empty;
+
+    [ObservableProperty]
+    private string _updateReleaseNotes = string.Empty;
+
+    [ObservableProperty]
+    private string _updateStatusMessage = "Chưa kiểm tra cập nhật.";
+
+    [ObservableProperty]
+    private bool _isCheckingUpdates;
+
+    [ObservableProperty]
+    private bool _isBusyDiagnostics;
+
+    [ObservableProperty]
+    private string _diagnosticsSummaryText = "Chưa tải báo cáo môi trường.";
+
+    [ObservableProperty]
+    private string _staleLockSummaryText = string.Empty;
+
+    [ObservableProperty]
+    private string _crashLogText = string.Empty;
+
+    private string _lastFullDiagnosticsReport = string.Empty;
+
+    public bool HasUpdateReleaseUrl => !string.IsNullOrWhiteSpace(UpdateReleaseUrl);
+
+    [RelayCommand]
+    public async Task CheckForUpdatesAsync()
+    {
+        if (_updateService is null || IsCheckingUpdates)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsCheckingUpdates = true;
+            UpdateStatusMessage = "Đang kiểm tra bản phát hành mới trên GitHub...";
+        });
+
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync(UpdateGitHubRepo).ConfigureAwait(false);
+            _onUpdateCheckCompleted?.Invoke(result);
+            _dispatchToUi(() =>
+            {
+                if (!result.Success)
+                {
+                    HasUpdateAvailable = false;
+                    UpdateStatusMessage = result.ErrorMessage ?? "Không kiểm tra được cập nhật.";
+                    return;
+                }
+
+                LatestAppVersion = result.LatestVersion ?? "—";
+                HasUpdateAvailable = result.IsUpdateAvailable;
+                UpdateReleaseUrl = result.ReleaseUrl ?? string.Empty;
+                UpdateReleaseNotes = result.ReleaseNotes ?? string.Empty;
+                UpdateStatusMessage = result.IsUpdateAvailable
+                    ? $"Có phiên bản mới v{result.LatestVersion} (hiện tại v{result.CurrentVersion})."
+                    : $"Bạn đang dùng phiên bản mới nhất (v{result.CurrentVersion}).";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => UpdateStatusMessage = $"Lỗi kiểm tra cập nhật: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCheckingUpdates = false);
+        }
+    }
+
+    [RelayCommand]
+    public void OpenUpdateDownload()
+    {
+        if (!string.IsNullOrWhiteSpace(UpdateReleaseUrl))
+        {
+            _openUrlAction?.Invoke(UpdateReleaseUrl);
+        }
+    }
+
+    [RelayCommand]
+    public async Task RefreshDiagnosticsAsync()
+    {
+        if (_diagnosticsService is null || IsBusyDiagnostics)
+        {
+            return;
+        }
+
+        _dispatchToUi(() => IsBusyDiagnostics = true);
+        try
+        {
+            var report = await _diagnosticsService.BuildReportAsync(
+                CurrentAppVersion,
+                _apiStatusProvider?.Invoke() ?? "—",
+                CoresDirectory,
+                maxLogLines: 150).ConfigureAwait(false);
+            var lockScan = await _diagnosticsService.ScanStaleLocksAsync().ConfigureAwait(false);
+
+            var diskText = report.ProfilesDiskFreeBytes.HasValue
+                ? StorageSizeFormatter.FormatBytes(report.ProfilesDiskFreeBytes.Value)
+                : "Không xác định";
+            var summary =
+                $"Phiên bản: v{report.AppVersion} • OS: {report.OsDescription} ({report.Architecture})\n" +
+                $"Local API: {report.ApiStatus} • Hồ sơ: {report.RunningProfilesCount}/{report.TotalProfilesCount} đang chạy\n" +
+                $"Thư mục hồ sơ: {report.ProfilesRootDirectory} (trống: {diskText})\n" +
+                $"Thư mục lõi: {report.CoresDirectory}\n" +
+                $"Tệp log crash: {report.CrashLogPath} ({StorageSizeFormatter.FormatBytes(report.CrashLogSizeBytes)})";
+
+            _lastFullDiagnosticsReport = string.IsNullOrWhiteSpace(report.RecentLogsText)
+                ? summary
+                : $"{summary}\n\n--- Crash / App Logs ---\n{report.RecentLogsText}";
+
+            _dispatchToUi(() =>
+            {
+                DiagnosticsSummaryText = summary;
+                StaleLockSummaryText = lockScan.LockFiles.Count == 0
+                    ? $"Không phát hiện khóa treo trên {lockScan.ScannedProfilesCount} hồ sơ đã dừng (bỏ qua {lockScan.SkippedRunningCount} đang chạy)."
+                    : $"Phát hiện {lockScan.LockFiles.Count} khóa treo (SingletonLock/Socket/Cookie/lockfile) trên {lockScan.ScannedProfilesCount} hồ sơ đã dừng.";
+                CrashLogText = string.IsNullOrWhiteSpace(report.RecentLogsText)
+                    ? "(Chưa có log lỗi nào trong crash.log)"
+                    : report.RecentLogsText;
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => DiagnosticsSummaryText = $"Không tạo được báo cáo chẩn đoán: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsBusyDiagnostics = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task ScanAndCleanStaleLocksAsync()
+    {
+        if (_diagnosticsService is null || IsBusyDiagnostics)
+        {
+            return;
+        }
+
+        _dispatchToUi(() => IsBusyDiagnostics = true);
+        try
+        {
+            var result = await _diagnosticsService.CleanStaleLocksAsync().ConfigureAwait(false);
+            var skipNote = result.SkippedRunningCount > 0
+                ? $" (bỏ qua {result.SkippedRunningCount} hồ sơ đang chạy)"
+                : string.Empty;
+            var failNote = result.FailedCount > 0 ? $" · {result.FailedCount} lỗi" : string.Empty;
+            _dispatchToUi(() =>
+                StaleLockSummaryText = $"Đã dọn {result.DeletedCount} tệp khóa bị treo{skipNote}{failNote}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => StaleLockSummaryText = $"Dọn khóa bị treo thất bại: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsBusyDiagnostics = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CopyDiagnosticsReportAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_lastFullDiagnosticsReport))
+        {
+            await RefreshDiagnosticsAsync().ConfigureAwait(false);
+        }
+
+        if (_clipboardWriter is null)
+        {
+            FeedbackMessage = "Không truy cập được khay nhớ tạm trên môi trường hiện tại.";
+            return;
+        }
+
+        var ok = await _clipboardWriter(_lastFullDiagnosticsReport).ConfigureAwait(false);
+        _dispatchToUi(() => FeedbackMessage = ok
+            ? "Đã sao chép báo cáo chẩn đoán vào khay nhớ tạm."
+            : "Không sao chép tự động được báo cáo chẩn đoán.");
+    }
+
+    [RelayCommand]
+    public async Task ClearCrashLogsAsync()
+    {
+        if (_diagnosticsService is null || IsBusyDiagnostics)
+        {
+            return;
+        }
+
+        var deleted = await _diagnosticsService.ClearOldLogsAsync().ConfigureAwait(false);
+        _dispatchToUi(() =>
+        {
+            CrashLogText = "(Đã xóa log cũ)";
+            StaleLockSummaryText = $"Đã xóa {deleted} tệp log sự cố.";
+        });
+    }
 
     [RelayCommand]
     public async Task CleanAllCachesAsync()
@@ -449,6 +687,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var apiKeyRaw = await _settingsRepository.GetAsync(ApiKeyKey, cancellationToken).ConfigureAwait(false);
         var killSwitchRaw = await _settingsRepository.GetAsync(ProxyKillSwitchEnabledKey, cancellationToken).ConfigureAwait(false);
         var trashRetentionRaw = await _settingsRepository.GetAsync(TrashRetentionDaysKey, cancellationToken).ConfigureAwait(false);
+        var updateAutoCheckRaw = await _settingsRepository.GetAsync(UpdateAutoCheckEnabledKey, cancellationToken).ConfigureAwait(false);
+        var updateRepoRaw = await _settingsRepository.GetAsync(UpdateGitHubRepoKey, cancellationToken).ConfigureAwait(false);
         var themeRaw = await _settingsRepository.GetAsync(ThemeKey, cancellationToken).ConfigureAwait(false);
         var profilesRaw = await _settingsRepository.GetAsync(ProfilesDirKey, cancellationToken).ConfigureAwait(false);
         var coresRaw = await _settingsRepository.GetAsync(CoresDirKey, cancellationToken).ConfigureAwait(false);
@@ -468,6 +708,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ApiKey = apiKeyRaw ?? string.Empty;
             ProxyKillSwitchEnabled = !string.Equals(killSwitchRaw, "false", StringComparison.OrdinalIgnoreCase);
             TrashRetentionDays = TrashSettings.ParseRetentionDays(trashRetentionRaw);
+            AutoCheckUpdatesEnabled = !string.Equals(updateAutoCheckRaw, "false", StringComparison.OrdinalIgnoreCase);
+            UpdateGitHubRepo = string.IsNullOrWhiteSpace(updateRepoRaw) ? UpdateSettings.DefaultGitHubRepo : updateRepoRaw.Trim();
             // Light is the default; only an explicitly saved "Dark" selects dark mode.
             SelectedThemeOption = string.Equals(themeRaw, "Dark", StringComparison.OrdinalIgnoreCase)
                 ? ThemeOptions[1]
@@ -603,6 +845,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         await _settingsRepository.SetAsync(ApiKeyKey, trimmedApiKey).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProxyKillSwitchEnabledKey, ProxyKillSwitchEnabled ? "true" : "false").ConfigureAwait(false);
         await _settingsRepository.SetAsync(TrashRetentionDaysKey, clampedRetention.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(UpdateAutoCheckEnabledKey, AutoCheckUpdatesEnabled ? "true" : "false").ConfigureAwait(false);
+        await _settingsRepository.SetAsync(UpdateGitHubRepoKey, string.IsNullOrWhiteSpace(UpdateGitHubRepo) ? UpdateSettings.DefaultGitHubRepo : UpdateGitHubRepo.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CoresDirKey, trimmedCoresDir).ConfigureAwait(false);

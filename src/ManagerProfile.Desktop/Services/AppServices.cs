@@ -1,3 +1,4 @@
+using System.Reflection;
 using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
@@ -10,11 +11,13 @@ using ManagerProfile.Infrastructure.CloudSync;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
+using ManagerProfile.Infrastructure.Diagnostics;
 using ManagerProfile.Infrastructure.Launching;
 using ManagerProfile.Infrastructure.Phones;
 using ManagerProfile.Infrastructure.Profiles;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
+using ManagerProfile.Infrastructure.Updates;
 using ManagerProfile.Platform;
 using ManagerProfile.Platform.Processes;
 using ManagerProfile.Platform.Security;
@@ -31,6 +34,7 @@ public sealed class AppServices : IAsyncDisposable
     private readonly HttpClient _httpClient;
     private readonly HttpClient _phoneApkHttpClient;
     private readonly LocalProxyBridge _proxyBridge;
+    private string? _cachedApiKey;
     private int _disposed;
 
     public AppServices(SqliteOptions? sqliteOptions = null, LocalApiOptions? apiOptions = null)
@@ -169,6 +173,24 @@ public sealed class AppServices : IAsyncDisposable
             ScheduledJobs,
             Profiles,
             () => LocalApiServer.ListeningUrl);
+        BatchAutomationRunner = new BatchAutomationRunner(
+            Profiles,
+            BrowserLauncher,
+            BrowserCores,
+            Proxies,
+            BrowserDependencyService,
+            apiUrlProvider: () => LocalApiServer.ListeningUrl,
+            apiKeyProvider: () => Volatile.Read(ref _cachedApiKey));
+        Diagnostics = new DiagnosticsService(
+            Profiles,
+            ProfileStorage,
+            BrowserLauncher,
+            CrashLogger.GetLogFilePath());
+        var desktopVersion = typeof(AppServices).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(AppServices).Assembly.GetName().Version?.ToString(3)
+            ?? "1.0.0";
+        AppUpdater = new GitHubReleaseUpdateService(_httpClient, AppSettings, desktopVersion);
         RemoteNodeClient = new RemoteNodeClient(_httpClient);
     }
 
@@ -187,6 +209,9 @@ public sealed class AppServices : IAsyncDisposable
     public IScheduledJobRepository ScheduledJobs { get; }
     public IRemoteNodeRepository RemoteNodes { get; }
     public IAutomationSchedulerService AutomationScheduler { get; }
+    public IBatchAutomationRunner BatchAutomationRunner { get; }
+    public IDiagnosticsService Diagnostics { get; }
+    public IAppUpdateService AppUpdater { get; }
     public IRemoteNodeClient RemoteNodeClient { get; }
 
     public IBrowserDetector BrowserDetector { get; }
@@ -223,6 +248,9 @@ public sealed class AppServices : IAsyncDisposable
 
     public string PlatformName => PlatformInfo.CurrentOsName;
 
+    public void UpdateCachedApiKey(string? apiKey) =>
+        Volatile.Write(ref _cachedApiKey, string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim());
+
     public async Task<(int SchemaVersion, bool IsDarkTheme, string? ApiError)> InitializeAsync(CancellationToken cancellationToken = default)
     {
         await Migrator.InitializeAsync(cancellationToken).ConfigureAwait(false);
@@ -245,6 +273,9 @@ public sealed class AppServices : IAsyncDisposable
             .ResolveConfiguredCoresDirectoryAsync(AppSettings, cancellationToken)
             .ConfigureAwait(false);
         CoreManagerOptions.UpdateCoresDirectory(configuredCoresDir);
+
+        var storedApiKey = await AppSettings.GetAsync(LocalApiOptions.ApiKeySettingKey, cancellationToken).ConfigureAwait(false);
+        UpdateCachedApiKey(storedApiKey);
 
         // Gently purge expired profiles from Trash (if trash.retention_days > 0) after profiles root is resolved.
         try

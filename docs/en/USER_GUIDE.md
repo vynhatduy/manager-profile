@@ -144,7 +144,7 @@ Under `ProfileEditorDialog` → **Preferences & Resources (`Tùy chọn & Tài n
 
 - **Window Tiling:** Click the grid icon in the **Profiles** toolbar and choose **Auto Grid (`Tự động chia lưới (Auto Grid)`)**, **Custom Grid (`Lưới tùy chỉnh (N × M)`)**, or **Cascade (`Xếp tầng (Cascade)`)**.
 - **Window Synchronizer (`Đồng bộ cửa sổ`):** Click the link icon beside the grid menu, pick a **Master (`Cửa sổ chính`)**, check **Slaves (`Cửa sổ phụ`)**, select events (`Nhấp chuột`, `Di chuyển chuột`, `Cuộn`, `Bàn phím`), set **Jitter Min/Max ms** (`0–5000 ms`), and start syncing.
-  > **OS Compatibility:** Full native input hook synchronization is currently implemented on **Windows**. Linux and macOS display a clear platform note inside the dialog.
+  > **OS Compatibility:** Native adapters are implemented for **Windows** (Win32 hooks), **Linux X11** (`libX11`/`libXtst` — pure **Wayland** sessions or missing `DISPLAY` display a clear guidance banner asking to switch to Xorg/X11), and **macOS** (`CoreGraphics CGEventTap` — requires *System Settings → Privacy & Security → Accessibility* permission).
 - **Cloud Sync (S3 / Cloudflare R2 / MinIO / SFTP):**
   1. Go to **Settings (`Cài đặt`)** → enable **`Cloud Sync (S3 / Cloudflare R2 / SFTP)`**.
   2. Pick `S3 / Cloudflare R2 / MinIO` or `SFTP / VPS`, verify `ID máy` and lock lease duration (`30–86400s`), and fill credentials. Optionally enable **End-to-End Encryption (`Mã hóa đầu-cuối (E2E AES-256-GCM)`)** with a passphrase (off by default for legacy archive compatibility). Click **Test Connection (`Kiểm tra kết nối`)** → **Save (`Lưu cài đặt`)**.
@@ -167,6 +167,10 @@ Under `ProfileEditorDialog` → **Preferences & Resources (`Tùy chọn & Tài n
 - **Automation & Remote Nodes (`Automation & Nodes`):**
   - **Cron Jobs (`Tác vụ Cron`):** Click **New Job (`Tạo Job mới`)**, enter Name, 5-field Cron expression (e.g., `*/30 * * * *`), Target Group, Executable (`python3`, `node`, etc.), Arguments, Working Directory, and Timeout (`5–86400s`). Executed scripts receive `MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, and `MANAGER_PROFILE_GROUP_ID`. Use **Run Now (`Chạy ngay`)** to test immediately and inspect results under Execution Logs.
   - **Remote Nodes (`Remote Node`):** Click **Add Node (`Thêm Node mới`)**, configure Name, Base URL (`http://<vps-ip>:19995`), and `X-API-Key`, then **Test Connection (`Kiểm tra kết nối`)**, **Load Profiles (`Tải danh sách hồ sơ`)**, and **Start/Stop (`Bắt đầu` / `Dừng`)** remotely (with optional **Headless (`Chạy headless`)**).
+  - **Batch Runner (`Chạy hàng loạt`):** Select multiple profiles (**`Chọn hết`** / **`Bỏ chọn`**), choose a script (`python3`/`node`/`/bin/sh`), configure **Max Concurrency (`Số luồng đồng thời`, `1–20`)**, **Timeout per Profile (`Timeout / hồ sơ (giây)`)**, and **Auto Start & Stop Browser (`Tự mở & đóng trình duyệt`)** (always stops in `finally` even on failure/timeout). Scripts receive `MP_PROFILE_ID`, `MP_PROFILE_NAME`, `MP_API_URL`, `MP_API_KEY`, `MP_DEBUG_PORT`, `MP_WS_ENDPOINT`, plus `{profile_id}`, `{ws_endpoint}`, `{debug_port}` template placeholders. Monitor per-profile progress and filter/copy/clear real-time stdout/stderr logs, or press **Stop All (`Dừng tất cả`)**.
+- **Diagnostics & Update Center (`Cài đặt` → `Chẩn đoán & Kiểm tra cập nhật`):**
+  - Click **Check for Updates Now (`Kiểm tra cập nhật ngay`)** or toggle **Auto-check on startup (`Tự động kiểm tra cập nhật khi khởi động`)**. When a newer GitHub release is found, a compact **`Có bản mới vX.Y.Z`** badge appears at the bottom of the sidebar.
+  - Click **Refresh Report (`Làm mới báo cáo`)** to inspect version, OS/Arch, Local API status, disk space, and `CrashLogger` tail; **Scan & Clean `SingletonLock` (`Quét & Dọn khóa SingletonLock`)** to safely remove stale lock files on stopped profiles only; **Copy Report (`Sao chép báo cáo`)** or **Clear Old Logs (`Xóa log cũ`)**.
 
 ---
 

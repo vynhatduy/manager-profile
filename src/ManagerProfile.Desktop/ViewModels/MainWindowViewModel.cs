@@ -2,6 +2,7 @@ using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -129,6 +130,39 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _statusMessage = "Đang khởi tạo cơ sở dữ liệu cục bộ...";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateBadgeText))]
+    private bool _hasAvailableUpdate;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateBadgeText))]
+    private string _availableUpdateVersion = string.Empty;
+
+    public string UpdateBadgeText => string.IsNullOrWhiteSpace(AvailableUpdateVersion)
+        ? "Có bản cập nhật mới"
+        : $"Có bản mới v{AvailableUpdateVersion}";
+
+    public void ApplyUpdateCheckResult(AppUpdateCheckResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        _dispatchToUi(() =>
+        {
+            if (result.Success && result.IsUpdateAvailable && !string.IsNullOrWhiteSpace(result.LatestVersion))
+            {
+                AvailableUpdateVersion = result.LatestVersion.TrimStart('v', 'V');
+                HasAvailableUpdate = true;
+            }
+            else if (result.Success)
+            {
+                AvailableUpdateVersion = string.Empty;
+                HasAvailableUpdate = false;
+            }
+        });
+    }
+
+    [RelayCommand]
+    public void OpenUpdates() => NavigateTo(NavigationSection.Settings);
 
     public bool IsProfilesSelected => SelectedSection == NavigationSection.Profiles;
     public bool IsCloudPhonesSelected => SelectedSection == NavigationSection.CloudPhones;

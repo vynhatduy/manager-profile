@@ -1,5 +1,11 @@
 namespace ManagerProfile.Core.Models;
 
+public static class WindowSyncConstants
+{
+    /// <summary>Magic tag ("MPSY") stamped on synthetic events injected by Window Synchronizer to prevent echo loops.</summary>
+    public const uint SyncExtraInfoTag = 0x4D505359u;
+}
+
 public enum SyncInputEventType
 {
     MouseMove = 0,
