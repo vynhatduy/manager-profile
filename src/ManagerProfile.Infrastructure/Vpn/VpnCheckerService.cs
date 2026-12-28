@@ -15,13 +15,15 @@ public sealed class VpnCheckerService : IVpnCheckerService
     private readonly IGeoIpProvider _geoIpProvider;
     private readonly ProxyCheckerOptions _options;
     private readonly Func<WebProxy?, HttpMessageHandler> _handlerFactory;
+    private readonly ISingBoxEngineManager? _singBoxEngineManager;
 
     public VpnCheckerService(
         IVpnTunnelManager tunnelManager,
         IVpnProfileRepository vpnRepository,
         IGeoIpProvider? geoIpProvider = null,
         ProxyCheckerOptions? options = null,
-        Func<WebProxy?, HttpMessageHandler>? handlerFactory = null)
+        Func<WebProxy?, HttpMessageHandler>? handlerFactory = null,
+        ISingBoxEngineManager? singBoxEngineManager = null)
     {
         ArgumentNullException.ThrowIfNull(tunnelManager);
         ArgumentNullException.ThrowIfNull(vpnRepository);
@@ -31,6 +33,7 @@ public sealed class VpnCheckerService : IVpnCheckerService
         _options = options ?? new ProxyCheckerOptions();
         _geoIpProvider = geoIpProvider ?? new IpWhoIsGeoIpProvider(_options.GeoIpEndpoint);
         _handlerFactory = handlerFactory ?? CreateDefaultHandler;
+        _singBoxEngineManager = singBoxEngineManager;
     }
 
     public async Task<VpnCheckResult> CheckTunnelPortAsync(int localPort, CancellationToken cancellationToken = default)
@@ -84,38 +87,8 @@ public sealed class VpnCheckerService : IVpnCheckerService
 
     public async Task<VpnCheckResult> CheckVpnProfileAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(vpnProfile);
-        var checkedAt = DateTimeOffset.UtcNow;
-        VpnTunnelSession? session = null;
-
-        try
-        {
-            session = await _tunnelManager.StartTunnelAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
-            return await CheckTunnelPortAsync(session.LocalPort, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new VpnCheckResult(
-                IsOnline: false,
-                LatencyMs: null,
-                ExitIp: null,
-                CountryCode: null,
-                Timezone: null,
-                Locale: null,
-                ErrorMessage: ex.Message,
-                CheckedAt: checkedAt);
-        }
-        finally
-        {
-            if (session is not null)
-            {
-                try { await _tunnelManager.StopTunnelAsync(session.TunnelId, CancellationToken.None).ConfigureAwait(false); } catch { }
-            }
-        }
+        var (result, _) = await CheckVpnProfileCoreAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     public async Task<VpnCheckResult> CheckVpnAsync(Guid vpnProfileId, CancellationToken cancellationToken = default)
@@ -134,7 +107,13 @@ public sealed class VpnCheckerService : IVpnCheckerService
                 CheckedAt: DateTimeOffset.UtcNow);
         }
 
-        var result = await CheckVpnProfileAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
+        var (result, isBinaryError) = await CheckVpnProfileCoreAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
+        if (isBinaryError)
+        {
+            // Keep existing status (e.g. Unknown or previous Live) when sing-box itself is missing or failed to download.
+            return result;
+        }
+
         vpnProfile.Status = result.IsOnline ? VpnStatus.Live : VpnStatus.Dead;
         vpnProfile.LatencyMs = result.LatencyMs;
 
@@ -149,6 +128,82 @@ public sealed class VpnCheckerService : IVpnCheckerService
         await _vpnRepository.UpdateAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
         return result;
     }
+
+    private async Task<(VpnCheckResult Result, bool IsBinaryError)> CheckVpnProfileCoreAsync(
+        VpnProfile vpnProfile,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(vpnProfile);
+        var checkedAt = DateTimeOffset.UtcNow;
+
+        if (_singBoxEngineManager is not null)
+        {
+            try
+            {
+                var status = await _singBoxEngineManager.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                if (!status.IsReady || string.IsNullOrWhiteSpace(status.BinaryPath))
+                {
+                    var install = await _singBoxEngineManager
+                        .EnsureInstalledAsync(cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!install.Success || string.IsNullOrWhiteSpace(install.BinaryPath))
+                    {
+                        var error = string.IsNullOrWhiteSpace(install.Message)
+                            ? $"Không thể tải lõi sing-box v{_singBoxEngineManager.PinnedVersion}."
+                            : install.Message;
+                        return (CreateFailureResult(error, checkedAt), true);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return (CreateFailureResult($"Không thể chuẩn bị lõi sing-box: {ex.Message}", checkedAt), true);
+            }
+        }
+
+        VpnTunnelSession? session = null;
+
+        try
+        {
+            session = await _tunnelManager.StartTunnelAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
+            var checkResult = await CheckTunnelPortAsync(session.LocalPort, cancellationToken).ConfigureAwait(false);
+            return (checkResult, false);
+        }
+        catch (VpnBinaryMissingException ex)
+        {
+            return (CreateFailureResult(ex.Message, checkedAt), true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return (CreateFailureResult(ex.Message, checkedAt), false);
+        }
+        finally
+        {
+            if (session is not null)
+            {
+                try { await _tunnelManager.StopTunnelAsync(session.TunnelId, CancellationToken.None).ConfigureAwait(false); } catch { }
+            }
+        }
+    }
+
+    private static VpnCheckResult CreateFailureResult(string errorMessage, DateTimeOffset checkedAt) =>
+        new(
+            IsOnline: false,
+            LatencyMs: null,
+            ExitIp: null,
+            CountryCode: null,
+            Timezone: null,
+            Locale: null,
+            ErrorMessage: errorMessage,
+            CheckedAt: checkedAt);
 
     private static HttpMessageHandler CreateDefaultHandler(WebProxy? webProxy) =>
         new SocketsHttpHandler

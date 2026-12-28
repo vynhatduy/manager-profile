@@ -219,7 +219,7 @@ public sealed class CloudflareWarpProvisioner : ICloudflareWarpProvisioner
 
     private static string ExtractEndpointHostPort(JsonElement configEl)
     {
-        const string fallback = "engage.cloudflareclient.com:2408";
+        const string fallback = "162.159.192.1:2408";
         if (!configEl.TryGetProperty("peers", out var peersEl) ||
             peersEl.ValueKind != JsonValueKind.Array ||
             peersEl.GetArrayLength() == 0)
@@ -233,25 +233,59 @@ public sealed class CloudflareWarpProvisioner : ICloudflareWarpProvisioner
             return fallback;
         }
 
-        var host = ReadString(epEl, "host");
-        if (string.IsNullOrWhiteSpace(host))
+        var rawV4 = ReadString(epEl, "v4");
+        var rawHost = ReadString(epEl, "host");
+
+        var hasNormalizedHost = TryNormalizeEndpointHostPort(rawHost, 2408, out var normalizedHost);
+        var preferredPort = hasNormalizedHost && VpnConfigParser.TryParseHostPort(normalizedHost, out _, out var hostPort)
+            ? hostPort
+            : 2408;
+
+        // Prefer IPv4 literal endpoint so WireGuard connects directly without pre-tunnel DNS resolution.
+        if (TryNormalizeEndpointHostPort(rawV4, preferredPort, out var normalizedV4))
         {
-            return fallback;
+            return normalizedV4;
         }
 
-        host = host.Trim();
-        if (host.EndsWith(":0", StringComparison.Ordinal))
+        return hasNormalizedHost ? normalizedHost : fallback;
+    }
+
+    private static bool TryNormalizeEndpointHostPort(string? raw, int defaultPort, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
         {
-            host = host[..^2] + ":2408";
-        }
-        else if (!VpnConfigParser.TryParseHostPort(host, out _, out _))
-        {
-            host = host.Contains(':', StringComparison.Ordinal) && !host.StartsWith('[')
-                ? $"[{host}]:2408"
-                : $"{host}:2408";
+            return false;
         }
 
-        return host;
+        var candidate = raw.Trim();
+        if (candidate.EndsWith(":0", StringComparison.Ordinal))
+        {
+            candidate = $"{candidate[..^2]}:{defaultPort}";
+        }
+        else if (!VpnConfigParser.TryParseHostPort(candidate, out _, out _))
+        {
+            if (candidate.StartsWith('[') && candidate.EndsWith(']'))
+            {
+                candidate = $"{candidate}:{defaultPort}";
+            }
+            else if (!candidate.Contains(':', StringComparison.Ordinal))
+            {
+                candidate = $"{candidate}:{defaultPort}";
+            }
+            else if (!candidate.StartsWith('[') && candidate.IndexOf(':') != candidate.LastIndexOf(':'))
+            {
+                candidate = $"[{candidate}]:{defaultPort}";
+            }
+        }
+
+        if (VpnConfigParser.TryParseHostPort(candidate, out _, out _))
+        {
+            normalized = candidate;
+            return true;
+        }
+
+        return false;
     }
 
     private static (string? V4, string? V6) ExtractInterfaceAddresses(JsonElement configEl)

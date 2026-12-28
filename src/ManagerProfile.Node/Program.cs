@@ -115,7 +115,7 @@ await using var vpnTunnelManager = new SingBoxVpnTunnelManager(
     singBoxEngine,
     singBoxGenerator,
     processManager: processManager);
-var vpnChecker = new VpnCheckerService(vpnTunnelManager, vpnProfiles);
+var vpnChecker = new VpnCheckerService(vpnTunnelManager, vpnProfiles, singBoxEngineManager: singBoxEngine);
 var warpProvisioner = new CloudflareWarpProvisioner(httpClient, settings, vpnProfiles, vpnParser);
 var vpnSyncService = new VpnProviderSyncService(httpClient, settings, vpnProviders, vpnProfiles, warpProvisioner, vpnParser);
 var vpnAutoConfigurator = new VpnAutoConfigurator(vpnProfiles, warpProvisioner, singBoxEngine, vpnChecker);

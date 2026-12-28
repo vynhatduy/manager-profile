@@ -794,6 +794,7 @@
                                         <Border Classes="proxy-status"
                                                 Classes.online="{Binding IsLive}"
                                                 Classes.offline="{Binding IsDead}"
+                                                ToolTip.Tip="{Binding StatusTooltip}"
                                                 HorizontalAlignment="Left"
                                                 VerticalAlignment="Center"
                                                 Margin="8,0">
@@ -840,7 +841,7 @@
                 </Grid>
             </Border>
 
-            <TextBlock Grid.Row="5" Text="{Binding VpnFeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Grid.Row="5" Text="{Binding VpnFeedbackMessage}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
         </Grid>
     </Grid>
 </UserControl>

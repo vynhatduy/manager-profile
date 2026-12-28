@@ -85,7 +85,12 @@ public sealed partial class VpnRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLive))]
     [NotifyPropertyChangedFor(nameof(IsDead))]
     [NotifyPropertyChangedFor(nameof(StatusLabel))]
+    [NotifyPropertyChangedFor(nameof(StatusTooltip))]
     private VpnStatus _status;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusTooltip))]
+    private string _lastErrorMessage = string.Empty;
 
     [ObservableProperty]
     private int _usageCount;
@@ -127,6 +132,15 @@ public sealed partial class VpnRowViewModel : ObservableObject
             VpnStatus.Live => "Live",
             VpnStatus.Dead => "Dead",
             _ => "Chưa rõ",
+        };
+
+    public string StatusTooltip => !string.IsNullOrWhiteSpace(LastErrorMessage)
+        ? LastErrorMessage
+        : Status switch
+        {
+            VpnStatus.Live => "VPN đang hoạt động (Live).",
+            VpnStatus.Dead => "Không kết nối được VPN.",
+            _ => "Chưa kiểm tra trạng thái VPN.",
         };
 
     public void SyncFromEntity()
