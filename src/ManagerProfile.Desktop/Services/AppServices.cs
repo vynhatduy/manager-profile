@@ -166,6 +166,12 @@ public sealed class AppServices : IAsyncDisposable
             ScrcpyLauncher,
             PhoneAppPackageManager);
 
+        var desktopVersion = typeof(AppServices).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(AppServices).Assembly.GetName().Version?.ToString(3)
+            ?? "1.0.0";
+        AppUpdater = new GitHubAppUpdateService(_httpClient, AppSettings, desktopVersion);
+
         LocalApiServer = new LocalApiServer(new LocalApiDependencies
         {
             Profiles = Profiles,
@@ -193,6 +199,7 @@ public sealed class AppServices : IAsyncDisposable
             PhoneManager = PhoneManager,
             MobileDeviceSpecGenerator = MobileDeviceSpecGenerator,
             PhoneAppCatalog = PhoneAppCatalog,
+            AppUpdater = AppUpdater,
         }, apiOptions);
 
         AutomationScheduler = new AutomationSchedulerService(
@@ -212,11 +219,6 @@ public sealed class AppServices : IAsyncDisposable
             ProfileStorage,
             BrowserLauncher,
             CrashLogger.GetLogFilePath());
-        var desktopVersion = typeof(AppServices).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?? typeof(AppServices).Assembly.GetName().Version?.ToString(3)
-            ?? "1.0.0";
-        AppUpdater = new GitHubReleaseUpdateService(_httpClient, AppSettings, desktopVersion);
         RemoteNodeClient = new RemoteNodeClient(_httpClient);
     }
 

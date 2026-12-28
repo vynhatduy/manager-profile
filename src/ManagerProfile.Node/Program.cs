@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
@@ -13,6 +14,7 @@ using ManagerProfile.Infrastructure.Launching;
 using ManagerProfile.Infrastructure.Phones;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
+using ManagerProfile.Infrastructure.Updates;
 using ManagerProfile.Infrastructure.Vpn;
 using ManagerProfile.Platform.Processes;
 using ManagerProfile.Platform.Security;
@@ -133,6 +135,11 @@ var launcher = new ChromiumLauncher(
     vpnChecker: vpnChecker);
 await using var launcherScope = launcher;
 var cacheCleaner = new ProfileCacheCleanerService(profiles, storage, launcher);
+var nodeVersion = Assembly.GetExecutingAssembly()
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+    ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+    ?? "1.0.0";
+var appUpdater = new GitHubAppUpdateService(httpClient, settings, nodeVersion);
 
 await detector.SyncSystemBrowsersAsync(shutdownCts.Token).ConfigureAwait(false);
 
@@ -173,6 +180,7 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     PhoneManager = phoneManager,
     MobileDeviceSpecGenerator = phoneSpecGenerator,
     PhoneAppCatalog = phoneAppCatalog,
+    AppUpdater = appUpdater,
 }, apiOptions);
 
 string url;

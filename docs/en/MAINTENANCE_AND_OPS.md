@@ -110,8 +110,13 @@ Complete inventory of keys referenced in the codebase:
 | `vpn.mullvad_wg_api_url` | `https://api.mullvad.net/wg/` | Override Mullvad WireGuard key registration endpoint (`VpnSafetySettings.MullvadWgApiUrlSettingKey`). |
 | `vpn.mullvad_relays_url` | `https://api.mullvad.net/public/relays/wireguard/v1/` | Override Mullvad WireGuard relay catalog endpoint (`VpnSafetySettings.MullvadRelaysUrlSettingKey`). |
 | `trash.retention_days` | `'30'` | Number of days soft-deleted profiles are retained in Trash before automatic startup purge (`0` = disabled). |
-| `updates.auto_check_enabled` | `'true'` | Enables/disables background GitHub Releases update check on startup (`UpdateSettings.AutoCheckEnabledSettingKey`). |
-| `updates.github_repo` | `'vynhatduy/manager-profile'` | GitHub repository (`owner/repo`) queried for latest releases (`UpdateSettings.GitHubRepoSettingKey`). |
+| `update.auto_check_enabled` | `'true'` | Enables/disables background update checks on startup (`UpdateSettings.AutoCheckEnabledSettingKey`; falls back to legacy `updates.auto_check_enabled`). |
+| `update.feed_url` | `https://api.github.com/repos/vynhatduy/manager-profile/releases/latest` | GitHub Releases API endpoint (or compatible mirror) (`UpdateSettings.FeedUrlSettingKey`; falls back to `updates.github_repo`). |
+| `update.skipped_version` | *(empty)* | Version string explicitly skipped by the user (`UpdateSettings.SkippedVersionSettingKey`). |
+| `update.last_checked_utc` | *(empty)* | ISO-8601 UTC timestamp of the last update check (`UpdateSettings.LastCheckedUtcSettingKey`). |
+| `update.include_prerelease` | `'false'` | Enables/disables pre-release (`beta`/`rc`) updates via `/releases` (`UpdateSettings.IncludePrereleaseSettingKey`). |
+| `updates.auto_check_enabled` | *(legacy fallback)* | Wave 3 key read only as fallback when `update.auto_check_enabled` is unset. |
+| `updates.github_repo` | *(legacy fallback)* | Wave 3 key read only as fallback when `update.feed_url` is unset. |
 | `api.port` | `'19995'` | Local REST API port (`LocalApiOptions.PortSettingKey`). |
 | `api.require_auth` | `'false'` | Enforces `X-API-Key` header on Local REST API routes (`LocalApiOptions.RequireAuthSettingKey`). |
 | `api.key` | *(empty, `enc:v1:` encrypted)* | Shared secret for `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), encrypted locally at rest. |

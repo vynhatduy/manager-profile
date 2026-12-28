@@ -248,7 +248,7 @@ public sealed class Wave3SyncBatchDiagnosticsUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task GitHubReleaseUpdateService_HandlesNewRelease_UpToDate_403_AndTimeout()
+    public async Task GitHubAppUpdateService_HandlesNewRelease_UpToDate_403_AndTimeout()
     {
         const string newerJson = """
             {
@@ -269,13 +269,13 @@ public sealed class Wave3SyncBatchDiagnosticsUpdateTests : IDisposable
             Content = new StringContent(newerJson, Encoding.UTF8, "application/json"),
         })))
         {
-            var updater = new GitHubReleaseUpdateService(client, currentVersion: "1.0.0", runtimeRidOverride: "linux-x64");
-            var res = await updater.CheckForUpdatesAsync();
-            Assert.True(res.Success);
-            Assert.True(res.IsUpdateAvailable);
-            Assert.Equal("1.2.0", res.LatestVersion);
-            Assert.Equal("ManagerProfile-v1.2.0-linux-x64.AppImage", res.MatchingAsset?.Name);
-            Assert.Equal("SHA256SUMS.txt", res.ChecksumsAsset?.Name);
+            var updater = new GitHubAppUpdateService(client, currentVersion: "1.0.0", updatesRootDirectory: Path.Combine(_tempRoot, "u1"));
+            var res = await updater.CheckForUpdateAsync();
+            Assert.True(res.Succeeded);
+            Assert.NotNull(res.UpdateInfo);
+            Assert.True(res.UpdateInfo!.IsUpdateAvailable);
+            Assert.Equal("1.2.0", res.UpdateInfo.LatestVersion);
+            Assert.NotNull(res.UpdateInfo.AssetName);
         }
 
         // 2. Up to date
@@ -284,27 +284,28 @@ public sealed class Wave3SyncBatchDiagnosticsUpdateTests : IDisposable
             Content = new StringContent(newerJson, Encoding.UTF8, "application/json"),
         })))
         {
-            var updater = new GitHubReleaseUpdateService(client, currentVersion: "1.2.0", runtimeRidOverride: "linux-x64");
-            var res = await updater.CheckForUpdatesAsync();
-            Assert.True(res.Success);
-            Assert.False(res.IsUpdateAvailable);
+            var updater = new GitHubAppUpdateService(client, currentVersion: "1.2.0", updatesRootDirectory: Path.Combine(_tempRoot, "u2"));
+            var res = await updater.CheckForUpdateAsync();
+            Assert.True(res.Succeeded);
+            Assert.NotNull(res.UpdateInfo);
+            Assert.False(res.UpdateInfo!.IsUpdateAvailable);
         }
 
         // 3. HTTP 403 rate-limit handled gracefully
         using (var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden))))
         {
-            var updater = new GitHubReleaseUpdateService(client, currentVersion: "1.0.0");
-            var res = await updater.CheckForUpdatesAsync();
-            Assert.False(res.Success);
+            var updater = new GitHubAppUpdateService(client, currentVersion: "1.0.0", updatesRootDirectory: Path.Combine(_tempRoot, "u3"));
+            var res = await updater.CheckForUpdateAsync();
+            Assert.False(res.Succeeded);
             Assert.Contains("rate-limit", res.ErrorMessage, StringComparison.OrdinalIgnoreCase);
         }
 
         // 4. Timeout / network exception handled gracefully
         using (var client = new HttpClient(new StubHttpHandler(_ => throw new TaskCanceledException("timeout"))))
         {
-            var updater = new GitHubReleaseUpdateService(client, currentVersion: "1.0.0");
-            var res = await updater.CheckForUpdatesAsync();
-            Assert.False(res.Success);
+            var updater = new GitHubAppUpdateService(client, currentVersion: "1.0.0", updatesRootDirectory: Path.Combine(_tempRoot, "u4"));
+            var res = await updater.CheckForUpdateAsync();
+            Assert.False(res.Succeeded);
             Assert.NotNull(res.ErrorMessage);
         }
     }

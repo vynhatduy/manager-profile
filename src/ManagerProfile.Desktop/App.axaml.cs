@@ -16,6 +16,7 @@ public partial class App : Application
     private AppServices? _services;
     private MainWindowViewModel? _viewModel;
     private DispatcherTimer? _telemetryTimer;
+    private CancellationTokenSource? _startupUpdateCts;
     private readonly Dictionary<Guid, VirtualPhoneScreenWindow> _openPhoneWindows = new();
     private bool _shutdownStarted;
     private bool _shutdownCompleted;
@@ -33,6 +34,7 @@ public partial class App : Application
             MainWindow? mainWindow = null;
             MainWindowViewModel? viewModel = null;
             ProxiesViewModel? proxiesVm = null;
+            CloudPhonesViewModel? cloudPhonesVm = null;
             var dashboard = new ProfilesDashboardViewModel(
                 services.Profiles,
                 services.Groups,
@@ -208,9 +210,12 @@ public partial class App : Application
                 updateService: services.AppUpdater,
                 apiStatusProvider: () => viewModel?.ApiStatusText ?? "—",
                 openUrlAction: OpenExternalHttpUrl,
-                onUpdateCheckCompleted: result => viewModel?.ApplyUpdateCheckResult(result));
+                onUpdateCheckCompleted: result => viewModel?.ApplyUpdateCheckResult(result),
+                openFolderAction: OpenFolderInOsExplorer,
+                requestAppShutdownAction: () => Dispatcher.UIThread.Post(() => desktop.Shutdown()),
+                runningWorkloadCountProvider: () => (services.BrowserLauncher.ActiveSessions.Count, cloudPhonesVm?.RunningCount ?? 0));
 
-            var cloudPhonesVm = new CloudPhonesViewModel(
+            cloudPhonesVm = new CloudPhonesViewModel(
                 services.PhoneManager,
                 services.MobileDeviceSpecGenerator,
                 services.Proxies,
@@ -250,7 +255,8 @@ public partial class App : Application
                 settingsVm,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 automationViewModel: automationVm,
-                cloudPhonesViewModel: cloudPhonesVm);
+                cloudPhonesViewModel: cloudPhonesVm,
+                appUpdateService: services.AppUpdater);
 
             viewModel.ThemeChanged += OnThemeChanged;
 
@@ -279,7 +285,10 @@ public partial class App : Application
             };
             _telemetryTimer.Start();
 
-            _ = InitializeServicesAsync(desktop, mainWindow, services, viewModel);
+            _startupUpdateCts?.Cancel();
+            _startupUpdateCts?.Dispose();
+            _startupUpdateCts = new CancellationTokenSource();
+            _ = InitializeServicesAsync(desktop, mainWindow, services, viewModel, _startupUpdateCts.Token);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -495,7 +504,8 @@ public partial class App : Application
         IClassicDesktopStyleApplicationLifetime desktop,
         MainWindow mainWindow,
         AppServices services,
-        MainWindowViewModel viewModel)
+        MainWindowViewModel viewModel,
+        CancellationToken startupUpdateToken)
     {
         try
         {
@@ -564,26 +574,37 @@ public partial class App : Application
                 // Non-fatal; system browsers are re-scanned before a profile first launches.
             }
 
-            // Gentle background check for newer GitHub releases (never blocks or fails startup).
+            // Gentle background check for newer GitHub releases (delayed slightly so startup stays snappy).
             _ = Task.Run(async () =>
             {
                 try
                 {
+                    await Task.Delay(TimeSpan.FromSeconds(3), startupUpdateToken).ConfigureAwait(false);
                     var autoCheckRaw = await services.AppSettings
-                        .GetAsync(ManagerProfile.Core.Models.UpdateSettings.AutoCheckEnabledSettingKey)
+                        .GetAsync(UpdateSettings.AutoCheckEnabledSettingKey, startupUpdateToken)
                         .ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(autoCheckRaw))
+                    {
+                        autoCheckRaw = await services.AppSettings
+                            .GetAsync(UpdateSettings.LegacyAutoCheckEnabledSettingKey, startupUpdateToken)
+                            .ConfigureAwait(false);
+                    }
+
                     if (string.Equals(autoCheckRaw, "false", StringComparison.OrdinalIgnoreCase))
                     {
                         return;
                     }
 
-                    var updateResult = await services.AppUpdater.CheckForUpdatesAsync().ConfigureAwait(false);
+                    var updateResult = await services.AppUpdater
+                        .CheckForUpdateAsync(ignoreSkippedVersion: false, startupUpdateToken)
+                        .ConfigureAwait(false);
                     viewModel.ApplyUpdateCheckResult(updateResult);
+                    viewModel.SettingsPage?.ApplyUpdateCheckResult(updateResult);
                 }
                 catch
                 {
                 }
-            });
+            }, startupUpdateToken);
         }
         catch (Exception ex)
         {
@@ -605,6 +626,7 @@ public partial class App : Application
         }
 
         _shutdownStarted = true;
+        _startupUpdateCts?.Cancel();
         _telemetryTimer?.Stop();
         foreach (var openWindow in _openPhoneWindows.Values.ToArray())
         {
@@ -642,6 +664,8 @@ public partial class App : Application
                 _viewModel.Dispose();
             }
 
+            _startupUpdateCts?.Dispose();
+            _startupUpdateCts = null;
             _shutdownCompleted = true;
             await Dispatcher.UIThread.InvokeAsync(() => desktop.Shutdown());
         }

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Versioning;
 
 namespace ManagerProfile.Desktop.ViewModels;
 
@@ -11,7 +12,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public const string ThemeSettingKey = "ui.theme";
 
     private readonly IAppSettingsRepository _settingsRepository;
+    private readonly IAppUpdateService? _appUpdateService;
     private readonly Action<Action> _dispatchToUi;
+    private AppUpdateInfo? _latestUpdateInfo;
+    private string _dismissedBannerVersion = string.Empty;
 
     public MainWindowViewModel(
         string databasePath,
@@ -23,7 +27,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         SettingsViewModel? settingsViewModel = null,
         Action<Action>? dispatchToUi = null,
         AutomationViewModel? automationViewModel = null,
-        CloudPhonesViewModel? cloudPhonesViewModel = null)
+        CloudPhonesViewModel? cloudPhonesViewModel = null,
+        IAppUpdateService? appUpdateService = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         ArgumentNullException.ThrowIfNull(dashboard);
@@ -31,6 +36,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         DatabasePath = databasePath;
         PlatformName = platformName;
         _settingsRepository = settingsRepository;
+        _appUpdateService = appUpdateService;
         Dashboard = dashboard;
         CloudPhonesPage = cloudPhonesViewModel;
         ProxiesPage = proxiesViewModel;
@@ -38,6 +44,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         AutomationPage = automationViewModel;
         SettingsPage = settingsViewModel;
         _dispatchToUi = dispatchToUi ?? (action => action());
+        _currentAppVersion = appUpdateService?.GetCurrentVersion()
+            ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+            ?? "1.0.0";
 
         if (CloudPhonesPage is not null)
         {
@@ -133,36 +142,118 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UpdateBadgeText))]
+    [NotifyPropertyChangedFor(nameof(UpdateBannerMessage))]
     private bool _hasAvailableUpdate;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UpdateBadgeText))]
+    [NotifyPropertyChangedFor(nameof(UpdateBannerMessage))]
     private string _availableUpdateVersion = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateBannerMessage))]
+    private string _currentAppVersion = "1.0.0";
+
+    [ObservableProperty]
+    private bool _isUpdateBannerVisible;
 
     public string UpdateBadgeText => string.IsNullOrWhiteSpace(AvailableUpdateVersion)
         ? "Có bản cập nhật mới"
         : $"Có bản mới v{AvailableUpdateVersion}";
+
+    public string UpdateBannerMessage => string.IsNullOrWhiteSpace(AvailableUpdateVersion)
+        ? "Đã có phiên bản mới ManagerProfile"
+        : $"Đã có phiên bản mới ManagerProfile v{AvailableUpdateVersion} (hiện tại v{CurrentAppVersion})";
 
     public void ApplyUpdateCheckResult(AppUpdateCheckResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         _dispatchToUi(() =>
         {
-            if (result.Success && result.IsUpdateAvailable && !string.IsNullOrWhiteSpace(result.LatestVersion))
+            if (!result.Succeeded)
             {
-                AvailableUpdateVersion = result.LatestVersion.TrimStart('v', 'V');
-                HasAvailableUpdate = true;
+                return;
             }
-            else if (result.Success)
+
+            if (result.UpdateInfo is { IsUpdateAvailable: true } info &&
+                !result.IsSkipped &&
+                !string.IsNullOrWhiteSpace(info.LatestVersion))
             {
+                var normalizedLatest = AppVersionComparer.Normalize(info.LatestVersion);
+                var normalizedCurrent = AppVersionComparer.Normalize(info.CurrentVersion);
+                _latestUpdateInfo = info;
+                if (!string.IsNullOrWhiteSpace(normalizedCurrent))
+                {
+                    CurrentAppVersion = normalizedCurrent;
+                }
+
+                AvailableUpdateVersion = string.IsNullOrWhiteSpace(normalizedLatest)
+                    ? info.LatestVersion.TrimStart('v', 'V')
+                    : normalizedLatest;
+                HasAvailableUpdate = true;
+                IsUpdateBannerVisible = !AppVersionComparer.IsSameVersion(_dismissedBannerVersion, AvailableUpdateVersion);
+            }
+            else
+            {
+                _latestUpdateInfo = null;
                 AvailableUpdateVersion = string.Empty;
                 HasAvailableUpdate = false;
+                IsUpdateBannerVisible = false;
             }
         });
     }
 
     [RelayCommand]
     public void OpenUpdates() => NavigateTo(NavigationSection.Settings);
+
+    [RelayCommand]
+    public async Task OpenAndDownloadUpdateAsync()
+    {
+        var pendingInfo = _latestUpdateInfo;
+        NavigateTo(NavigationSection.Settings);
+        if (SettingsPage is not null)
+        {
+            await SettingsPage.StartDownloadIfNeededAsync(pendingInfo).ConfigureAwait(false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task SkipAvailableUpdateAsync()
+    {
+        var version = AvailableUpdateVersion;
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return;
+        }
+
+        if (_appUpdateService is not null)
+        {
+            try
+            {
+                await _appUpdateService.SkipVersionAsync(version).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Non-fatal UI fallback: still hide locally in current session.
+            }
+        }
+
+        _dispatchToUi(() =>
+        {
+            _latestUpdateInfo = null;
+            AvailableUpdateVersion = string.Empty;
+            HasAvailableUpdate = false;
+            IsUpdateBannerVisible = false;
+            SettingsPage?.ClearSkippedUpdate(version);
+        });
+    }
+
+    [RelayCommand]
+    public void DismissUpdateBanner()
+    {
+        _dismissedBannerVersion = AvailableUpdateVersion;
+        IsUpdateBannerVisible = false;
+    }
 
     public bool IsProfilesSelected => SelectedSection == NavigationSection.Profiles;
     public bool IsCloudPhonesSelected => SelectedSection == NavigationSection.CloudPhones;
