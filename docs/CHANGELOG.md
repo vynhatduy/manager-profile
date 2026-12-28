@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`docs/system-documentation-suite` (2026-12-28):** Bổ sung trọn bộ 5 tài liệu hệ thống tiếng Việt trong `docs/`, đối chiếu trực tiếp 100% từ mã nguồn hiện hành (không thay đổi logic ứng dụng):
+  - `docs/API_REFERENCE.md`: chuẩn kết nối loopback/API key/JSON `snake_case`/enum, bảng mã HTTP, 9 endpoint Browser (`/api/v1/health`, `/api/v1/profiles/*`), 15 endpoint Cloud Phone (`/api/v1/phones/*`), và code mẫu Python/Node.js (Playwright, Puppeteer, ADB/Appium).
+  - `docs/USER_GUIDE.vi.md`: hướng dẫn cài đặt Linux (`.AppImage`, `.tar.gz`) & Windows (`Setup.exe`, `Portable.zip`), `First-Run Setup`, quản lý Browser/RAM/Proxy/Cookie/Extension/Window Sync/Cloud Sync/Automation & Box Cloud Phone (11 Bootstrap Apps, `VirtualPhoneScreenWindow`, `scrcpy`).
+  - `docs/MAINTENANCE_AND_OPS.md`: cây thư mục lưu trữ thực tế, bảng SQLite migrations `V001`–`V007`, sao lưu/khôi phục, danh sách đầy đủ khóa `AppSettings`, vận hành Linux Redroid Docker (`build-redroid-arm.sh`, dọn `mp-redroid-*`, zRAM/KSM) và bảng xử lý sự cố (kèm `CrashLogger`).
+  - `docs/ARCHITECTURE_AND_DEV.md`: sơ đồ ASCII Modular Monolith 9 project, luồng lõi Start/Stop Browser, Cloud Phone và Cloud Sync, hướng dẫn mở rộng `IPhoneProvider`/`ICloudStorageProvider`, quy trình build/test offline trong Docker và các quy chuẩn Avalonia (`ZERO_HARDCODED_COLORS`, `AppIcon`, compiled bindings).
+  - `docs/RELEASE_GUIDE.md`: quy trình nâng phiên bản (`Directory.Build.props`, `CHANGELOG.md`), đóng gói cục bộ qua Docker (`package-all.sh`), script từng nền tảng, workflow `.github/workflows/release.yml`, kiểm chứng `SHA256SUMS.txt` và checklist nghiệm thu trước khi gắn tag.
+  - Cập nhật `README.vi.md`: bổ sung bảng mục lục **Tài liệu Hệ thống (`docs/`)** dẫn link tới cả 5 tài liệu mới và `docs/CHANGELOG.md`.
+
 - **`chore/release-packaging-linux-windows` (2026-12-25):** Hoàn thiện hệ thống đóng gói tự động & CI/CD phát hành cho **Linux (`linux-x64`)** và **Windows (`win-x64`)** chuẩn hóa phiên bản **`v1.0.0`**.
   - **Chuẩn hóa siêu dữ liệu build (`Directory.Build.props`, `ManagerProfile.Desktop.csproj`, `ManagerProfile.Node.csproj`):**
     - Nâng đồng bộ `<Version>1.0.0</Version>`, thêm `<Product>ManagerProfile</Product>`, `<Company>`, `<Authors>`, `<AssemblyTitle>` (`$(MSBuildProjectName)` mặc định; override thành `ManagerProfile` cho Desktop và `ManagerProfile Node` cho Node).

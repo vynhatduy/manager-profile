@@ -138,10 +138,22 @@ Kết quả xuất tại `dist/release/`:
 
 ---
 
+## Tài liệu Hệ thống (`docs/`)
+
+| Tài liệu | Nội dung chính |
+| :--- | :--- |
+| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Tài liệu kết nối & tích hợp Local REST API (`/api/v1/health`, `/api/v1/profiles/*`, `/api/v1/phones/*`), enum hợp lệ, mã lỗi HTTP và code mẫu Python/Node.js (Playwright, Puppeteer, ADB/Appium). |
+| [docs/USER_GUIDE.vi.md](docs/USER_GUIDE.vi.md) | Hướng dẫn cài đặt Linux/Windows, First-Run Setup, sử dụng Antidetect Browser, tối ưu RAM, Proxy/Cookie/Extension, Cloud Sync, Automation & Box Cloud Phone. |
+| [docs/MAINTENANCE_AND_OPS.md](docs/MAINTENANCE_AND_OPS.md) | Sơ đồ lưu trữ thực tế, lịch sử migration SQLite `V001`–`V007`, sao lưu/khôi phục, khóa `AppSettings`, vận hành Redroid Docker/ARM/zRAM/KSM và bảng xử lý sự cố. |
+| [docs/ARCHITECTURE_AND_DEV.md](docs/ARCHITECTURE_AND_DEV.md) | Kiến trúc Modular Monolith 9 project, các luồng lõi, hướng dẫn mở rộng `IPhoneProvider`/`ICloudStorageProvider`, quy trình build/test Docker và chuẩn giao diện Avalonia. |
+| [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md) | Quy trình tăng phiên bản, đóng gói Linux/Windows qua Docker & script riêng lẻ, phát hành tự động GitHub Actions (`v*`) và kiểm chứng `SHA256SUMS.txt`. |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Lịch sử thay đổi, tính năng mới và bản sửa lỗi theo chuẩn Keep a Changelog. |
+
+---
+
 ## Tài liệu & Giấy phép
 
 - [English README](README.md)
 - [Quy tắc kỹ thuật (`AGENTS.md`)](AGENTS.md)
-- [Changelog (`docs/CHANGELOG.md`)](docs/CHANGELOG.md)
 - [Đặc tả tổng thể (`docs/project_spec_master_prompt.md`)](docs/project_spec_master_prompt.md)
 - Phát hành theo giấy phép **Apache License 2.0** — xem [LICENSE](LICENSE).
