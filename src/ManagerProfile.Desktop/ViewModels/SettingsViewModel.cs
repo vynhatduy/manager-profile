@@ -20,6 +20,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public const string UpdateAutoCheckEnabledKey = UpdateSettings.AutoCheckEnabledSettingKey;
     public const string UpdateFeedUrlKey = UpdateSettings.FeedUrlSettingKey;
     public const string UpdateIncludePrereleaseKey = UpdateSettings.IncludePrereleaseSettingKey;
+    public const string UpdateAutoApplyAfterDownloadKey = UpdateSettings.AutoApplyAfterDownloadSettingKey;
     public const string ThemeKey = "ui.theme";
     public const string ProfilesDirKey = "storage.profiles_dir";
     public const string CoresDirKey = "storage.cores_dir";
@@ -186,6 +187,19 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _lastFullDiagnosticsReport = string.Empty;
 
     // Synchronized pass-throughs backed by UpdateState (Single Source of Truth)
+    public bool AutoApplyAfterDownload
+    {
+        get => UpdateState.AutoApplyAfterDownload;
+        set
+        {
+            if (UpdateState.AutoApplyAfterDownload != value)
+            {
+                UpdateState.AutoApplyAfterDownload = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public string CurrentAppVersion => UpdateState.CurrentAppVersion;
     public string LatestAppVersion => UpdateState.LatestAppVersion;
     public string LastCheckedDisplayText => UpdateState.LastCheckedDisplayText;
@@ -270,6 +284,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(AppUpdateStateViewModel.CurrentAppVersion): OnPropertyChanged(nameof(CurrentAppVersion)); break;
+            case nameof(AppUpdateStateViewModel.AutoApplyAfterDownload): OnPropertyChanged(nameof(AutoApplyAfterDownload)); break;
             case nameof(AppUpdateStateViewModel.LatestAppVersion): OnPropertyChanged(nameof(LatestAppVersion)); break;
             case nameof(AppUpdateStateViewModel.LastCheckedDisplayText): OnPropertyChanged(nameof(LastCheckedDisplayText)); break;
             case nameof(AppUpdateStateViewModel.HasUpdateAvailable): OnPropertyChanged(nameof(HasUpdateAvailable)); break;
@@ -754,6 +769,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
 
         var updateIncludePrereleaseRaw = await _settingsRepository.GetAsync(UpdateIncludePrereleaseKey, cancellationToken).ConfigureAwait(false);
+        var updateAutoApplyRaw = await _settingsRepository.GetAsync(UpdateAutoApplyAfterDownloadKey, cancellationToken).ConfigureAwait(false);
         var updateFeedUrlRaw = await _settingsRepository.GetAsync(UpdateFeedUrlKey, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(updateFeedUrlRaw))
         {
@@ -786,6 +802,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             TrashRetentionDays = TrashSettings.ParseRetentionDays(trashRetentionRaw);
             AutoCheckUpdatesEnabled = !string.Equals(updateAutoCheckRaw, "false", StringComparison.OrdinalIgnoreCase);
             IncludePrereleaseUpdates = string.Equals(updateIncludePrereleaseRaw, "true", StringComparison.OrdinalIgnoreCase);
+            AutoApplyAfterDownload = !string.Equals(updateAutoApplyRaw, "false", StringComparison.OrdinalIgnoreCase);
             UpdateFeedUrl = string.IsNullOrWhiteSpace(updateFeedUrlRaw) ? UpdateSettings.DefaultFeedUrl : updateFeedUrlRaw.Trim();
             if (!string.IsNullOrWhiteSpace(lastCheckedRaw) &&
                 DateTimeOffset.TryParse(lastCheckedRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedLastChecked))
@@ -935,6 +952,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         await _settingsRepository.SetAsync(TrashRetentionDaysKey, clampedRetention.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await _settingsRepository.SetAsync(UpdateAutoCheckEnabledKey, AutoCheckUpdatesEnabled ? "true" : "false").ConfigureAwait(false);
         await _settingsRepository.SetAsync(UpdateIncludePrereleaseKey, IncludePrereleaseUpdates ? "true" : "false").ConfigureAwait(false);
+        await _settingsRepository.SetAsync(UpdateAutoApplyAfterDownloadKey, AutoApplyAfterDownload ? "true" : "false").ConfigureAwait(false);
         await _settingsRepository.SetAsync(UpdateFeedUrlKey, string.IsNullOrWhiteSpace(UpdateFeedUrl) ? UpdateSettings.DefaultFeedUrl : UpdateFeedUrl.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);

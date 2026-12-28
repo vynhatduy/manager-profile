@@ -7,9 +7,11 @@ public static class UpdateSettings
     public const string SkippedVersionSettingKey = "update.skipped_version";
     public const string LastCheckedUtcSettingKey = "update.last_checked_utc";
     public const string IncludePrereleaseSettingKey = "update.include_prerelease";
+    public const string AutoApplyAfterDownloadSettingKey = "update.auto_apply_after_download";
 
     public const string DefaultAutoCheckEnabled = "true";
     public const string DefaultIncludePrerelease = "false";
+    public const string DefaultAutoApplyAfterDownload = "true";
     public const string DefaultGitHubRepo = "vynhatduy/manager-profile";
     public const string DefaultFeedUrl = "https://api.github.com/repos/vynhatduy/manager-profile/releases/latest";
 

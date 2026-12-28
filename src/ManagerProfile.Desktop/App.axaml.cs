@@ -604,6 +604,11 @@ public partial class App : Application
                         return;
                     }
 
+                    var autoApplyRaw = await services.AppSettings
+                        .GetAsync(UpdateSettings.AutoApplyAfterDownloadSettingKey, startupUpdateToken)
+                        .ConfigureAwait(false);
+                    viewModel.UpdateState.AutoApplyAfterDownload = !string.Equals(autoApplyRaw, "false", StringComparison.OrdinalIgnoreCase);
+
                     var updateResult = await services.AppUpdater
                         .CheckForUpdateAsync(ignoreSkippedVersion: false, startupUpdateToken)
                         .ConfigureAwait(false);

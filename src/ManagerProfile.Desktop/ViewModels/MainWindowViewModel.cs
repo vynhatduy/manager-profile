@@ -149,7 +149,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateState.ApplyCheckResult(result);
 
     [RelayCommand]
-    public void OpenUpdates() => NavigateTo(NavigationSection.Settings);
+    public Task OpenUpdatesAsync()
+    {
+        if (UpdateState.IsReadyToRestart)
+        {
+            return UpdateState.ApplyUpdateAndRestartAsync();
+        }
+
+        NavigateTo(NavigationSection.Settings);
+        return Task.CompletedTask;
+    }
 
     [RelayCommand]
     public Task OpenAndDownloadUpdateAsync() => UpdateState.StartDownloadFromBannerAsync();
@@ -182,6 +191,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             case nameof(AppUpdateStateViewModel.CurrentAppVersion):
                 OnPropertyChanged(nameof(CurrentAppVersion));
                 break;
+            case nameof(AppUpdateStateViewModel.CurrentVersionBadge):
+                OnPropertyChanged(nameof(AppVersionBadge));
+                break;
         }
     }
 
@@ -198,10 +210,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string PhonesStatsText => $"{RunningPhoneCount}/{TotalPhoneCount}";
     public double SidebarWidth => IsSidebarCollapsed ? 64 : 220;
 
-    public string AppVersionBadge => FormatVersionBadge(Assembly.GetExecutingAssembly().GetName().Version);
-
-    internal static string FormatVersionBadge(Version? version) =>
-        version is null ? "v1.0" : $"v{version.Major}.{version.Minor}";
+    public string AppVersionBadge => UpdateState.CurrentVersionBadge;
     public string SidebarCollapseIconPath => IsSidebarCollapsed ? AppIconCatalog.ChevronRight : AppIconCatalog.ChevronLeft;
     public string SidebarCollapseTooltip => IsSidebarCollapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng";
 
@@ -331,8 +340,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             }
 
             StatusMessage = string.IsNullOrWhiteSpace(apiError)
-                ? $"Sẵn sàng • SQLite v{schemaVersion} • {PlatformName}"
-                : $"Sẵn sàng (lỗi API: {apiError}) • SQLite v{schemaVersion}";
+                ? $"Sẵn sàng • ManagerProfile {AppVersionBadge} • SQLite v{schemaVersion} • {PlatformName}"
+                : $"Sẵn sàng (lỗi API: {apiError}) • ManagerProfile {AppVersionBadge} • SQLite v{schemaVersion}";
         });
     }
 
