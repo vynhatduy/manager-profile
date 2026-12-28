@@ -179,6 +179,14 @@ public partial class App : Application
                     return true;
                 });
 
+            var updateState = new AppUpdateStateViewModel(
+                updateService: services.AppUpdater,
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                openUrlAction: OpenExternalHttpUrl,
+                openFolderAction: OpenFolderInOsExplorer,
+                requestAppShutdownAction: () => Dispatcher.UIThread.Post(() => desktop.Shutdown()),
+                runningWorkloadCountProvider: () => (services.BrowserLauncher.ActiveSessions.Count, cloudPhonesVm?.RunningCount ?? 0));
+
             var settingsVm = new SettingsViewModel(
                 services.AppSettings,
                 services.ProfileStorageOptions.ProfilesRootDirectory,
@@ -210,10 +218,10 @@ public partial class App : Application
                 updateService: services.AppUpdater,
                 apiStatusProvider: () => viewModel?.ApiStatusText ?? "—",
                 openUrlAction: OpenExternalHttpUrl,
-                onUpdateCheckCompleted: result => viewModel?.ApplyUpdateCheckResult(result),
                 openFolderAction: OpenFolderInOsExplorer,
                 requestAppShutdownAction: () => Dispatcher.UIThread.Post(() => desktop.Shutdown()),
-                runningWorkloadCountProvider: () => (services.BrowserLauncher.ActiveSessions.Count, cloudPhonesVm?.RunningCount ?? 0));
+                runningWorkloadCountProvider: () => (services.BrowserLauncher.ActiveSessions.Count, cloudPhonesVm?.RunningCount ?? 0),
+                updateState: updateState);
 
             cloudPhonesVm = new CloudPhonesViewModel(
                 services.PhoneManager,
@@ -256,7 +264,8 @@ public partial class App : Application
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 automationViewModel: automationVm,
                 cloudPhonesViewModel: cloudPhonesVm,
-                appUpdateService: services.AppUpdater);
+                appUpdateService: services.AppUpdater,
+                updateState: updateState);
 
             viewModel.ThemeChanged += OnThemeChanged;
 
@@ -598,8 +607,7 @@ public partial class App : Application
                     var updateResult = await services.AppUpdater
                         .CheckForUpdateAsync(ignoreSkippedVersion: false, startupUpdateToken)
                         .ConfigureAwait(false);
-                    viewModel.ApplyUpdateCheckResult(updateResult);
-                    viewModel.SettingsPage?.ApplyUpdateCheckResult(updateResult);
+                    viewModel.UpdateState.ApplyCheckResult(updateResult);
                 }
                 catch
                 {
