@@ -2,6 +2,8 @@
 
 [English](README.md) | **Tiếng Việt**
 
+🌐 **Trang giới thiệu & Tài liệu (English / Tiếng Việt):** [https://vynhatduy.github.io/manager-profile/](https://vynhatduy.github.io/manager-profile/)
+
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
 [![Avalonia UI](https://img.shields.io/badge/Avalonia%20UI-11.3.11-8B44AC)](https://avaloniaui.net/)
 [![SQLite](https://img.shields.io/badge/SQLite-Microsoft.Data.Sqlite%208.0-003B57)](https://learn.microsoft.com/dotnet/standard/data/sqlite/)
