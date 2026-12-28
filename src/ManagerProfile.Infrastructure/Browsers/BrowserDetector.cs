@@ -22,6 +22,8 @@ public sealed class BrowserDetector : IBrowserDetector
     private readonly PlatformKind _platform;
     private readonly IFileSystemProbe _fileSystemProbe;
     private readonly IBrowserVersionReader _versionReader;
+    private readonly IWindowsRegistryProbe? _registryProbe;
+    private readonly CoreManagerOptions? _coreManagerOptions;
     private readonly IAppSettingsRepository _settingsRepository;
     private readonly IBrowserCoreRepository _coreRepository;
 
@@ -30,7 +32,9 @@ public sealed class BrowserDetector : IBrowserDetector
         IBrowserCoreRepository coreRepository,
         IFileSystemProbe? fileSystemProbe = null,
         IBrowserVersionReader? versionReader = null,
-        PlatformKind? platform = null)
+        PlatformKind? platform = null,
+        IWindowsRegistryProbe? registryProbe = null,
+        CoreManagerOptions? coreManagerOptions = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         ArgumentNullException.ThrowIfNull(coreRepository);
@@ -40,6 +44,8 @@ public sealed class BrowserDetector : IBrowserDetector
         _fileSystemProbe = fileSystemProbe ?? new SystemFileSystemProbe();
         _versionReader = versionReader ?? new ProcessBrowserVersionReader();
         _platform = platform ?? CurrentPlatform.Kind;
+        _registryProbe = registryProbe;
+        _coreManagerOptions = coreManagerOptions;
     }
 
     public static string GetManualPathSettingKey(BrowserEngineType engineType) =>
@@ -97,7 +103,7 @@ public sealed class BrowserDetector : IBrowserDetector
                 Message: message);
         }
 
-        var candidates = DefaultBrowserPaths.GetCandidatePaths(_platform, engineType, _fileSystemProbe);
+        var candidates = DefaultBrowserPaths.GetCandidatePaths(_platform, engineType, _fileSystemProbe, _registryProbe);
         foreach (var candidate in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -112,6 +118,36 @@ public sealed class BrowserDetector : IBrowserDetector
                     Version: version,
                     IsCustomPath: false,
                     Source: "Auto");
+            }
+        }
+
+        // Fallback: scan configured storage.cores_dir for extracted binaries belonging strictly to this engine.
+        if (_coreManagerOptions is not null)
+        {
+            var coresMatches = BrowserDownloadCacheHelper.FindCoreDirectoryMatches(
+                _coreManagerOptions.CoresDirectory,
+                engineType,
+                _fileSystemProbe);
+            foreach (var match in coresMatches)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_fileSystemProbe.FileExists(match.ExecutablePath) && _fileSystemProbe.IsExecutable(match.ExecutablePath))
+                {
+                    var version = await ReadVersionSafelyAsync(match.ExecutablePath, cancellationToken).ConfigureAwait(false);
+                    if (string.Equals(version, UnknownVersion, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(match.Version))
+                    {
+                        version = match.Version;
+                    }
+
+                    return new BrowserDetectionResult(
+                        engineType,
+                        displayName,
+                        IsFound: true,
+                        ExecutablePath: match.ExecutablePath,
+                        Version: version,
+                        IsCustomPath: false,
+                        Source: "CoresDir");
+                }
             }
         }
 
@@ -174,6 +210,52 @@ public sealed class BrowserDetector : IBrowserDetector
             if (detection.IsFound && !string.IsNullOrWhiteSpace(detection.ExecutablePath))
             {
                 var version = string.IsNullOrWhiteSpace(detection.Version) ? UnknownVersion : detection.Version;
+                if (string.Equals(detection.Source, "CoresDir", StringComparison.Ordinal))
+                {
+                    // Keep cores_dir binaries registered as portable cores (never marked IsSystemBrowser)
+                    // so uninstall/isolation rules stay consistent.
+                    var fullExe = Path.GetFullPath(detection.ExecutablePath);
+                    var pathComp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                    var existingPortable = existingAll.FirstOrDefault(c =>
+                        !c.IsSystemBrowser &&
+                        c.EngineType == detection.EngineType &&
+                        string.Equals(Path.GetFullPath(c.ExecutablePath), fullExe, pathComp));
+                    var installDir = _coreManagerOptions is not null
+                        ? FindContainingCoreDirectory(_coreManagerOptions.CoresDirectory, fullExe)
+                        : Path.GetDirectoryName(fullExe);
+
+                    if (existingPortable is not null)
+                    {
+                        existingPortable.Name = detection.DisplayName;
+                        existingPortable.Version = version;
+                        existingPortable.ExecutablePath = fullExe;
+                        existingPortable.InstallDirectory = installDir ?? existingPortable.InstallDirectory;
+                        existingPortable.IsInstalled = true;
+                        await _coreRepository.UpdateAsync(existingPortable, cancellationToken).ConfigureAwait(false);
+                        synced.Add(existingPortable);
+                    }
+                    else
+                    {
+                        var hasDefault = await _coreRepository
+                            .GetDefaultAsync(detection.EngineType, cancellationToken)
+                            .ConfigureAwait(false) is not null;
+                        var createdPortable = await _coreRepository.CreateAsync(new BrowserCore
+                        {
+                            Name = detection.DisplayName,
+                            EngineType = detection.EngineType,
+                            Version = version,
+                            ExecutablePath = fullExe,
+                            InstallDirectory = installDir,
+                            IsSystemBrowser = false,
+                            IsDefault = !hasDefault,
+                            IsInstalled = true,
+                        }, cancellationToken).ConfigureAwait(false);
+                        synced.Add(createdPortable);
+                    }
+
+                    continue;
+                }
+
                 if (existing is not null)
                 {
                     existing.Name = detection.DisplayName;
@@ -228,6 +310,31 @@ public sealed class BrowserDetector : IBrowserDetector
         {
             return UnknownVersion;
         }
+    }
+
+    private static string? FindContainingCoreDirectory(string coresDirectory, string executablePath)
+    {
+        if (string.IsNullOrWhiteSpace(coresDirectory) || string.IsNullOrWhiteSpace(executablePath))
+        {
+            return Path.GetDirectoryName(executablePath);
+        }
+
+        var fullRoot = Path.GetFullPath(coresDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = Path.GetDirectoryName(Path.GetFullPath(executablePath));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        while (!string.IsNullOrWhiteSpace(current))
+        {
+            var parent = Path.GetDirectoryName(current);
+            if (parent is not null && string.Equals(parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), fullRoot, comparison))
+            {
+                return current;
+            }
+
+            current = parent;
+        }
+
+        return Path.GetDirectoryName(executablePath);
     }
 
     private static void EnsureSystemEngine(BrowserEngineType engineType)

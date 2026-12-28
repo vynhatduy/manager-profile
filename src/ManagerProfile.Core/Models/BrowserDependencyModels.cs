@@ -15,6 +15,7 @@ public enum BrowserDependencyStage
     Cancelled = 7,
     Failed = 8,
     Launching = 9,
+    Installing = 10,
 }
 
 public enum BrowserDependencyPackageKind

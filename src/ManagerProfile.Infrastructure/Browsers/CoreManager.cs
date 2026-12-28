@@ -31,12 +31,14 @@ public sealed class CoreManager : ICoreManager
     private readonly HttpClient _httpClient;
     private readonly IFileSystemProbe _fileSystemProbe;
     private readonly CoreArchiveExtractor _archiveExtractor;
+    private readonly IReadOnlyList<string>? _legacyDownloadsDirectories;
 
     public CoreManager(
         CoreManagerOptions options,
         IBrowserCoreRepository coreRepository,
         HttpClient httpClient,
-        IFileSystemProbe? fileSystemProbe = null)
+        IFileSystemProbe? fileSystemProbe = null,
+        IReadOnlyList<string>? legacyDownloadsDirectories = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(coreRepository);
@@ -47,6 +49,7 @@ public sealed class CoreManager : ICoreManager
         _httpClient = httpClient;
         _fileSystemProbe = fileSystemProbe ?? new SystemFileSystemProbe();
         _archiveExtractor = new CoreArchiveExtractor(_fileSystemProbe);
+        _legacyDownloadsDirectories = legacyDownloadsDirectories;
     }
 
     public string CoresDirectory => _options.CoresDirectory;
@@ -80,18 +83,19 @@ public sealed class CoreManager : ICoreManager
             !c.IsSystemBrowser &&
             string.Equals(c.Version, package.Version.Trim(), StringComparison.OrdinalIgnoreCase));
 
-        var downloadsRoot = Path.Combine(CoresDirectory, ".downloads");
+        var downloadsRoot = BrowserDownloadCacheHelper.GetActiveDownloadsDirectory(CoresDirectory);
+        var legacyDownloadDirs = _legacyDownloadsDirectories ?? BrowserDownloadCacheHelper.GetLegacyDownloadDirectories(downloadsRoot);
         var tempRoot = Path.Combine(CoresDirectory, ".tmp");
         Directory.CreateDirectory(CoresDirectory);
         Directory.CreateDirectory(downloadsRoot);
         Directory.CreateDirectory(tempRoot);
 
         // 1. Orphan directory recovery: if a valid executable already exists inside targetDirectory
-        //    (e.g. previous run extracted cleanly before crashing prior to DB commit), re-register it
-        //    immediately with zero download and zero extraction.
-        if (existingSameVersion is null &&
-            Directory.Exists(targetDirectory) &&
-            TryResolveRelativeExecutablePath(targetDirectory, package.RelativeExecutablePath, out var recoveredRelExe))
+        //    (e.g. previous run extracted cleanly before crashing prior to DB commit, or DB was reset),
+        //    re-register it immediately with zero download and zero extraction.
+        if (Directory.Exists(targetDirectory) &&
+            (existingSameVersion is null || !existingSameVersion.IsInstalled || !_fileSystemProbe.FileExists(existingSameVersion.ExecutablePath)) &&
+            TryResolveRelativeExecutablePath(targetDirectory, package.RelativeExecutablePath, package.EngineType, out var recoveredRelExe))
         {
             var recoveredExe = Path.GetFullPath(Path.Combine(targetDirectory, recoveredRelExe));
             _fileSystemProbe.EnsureExecutable(recoveredExe);
@@ -101,20 +105,39 @@ public sealed class CoreManager : ICoreManager
                 .GetDefaultAsync(package.EngineType, cancellationToken)
                 .ConfigureAwait(false) is not null;
 
-            var recoveredCore = await _coreRepository.CreateAsync(new BrowserCore
+            BrowserCore recoveredCore;
+            if (existingSameVersion is not null)
             {
-                Name = package.Name.Trim(),
-                EngineType = package.EngineType,
-                Version = package.Version.Trim(),
-                ExecutablePath = recoveredExe,
-                InstallDirectory = targetDirectory,
-                ChecksumSha256 = string.IsNullOrWhiteSpace(package.ExpectedSha256)
-                    ? null
-                    : CorePathSafety.NormalizeSha256(package.ExpectedSha256),
-                IsSystemBrowser = false,
-                IsDefault = package.SetAsDefault || !hasDefaultRec,
-                IsInstalled = true,
-            }, cancellationToken).ConfigureAwait(false);
+                existingSameVersion.Name = package.Name.Trim();
+                existingSameVersion.ExecutablePath = recoveredExe;
+                existingSameVersion.InstallDirectory = targetDirectory;
+                existingSameVersion.IsInstalled = true;
+                existingSameVersion.IsSystemBrowser = false;
+                if (package.SetAsDefault || !hasDefaultRec)
+                {
+                    existingSameVersion.IsDefault = true;
+                }
+
+                await _coreRepository.UpdateAsync(existingSameVersion, cancellationToken).ConfigureAwait(false);
+                recoveredCore = existingSameVersion;
+            }
+            else
+            {
+                recoveredCore = await _coreRepository.CreateAsync(new BrowserCore
+                {
+                    Name = package.Name.Trim(),
+                    EngineType = package.EngineType,
+                    Version = package.Version.Trim(),
+                    ExecutablePath = recoveredExe,
+                    InstallDirectory = targetDirectory,
+                    ChecksumSha256 = string.IsNullOrWhiteSpace(package.ExpectedSha256)
+                        ? null
+                        : CorePathSafety.NormalizeSha256(package.ExpectedSha256),
+                    IsSystemBrowser = false,
+                    IsDefault = package.SetAsDefault || !hasDefaultRec,
+                    IsInstalled = true,
+                }, cancellationToken).ConfigureAwait(false);
+            }
 
             progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Completed, 0, null, 100.0, $"Recovered existing {recoveredCore.Name} {recoveredCore.Version}."));
             return recoveredCore;
@@ -127,19 +150,31 @@ public sealed class CoreManager : ICoreManager
 
         var operationId = Guid.NewGuid().ToString("N");
         var archiveExtension = CoreArchiveFormatDetector.GetFileExtension(format);
-        var cachedArchivePath = Path.Combine(downloadsRoot, $"{folderName}{archiveExtension}");
+        var archiveFileName = $"{folderName}{archiveExtension}";
+        var cachedArchivePath = Path.Combine(downloadsRoot, archiveFileName);
         var partArchivePath = $"{cachedArchivePath}.part";
         var tempExtractDirectory = Path.Combine(tempRoot, $"{operationId}-extract");
         string? backupDirectory = null;
+        string? archiveToExtract = null;
+        var deleteCachedOnCommit = false;
         var committed = false;
 
         try
         {
             string actualSha256;
-            if (await IsUsableCachedArchiveAsync(cachedArchivePath, package.ExpectedSha256, cancellationToken).ConfigureAwait(false))
+            var cachedMatch = await BrowserDownloadCacheHelper.FindExistingCachedFileAsync(
+                downloadsRoot,
+                legacyDownloadDirs,
+                [archiveFileName],
+                package.ExpectedSha256,
+                cancellationToken).ConfigureAwait(false);
+
+            if (cachedMatch is not null)
             {
                 progress?.Report(new CoreDownloadProgress(CoreDownloadStage.VerifyingChecksum, 0, null, null, "Using cached archive..."));
-                actualSha256 = await ComputeSha256HexAsync(cachedArchivePath, cancellationToken).ConfigureAwait(false);
+                archiveToExtract = cachedMatch.FilePath;
+                deleteCachedOnCommit = cachedMatch.IsInActiveDirectory;
+                actualSha256 = await ComputeSha256HexAsync(archiveToExtract, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -161,14 +196,16 @@ public sealed class CoreManager : ICoreManager
 
                 // Atomically promote verified .part download to persistent cache path.
                 File.Move(partArchivePath, cachedArchivePath, overwrite: true);
+                archiveToExtract = cachedArchivePath;
+                deleteCachedOnCommit = true;
             }
 
             progress?.Report(new CoreDownloadProgress(CoreDownloadStage.Extracting, 0, null, null, "Extracting archive..."));
             var extractedRoot = await _archiveExtractor
-                .ExtractAsync(cachedArchivePath, format, tempExtractDirectory, cancellationToken)
+                .ExtractAsync(archiveToExtract, format, tempExtractDirectory, cancellationToken)
                 .ConfigureAwait(false);
 
-            var relativeExecutable = ResolveRelativeExecutablePath(extractedRoot, package.RelativeExecutablePath);
+            var relativeExecutable = ResolveRelativeExecutablePath(extractedRoot, package.RelativeExecutablePath, package.EngineType);
             var stagedExecutable = Path.GetFullPath(Path.Combine(extractedRoot, relativeExecutable));
             _fileSystemProbe.EnsureExecutable(stagedExecutable);
             EnsureSiblingHelpersExecutable(stagedExecutable);
@@ -244,10 +281,10 @@ public sealed class CoreManager : ICoreManager
         finally
         {
             TryDeleteFile(partArchivePath);
-            if (committed)
+            if (committed && deleteCachedOnCommit && archiveToExtract is not null)
             {
                 // Delete cached archive ONLY after extraction and SQLite commit succeed.
-                TryDeleteFile(cachedArchivePath);
+                TryDeleteFile(archiveToExtract);
             }
 
             TryDeleteDirectory(tempExtractDirectory);
@@ -318,7 +355,8 @@ public sealed class CoreManager : ICoreManager
 
     public async Task<int> ReconcileInstalledCoresAsync(CancellationToken cancellationToken = default)
     {
-        var portableCores = await ListInstalledCoresAsync(cancellationToken).ConfigureAwait(false);
+        var allCores = (await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)).ToList();
+        var portableCores = allCores.Where(c => !c.IsSystemBrowser).ToList();
         var updatedCount = 0;
 
         foreach (var core in portableCores)
@@ -330,6 +368,53 @@ public sealed class CoreManager : ICoreManager
                 await _coreRepository.UpdateAsync(core, cancellationToken).ConfigureAwait(false);
                 updatedCount++;
             }
+        }
+
+        // Discover orphan extracted cores in CoresDirectory (e.g. after DB reset or copying cores/ from another machine).
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var discovered = BrowserDownloadCacheHelper.FindCoreDirectoryMatches(CoresDirectory, engineFilter: null, _fileSystemProbe);
+        foreach (var match in discovered)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _fileSystemProbe.EnsureExecutable(match.ExecutablePath);
+            EnsureSiblingHelpersExecutable(match.ExecutablePath);
+
+            var existing = portableCores.FirstOrDefault(c =>
+                (!string.IsNullOrWhiteSpace(c.InstallDirectory) &&
+                 string.Equals(Path.GetFullPath(c.InstallDirectory), match.InstallDirectory, pathComparison)) ||
+                string.Equals(Path.GetFullPath(c.ExecutablePath), match.ExecutablePath, pathComparison));
+
+            if (existing is not null)
+            {
+                if (!existing.IsInstalled ||
+                    !string.Equals(existing.ExecutablePath, match.ExecutablePath, pathComparison) ||
+                    string.IsNullOrWhiteSpace(existing.InstallDirectory))
+                {
+                    existing.ExecutablePath = match.ExecutablePath;
+                    existing.InstallDirectory = match.InstallDirectory;
+                    existing.IsInstalled = true;
+                    await _coreRepository.UpdateAsync(existing, cancellationToken).ConfigureAwait(false);
+                    updatedCount++;
+                }
+
+                continue;
+            }
+
+            var hasDefault = allCores.Any(c => c.EngineType == match.EngineType && c.IsInstalled && c.IsDefault);
+            var created = await _coreRepository.CreateAsync(new BrowserCore
+            {
+                Name = DefaultBrowserPaths.GetDisplayName(match.EngineType),
+                EngineType = match.EngineType,
+                Version = match.Version,
+                ExecutablePath = match.ExecutablePath,
+                InstallDirectory = match.InstallDirectory,
+                IsSystemBrowser = false,
+                IsDefault = !hasDefault,
+                IsInstalled = true,
+            }, cancellationToken).ConfigureAwait(false);
+            allCores.Add(created);
+            portableCores.Add(created);
+            updatedCount++;
         }
 
         return updatedCount;
@@ -378,43 +463,6 @@ public sealed class CoreManager : ICoreManager
         }
     }
 
-    private static async Task<bool> IsUsableCachedArchiveAsync(
-        string filePath,
-        string? expectedSha256,
-        CancellationToken cancellationToken)
-    {
-        if (!File.Exists(filePath))
-        {
-            return false;
-        }
-
-        var info = new FileInfo(filePath);
-        if (info.Length <= 0)
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(expectedSha256))
-        {
-            return true;
-        }
-
-        try
-        {
-            var expected = CorePathSafety.NormalizeSha256(expectedSha256);
-            var actual = await ComputeSha256HexAsync(filePath, cancellationToken).ConfigureAwait(false);
-            return string.Equals(expected, actual, StringComparison.Ordinal);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     private void EnsureSiblingHelpersExecutable(string executablePath)
     {
         var dir = Path.GetDirectoryName(executablePath);
@@ -442,14 +490,15 @@ public sealed class CoreManager : ICoreManager
         }
     }
 
-    private static bool TryResolveRelativeExecutablePath(
+    private bool TryResolveRelativeExecutablePath(
         string extractedRoot,
         string? requestedRelativePath,
+        BrowserEngineType? engineType,
         out string relativeExecutable)
     {
         try
         {
-            relativeExecutable = ResolveRelativeExecutablePath(extractedRoot, requestedRelativePath);
+            relativeExecutable = ResolveRelativeExecutablePath(extractedRoot, requestedRelativePath, engineType);
             return true;
         }
         catch
@@ -466,7 +515,10 @@ public sealed class CoreManager : ICoreManager
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    private static string ResolveRelativeExecutablePath(string extractedRoot, string? requestedRelativePath)
+    private string ResolveRelativeExecutablePath(
+        string extractedRoot,
+        string? requestedRelativePath,
+        BrowserEngineType? engineType = null)
     {
         if (!string.IsNullOrWhiteSpace(requestedRelativePath))
         {
@@ -494,6 +546,11 @@ public sealed class CoreManager : ICoreManager
             {
                 return normalized;
             }
+        }
+
+        if (BrowserDownloadCacheHelper.TryFindExecutableInDirectory(extractedRoot, engineType, _fileSystemProbe, out var nestedRel))
+        {
+            return nestedRel;
         }
 
         throw new FileNotFoundException($"Could not locate a supported browser executable inside extracted archive at '{extractedRoot}'.");

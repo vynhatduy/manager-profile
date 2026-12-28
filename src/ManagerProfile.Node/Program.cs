@@ -58,11 +58,11 @@ var phoneProviders = new SqlitePhoneProviderRepository(connectionFactory);
 var phoneProfiles = new SqlitePhoneProfileRepository(connectionFactory);
 
 using var httpClient = new HttpClient();
-var detector = new BrowserDetector(settings, cores);
 var configuredCoresDir = !string.IsNullOrWhiteSpace(config.CoresDir)
     ? config.CoresDir
     : await CoreManagerOptions.ResolveConfiguredCoresDirectoryAsync(settings, shutdownCts.Token).ConfigureAwait(false);
 var coreManagerOptions = new CoreManagerOptions(configuredCoresDir);
+var detector = new BrowserDetector(settings, cores, coreManagerOptions: coreManagerOptions);
 var coreManager = new CoreManager(coreManagerOptions, cores, httpClient);
 var storagePathProvider = new ProfileStoragePathProvider(config.ProfilesDir);
 var storage = new ProfileStorageService(storagePathProvider, profiles, extensions);
@@ -73,7 +73,8 @@ var dependencyService = new BrowserDependencyService(
     detector,
     cores,
     storage,
-    httpClient);
+    httpClient,
+    coreManagerOptions: coreManagerOptions);
 var fingerprint = new FingerprintGenerator();
 await using var proxyBridge = new LocalProxyBridge();
 var proxyChecker = new ProxyCheckerService(proxyBridge, proxies);

@@ -116,7 +116,9 @@ public partial class App : Application
                 vpnAutoConfigurator: services.VpnAutoConfigurator,
                 warpProvisioner: services.CloudflareWarpProvisioner,
                 vpnConfigParser: services.VpnConfigParser,
-                onVpnVaultChanged: () => proxiesVm is not null ? proxiesVm.LoadVpnsAsync() : Task.CompletedTask);
+                onVpnVaultChanged: () => proxiesVm is not null ? proxiesVm.LoadVpnsAsync() : Task.CompletedTask,
+                openFolderAction: OpenFolderInOsExplorer,
+                openSettingsAction: () => viewModel?.NavigateTo(NavigationSection.Settings));
 
             proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -221,7 +223,17 @@ public partial class App : Application
                 openFolderAction: OpenFolderInOsExplorer,
                 requestAppShutdownAction: () => Dispatcher.UIThread.Post(() => desktop.Shutdown()),
                 runningWorkloadCountProvider: () => (services.BrowserLauncher.ActiveSessions.Count, cloudPhonesVm?.RunningCount ?? 0),
-                updateState: updateState);
+                updateState: updateState,
+                browserDetector: services.BrowserDetector,
+                browserExecutablePicker: engine => PickFileAsync(
+                    mainWindow,
+                    $"Chọn file thực thi cho {ManagerProfile.Core.Models.BrowserCoreAvailabilityMessages.GetEngineDisplayName(engine)}",
+                    OperatingSystem.IsWindows()
+                        ? [
+                            new FilePickerFileType("Executable (*.exe)") { Patterns = ["*.exe"] },
+                            new FilePickerFileType("All Files (*.*)") { Patterns = ["*.*"] },
+                          ]
+                        : [new FilePickerFileType("All Files (*.*)") { Patterns = ["*.*"] }]));
 
             cloudPhonesVm = new CloudPhonesViewModel(
                 services.PhoneManager,

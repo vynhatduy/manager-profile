@@ -14,10 +14,37 @@ public static class DefaultBrowserPaths
         _ => engineType.ToString(),
     };
 
+    public static string? GetWindowsExecutableFileName(BrowserEngineType engineType) => engineType switch
+    {
+        BrowserEngineType.Chrome => "chrome.exe",
+        BrowserEngineType.Edge => "msedge.exe",
+        BrowserEngineType.Brave => "brave.exe",
+        BrowserEngineType.CocCoc => "browser.exe",
+        BrowserEngineType.PortableChromium => "chrome.exe",
+        _ => null,
+    };
+
+    public static IReadOnlyList<string> GetCandidateExecutableNames(BrowserEngineType engineType) => engineType switch
+    {
+        BrowserEngineType.Chrome => ["chrome.exe", "google-chrome", "google-chrome-stable", "chrome"],
+        BrowserEngineType.Edge => ["msedge.exe", "msedge", "microsoft-edge", "microsoft-edge-stable"],
+        BrowserEngineType.Brave => ["brave.exe", "brave", "brave-browser", "brave-browser-stable"],
+        BrowserEngineType.CocCoc => ["browser.exe", "coccoc-browser", "coccoc-browser-stable", "coccoc"],
+        BrowserEngineType.PortableChromium => ["chrome.exe", "chrome", "chromium", "chrome-wrapper"],
+        _ => ["chrome.exe", "chrome"],
+    };
+
     public static IReadOnlyList<string> GetCandidatePaths(
         PlatformKind platform,
         BrowserEngineType engineType,
-        IFileSystemProbe probe)
+        IFileSystemProbe probe) =>
+        GetCandidatePaths(platform, engineType, probe, registryProbe: null);
+
+    public static IReadOnlyList<string> GetCandidatePaths(
+        PlatformKind platform,
+        BrowserEngineType engineType,
+        IFileSystemProbe probe,
+        IWindowsRegistryProbe? registryProbe)
     {
         ArgumentNullException.ThrowIfNull(probe);
 
@@ -36,7 +63,7 @@ public static class DefaultBrowserPaths
         switch (platform)
         {
             case PlatformKind.Windows:
-                AddWindowsCandidates(engineType, probe, Add);
+                AddWindowsCandidates(engineType, probe, registryProbe, Add);
                 break;
             case PlatformKind.MacOS:
                 AddMacCandidates(engineType, probe, Add);
@@ -49,7 +76,11 @@ public static class DefaultBrowserPaths
         return candidates;
     }
 
-    private static void AddWindowsCandidates(BrowserEngineType engineType, IFileSystemProbe probe, Action<string?> add)
+    private static void AddWindowsCandidates(
+        BrowserEngineType engineType,
+        IFileSystemProbe probe,
+        IWindowsRegistryProbe? registryProbe,
+        Action<string?> add)
     {
         var relativePaths = engineType switch
         {
@@ -60,11 +91,30 @@ public static class DefaultBrowserPaths
             _ => Array.Empty<string>(),
         };
 
+        var localAppData = probe.GetEnvironmentVariable("LOCALAPPDATA");
+        if (string.IsNullOrWhiteSpace(localAppData))
+        {
+            var userProfile = probe.GetEnvironmentVariable("USERPROFILE");
+            if (!string.IsNullOrWhiteSpace(userProfile))
+            {
+                localAppData = CombineWindows(userProfile, @"AppData\Local");
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                var specialLocal = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (!string.IsNullOrWhiteSpace(specialLocal))
+                {
+                    localAppData = specialLocal;
+                }
+            }
+        }
+
         var roots = new[]
         {
             probe.GetEnvironmentVariable("ProgramFiles"),
             probe.GetEnvironmentVariable("ProgramFiles(x86)"),
-            probe.GetEnvironmentVariable("LOCALAPPDATA"),
+            probe.GetEnvironmentVariable("ProgramW6432"),
+            localAppData,
         };
 
         foreach (var root in roots)
@@ -77,6 +127,23 @@ public static class DefaultBrowserPaths
             foreach (var relative in relativePaths)
             {
                 add(CombineWindows(root, relative));
+            }
+        }
+
+        var exeName = GetWindowsExecutableFileName(engineType);
+        if (!string.IsNullOrWhiteSpace(exeName) && engineType != BrowserEngineType.PortableChromium)
+        {
+            var reg = registryProbe ?? SystemWindowsRegistryProbe.Instance;
+            try
+            {
+                foreach (var regCandidate in reg.GetAppPathExecutableCandidates(exeName))
+                {
+                    add(regCandidate);
+                }
+            }
+            catch
+            {
+                // Registry lookup must never break browser detection.
             }
         }
     }
