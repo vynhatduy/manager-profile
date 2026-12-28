@@ -35,7 +35,7 @@ jobs:
       version: ${{ steps.resolve_version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve and validate release version
         id: resolve_version
@@ -82,7 +82,7 @@ jobs:
     needs: test
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -126,7 +126,7 @@ jobs:
     needs: test
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
