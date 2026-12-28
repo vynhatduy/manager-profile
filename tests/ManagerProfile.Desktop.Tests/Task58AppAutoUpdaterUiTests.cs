@@ -16,7 +16,7 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
     public Task58AppAutoUpdaterUiTests() => Directory.CreateDirectory(_tempRoot);
 
     [Fact]
-    public async Task MainWindow_Banner_Shows_NavigatesAndDownloads_Dismisses_AndSkips()
+    public async Task BannerDownload_StartsImmediatelyWithoutTabSwitch_DeduplicatesDownloads_AndTracksBottomBarStates()
     {
         var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(_tempRoot, "banner.db")));
         try
@@ -31,61 +31,91 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
             var settingsRepo = new SqliteAppSettingsRepository(factory);
             var storage = new ProfileStorageService(new ProfileStoragePathProvider(Path.Combine(_tempRoot, "profiles")), profiles, extensions);
 
-            var updateInfo = new AppUpdateInfo(
-                CurrentVersion: "1.1.0",
-                LatestVersion: "1.2.0",
-                TagName: "v1.2.0",
-                ReleaseName: "ManagerProfile v1.2.0",
-                ReleaseNotes: "Improved speed and updater",
-                ReleasePageUrl: "https://github.com/vynhatduy/manager-profile/releases/tag/v1.2.0",
-                PublishedAtUtc: new DateTimeOffset(2026, 12, 28, 7, 0, 0, TimeSpan.Zero),
-                AssetName: "ManagerProfile-v1.2.0-linux-x64.AppImage",
-                DownloadUrl: "https://example.test/app.AppImage",
-                AssetSizeBytes: 2048,
-                ExpectedSha256: new string('a', 64),
-                PackageKind: AppUpdatePackageKind.LinuxAppImage,
-                IsUpdateAvailable: true);
-
+            var totalBytes = 10L * 1024 * 1024;
+            var updateInfo = CreateUpdateInfo("1.1.0", "1.2.0", totalBytes, AppUpdatePackageKind.LinuxAppImage);
+            var downloadedPath = Path.Combine(_tempRoot, "ManagerProfile-v1.2.0-linux-x64.AppImage");
             var fakeUpdater = new FakeUpdateService(
                 new AppUpdateCheckResult(true, updateInfo, false, null, DateTimeOffset.UtcNow),
-                Path.Combine(_tempRoot, "ManagerProfile-v1.2.0-linux-x64.AppImage"));
+                downloadedPath)
+            {
+                ManualProgressGate = true,
+            };
 
+            var updateState = new AppUpdateStateViewModel(fakeUpdater);
             using var dashboard = new ProfilesDashboardViewModel(
                 profiles, groups, tags, proxies, cores, extensions, storage, new StubLauncher());
             var settingsVm = new SettingsViewModel(
                 settingsRepo,
                 storage.ProfilesRootDirectory,
                 Path.Combine(_tempRoot, "cores"),
-                updateService: fakeUpdater);
+                updateService: fakeUpdater,
+                updateState: updateState);
             using var mainVm = new MainWindowViewModel(
                 "/tmp/t.db",
                 "Linux",
                 settingsRepo,
                 dashboard,
                 settingsViewModel: settingsVm,
-                appUpdateService: fakeUpdater);
+                updateState: updateState);
+
+            Assert.Same(mainVm.UpdateState, settingsVm.UpdateState);
+            Assert.False(updateState.IsBottomBarVisible);
 
             mainVm.ApplyUpdateCheckResult(fakeUpdater.CheckResult);
             Assert.True(mainVm.HasAvailableUpdate);
             Assert.True(mainVm.IsUpdateBannerVisible);
             Assert.Equal("Đã có phiên bản mới ManagerProfile v1.2.0 (hiện tại v1.1.0)", mainVm.UpdateBannerMessage);
 
-            // Dismiss hides banner while keeping sidebar badge visible
-            mainVm.DismissUpdateBannerCommand.Execute(null);
+            // Start download directly from banner: stays on Profiles tab, hides top banner, shows bottom bar.
+            var downloadTask1 = mainVm.OpenAndDownloadUpdateCommand.ExecuteAsync(null);
+            await fakeUpdater.DownloadEntered.Task;
+            Assert.Equal(NavigationSection.Profiles, mainVm.SelectedSection);
             Assert.False(mainVm.IsUpdateBannerVisible);
-            Assert.True(mainVm.HasAvailableUpdate);
+            Assert.True(updateState.IsBottomBarVisible);
+            Assert.True(updateState.IsDownloading);
+            Assert.True(updateState.CanCancelDownload);
+            Assert.Contains("Đang tải bản cập nhật v1.2.0", updateState.BottomBarMessage, StringComparison.Ordinal);
 
-            // Re-applying same version respects dismissal
-            mainVm.ApplyUpdateCheckResult(fakeUpdater.CheckResult);
-            Assert.False(mainVm.IsUpdateBannerVisible);
+            // Concurrent click from SettingsView must NOT start a second download.
+            var downloadTask2 = settingsVm.DownloadUpdateCommand.ExecuteAsync(null);
+            Assert.Equal(1, fakeUpdater.DownloadCallCount);
 
-            // OpenAndDownload navigates to Settings and triggers download
-            await mainVm.OpenAndDownloadUpdateCommand.ExecuteAsync(null);
-            Assert.Equal(NavigationSection.Settings, mainVm.SelectedSection);
+            // Report indeterminate download when TotalBytes <= 0.
+            fakeUpdater.EmitProgress(new AppUpdateDownloadProgress(512 * 1024, 0, 0, 1_500_000, AppUpdateDownloadStage.Downloading));
+            Assert.True(updateState.IsProgressIndeterminate);
+            Assert.Contains("MB", updateState.DownloadMetricsText, StringComparison.Ordinal);
+
+            // Report determinate download metrics.
+            fakeUpdater.EmitProgress(new AppUpdateDownloadProgress(totalBytes / 2, totalBytes, 50, 2_500_000, AppUpdateDownloadStage.Downloading));
+            Assert.False(updateState.IsProgressIndeterminate);
+            Assert.Equal(50d, settingsVm.DownloadProgressPercent);
+            Assert.Contains("50%", updateState.DownloadMetricsText, StringComparison.Ordinal);
+            Assert.Contains("5.0 / 10.0 MB", updateState.DownloadMetricsText, StringComparison.Ordinal);
+            Assert.Contains("MB/s", updateState.DownloadMetricsText, StringComparison.Ordinal);
+
+            // VerifyingChecksum disables Cancel and forces indeterminate ProgressBar.
+            fakeUpdater.EmitProgress(new AppUpdateDownloadProgress(totalBytes, totalBytes, 100, 0, AppUpdateDownloadStage.VerifyingChecksum));
+            Assert.True(updateState.IsVerifyingChecksum);
+            Assert.True(updateState.IsProgressIndeterminate);
+            Assert.False(updateState.CanCancelDownload);
+            Assert.Contains("SHA-256", updateState.BottomBarMessage, StringComparison.Ordinal);
+
+            // Complete -> Ready automatically exposes Restart button in both bottom bar and SettingsView.
+            fakeUpdater.CompleteDownload(new AppUpdateDownloadResult(true, false, downloadedPath, updateInfo.ExpectedSha256, null));
+            await Task.WhenAll(downloadTask1, downloadTask2);
+            Assert.True(updateState.IsReadyToRestart);
             Assert.True(settingsVm.HasDownloadedUpdate);
-            Assert.Equal(100d, settingsVm.DownloadProgressPercent);
+            Assert.Equal(100d, updateState.DownloadProgressPercent);
+            Assert.Equal("Khởi động lại & Cập nhật", updateState.RestartButtonText);
+            Assert.Contains("sẵn sàng khởi động lại để cập nhật", updateState.BottomBarMessage, StringComparison.Ordinal);
 
-            // Skip persists version and hides both banner and badge
+            // "Để sau" hides bottom bar while preserving Ready state in SettingsView.
+            updateState.DeferBottomBarCommand.Execute(null);
+            Assert.False(updateState.IsBottomBarVisible);
+            Assert.True(updateState.IsReadyToRestart);
+            Assert.True(settingsVm.HasDownloadedUpdate);
+
+            // Skip hides badge & banner and persists version.
             await mainVm.SkipAvailableUpdateCommand.ExecuteAsync(null);
             Assert.Equal("1.2.0", fakeUpdater.SkippedVersion);
             Assert.False(mainVm.HasAvailableUpdate);
@@ -99,44 +129,36 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
     }
 
     [Fact]
-    public async Task SettingsViewModel_Check_DownloadProgress_Cancel_RestartConfirm_AndSaveSettings()
+    public async Task RestartAndUpdate_GuardsDoubleClick_ConfirmsActiveSessions_AndHandlesManualInstall()
     {
-        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(_tempRoot, "settings.db")));
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(_tempRoot, "restart.db")));
         try
         {
             await new DatabaseMigrator(factory).InitializeAsync();
             var settingsRepo = new SqliteAppSettingsRepository(factory);
 
-            var updateInfo = new AppUpdateInfo(
-                CurrentVersion: "1.1.0",
-                LatestVersion: "1.3.0",
-                TagName: "v1.3.0",
-                ReleaseName: "v1.3.0",
-                ReleaseNotes: "Release notes line 1",
-                ReleasePageUrl: "https://example.test/v130",
-                PublishedAtUtc: DateTimeOffset.UtcNow,
-                AssetName: "ManagerProfile-v1.3.0-linux-x64.tar.gz",
-                DownloadUrl: "https://example.test/v130.tar.gz",
-                AssetSizeBytes: 10 * 1024 * 1024,
-                ExpectedSha256: new string('b', 64),
-                PackageKind: AppUpdatePackageKind.LinuxTarGz,
-                IsUpdateAvailable: true);
-
+            var updateInfo = CreateUpdateInfo("1.1.0", "1.3.0", 5 * 1024 * 1024, AppUpdatePackageKind.LinuxTarGz);
             var downloadedPath = Path.Combine(_tempRoot, "updates", "1.3.0", "ManagerProfile-v1.3.0-linux-x64.tar.gz");
             var fakeUpdater = new FakeUpdateService(
                 new AppUpdateCheckResult(true, updateInfo, false, null, DateTimeOffset.UtcNow),
                 downloadedPath);
 
-            var shutdownCalled = false;
+            var runningProfiles = 2;
+            var runningPhones = 1;
+            var shutdownCount = 0;
             string? openedFolder = null;
+            var updateState = new AppUpdateStateViewModel(
+                updateService: fakeUpdater,
+                openFolderAction: p => openedFolder = p,
+                requestAppShutdownAction: () => shutdownCount++,
+                runningWorkloadCountProvider: () => (runningProfiles, runningPhones));
+
             var vm = new SettingsViewModel(
                 settingsRepo,
                 Path.Combine(_tempRoot, "profiles"),
                 Path.Combine(_tempRoot, "cores"),
                 updateService: fakeUpdater,
-                openFolderAction: p => openedFolder = p,
-                requestAppShutdownAction: () => shutdownCalled = true,
-                runningWorkloadCountProvider: () => (2, 1));
+                updateState: updateState);
 
             await vm.LoadAsync();
             Assert.True(vm.AutoCheckUpdatesEnabled);
@@ -144,43 +166,55 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
             Assert.Equal(UpdateSettings.DefaultFeedUrl, vm.UpdateFeedUrl);
 
             await vm.CheckForUpdatesCommand.ExecuteAsync(null);
-            Assert.True(vm.HasUpdateAvailable);
-            Assert.Equal("Release notes line 1", vm.UpdateReleaseNotes);
-
-            // Download reports progress and finishes cleanly
             await vm.DownloadUpdateCommand.ExecuteAsync(null);
-            Assert.True(vm.HasDownloadedUpdate);
-            Assert.Equal(downloadedPath, vm.DownloadedFilePath);
-            Assert.Equal(100d, vm.DownloadProgressPercent);
+            Assert.True(updateState.IsReadyToRestart);
 
-            vm.OpenUpdateDownloadFolderCommand.Execute(null);
+            // 1. Active sessions trigger confirmation warning before shutdown.
+            await updateState.ApplyUpdateAndRestartCommand.ExecuteAsync(null);
+            Assert.True(updateState.IsPendingRestartConfirm);
+            Assert.Contains("2 hồ sơ trình duyệt", updateState.RestartWarningText, StringComparison.Ordinal);
+            Assert.Contains("1 Cloud Phone", updateState.RestartWarningText, StringComparison.Ordinal);
+            Assert.Equal(0, shutdownCount);
+
+            // 2. Confirm -> double-click guard keeps IsRestarting=true and ApplyCallCount==1.
+            fakeUpdater.HoldApply = true;
+            var applyTask1 = updateState.ApplyUpdateAndRestartCommand.ExecuteAsync(null);
+            await fakeUpdater.ApplyEntered.Task;
+            Assert.True(updateState.IsRestarting);
+            Assert.False(updateState.CanClickRestart);
+            Assert.Equal("Đang khởi động lại...", updateState.RestartButtonText);
+
+            var applyTask2 = updateState.ApplyUpdateAndRestartCommand.ExecuteAsync(null);
+            fakeUpdater.CompleteApply(new AppUpdateApplyResult(true, true, "Đang khởi động lại để cập nhật.", null));
+            await Task.WhenAll(applyTask1, applyTask2);
+            Assert.Equal(1, fakeUpdater.ApplyCallCount);
+            Assert.Equal(1, shutdownCount);
+            Assert.True(updateState.IsRestarting);
+
+            // 3. Manual install fallback (RequiresAppShutdown == false) keeps app open and exposes folder button.
+            var manualUpdater = new FakeUpdateService(
+                new AppUpdateCheckResult(true, updateInfo, false, null, DateTimeOffset.UtcNow),
+                downloadedPath)
+            {
+                ApplyResultOverride = new AppUpdateApplyResult(true, false, "Thư mục chỉ đọc — hãy mở thư mục tải về.", null),
+            };
+            var manualShutdownCount = 0;
+            var manualState = new AppUpdateStateViewModel(
+                updateService: manualUpdater,
+                openFolderAction: p => openedFolder = p,
+                requestAppShutdownAction: () => manualShutdownCount++,
+                runningWorkloadCountProvider: () => (0, 0));
+            manualState.ApplyCheckResult(manualUpdater.CheckResult);
+            await manualState.DownloadUpdateCommand.ExecuteAsync(null);
+            await manualState.ApplyUpdateAndRestartCommand.ExecuteAsync(null);
+            Assert.Equal(0, manualShutdownCount);
+            Assert.False(manualState.IsRestarting);
+            Assert.True(manualState.RequiresManualInstall);
+            Assert.Contains("Thư mục chỉ đọc", manualState.BottomBarMessage, StringComparison.Ordinal);
+            manualState.OpenDownloadFolderCommand.Execute(null);
             Assert.Equal(Path.GetDirectoryName(downloadedPath), openedFolder);
 
-            // First click warns about 2 profiles and 1 phone running
-            await vm.ApplyUpdateAndRestartCommand.ExecuteAsync(null);
-            Assert.True(vm.IsPendingRestartConfirm);
-            Assert.Contains("2 hồ sơ trình duyệt", vm.RestartWarningText, StringComparison.Ordinal);
-            Assert.Contains("1 Cloud Phone", vm.RestartWarningText, StringComparison.Ordinal);
-            Assert.False(shutdownCalled);
-
-            // Second click confirms and triggers shutdown
-            await vm.ApplyUpdateAndRestartCommand.ExecuteAsync(null);
-            Assert.False(vm.IsPendingRestartConfirm);
-            Assert.True(shutdownCalled);
-            Assert.Equal(1, fakeUpdater.ApplyCallCount);
-
-            // Cancel download path using CancelDownloadUpdateCommand -> CancellationToken
-            var cancelStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            fakeUpdater.WaitForCancelSignal = cancelStarted;
-            var cancelTask = vm.DownloadUpdateCommand.ExecuteAsync(null);
-            await cancelStarted.Task;
-            Assert.True(vm.IsDownloadingUpdate);
-            vm.CancelDownloadUpdateCommand.Execute(null);
-            await cancelTask;
-            Assert.False(vm.HasDownloadedUpdate);
-            Assert.Contains("hủy", vm.UpdateActionFeedback, StringComparison.OrdinalIgnoreCase);
-
-            // Save update settings persists update.* keys
+            // Save update settings persists update.* keys.
             vm.AutoCheckUpdatesEnabled = false;
             vm.IncludePrereleaseUpdates = true;
             vm.UpdateFeedUrl = "https://mirror.example.test/releases/latest";
@@ -196,7 +230,55 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
     }
 
     [Fact]
-    public void MainWindow_AndSettingsView_HaveZeroHardcodedColors_AndZeroPathIcons()
+    public async Task FailedAndCancelledDownloads_ShowVietnameseReason_AllowRetry_AndDismissCleanly()
+    {
+        var updateInfo = CreateUpdateInfo("1.1.0", "1.4.0", 4 * 1024 * 1024, AppUpdatePackageKind.LinuxTarGz);
+        var downloadedPath = Path.Combine(_tempRoot, "updates", "1.4.0", "pkg.tar.gz");
+        var fakeUpdater = new FakeUpdateService(
+            new AppUpdateCheckResult(true, updateInfo, false, null, DateTimeOffset.UtcNow),
+            downloadedPath)
+        {
+            NextDownloadResult = new AppUpdateDownloadResult(false, false, null, null, "Xác minh SHA-256 thất bại, tệp tải về không toàn vẹn."),
+        };
+
+        var state = new AppUpdateStateViewModel(fakeUpdater);
+        state.ApplyCheckResult(fakeUpdater.CheckResult);
+
+        // 1. Failure shows exact Vietnamese error and enables Retry / Close.
+        await state.StartDownloadFromBannerAsync();
+        Assert.True(state.IsBottomBarVisible);
+        Assert.True(state.IsFailedOrCancelled);
+        Assert.True(state.IsBottomError);
+        Assert.Equal("Xác minh SHA-256 thất bại, tệp tải về không toàn vẹn.", state.BottomBarMessage);
+
+        // 2. Retry succeeds and transitions straight to Ready.
+        fakeUpdater.NextDownloadResult = null;
+        await state.RetryDownloadCommand.ExecuteAsync(null);
+        Assert.True(state.IsReadyToRestart);
+        Assert.True(state.IsBottomSuccess);
+
+        // 3. Cancel during in-flight download shows Cancelled state and Dismiss hides bar.
+        var cancelUpdater = new FakeUpdateService(
+            new AppUpdateCheckResult(true, updateInfo, false, null, DateTimeOffset.UtcNow),
+            downloadedPath)
+        {
+            WaitForCancel = true,
+        };
+        var cancelState = new AppUpdateStateViewModel(cancelUpdater);
+        cancelState.ApplyCheckResult(cancelUpdater.CheckResult);
+        var cancelTask = cancelState.StartDownloadFromBannerAsync();
+        await cancelUpdater.DownloadEntered.Task;
+        cancelState.CancelDownloadUpdateCommand.Execute(null);
+        await cancelTask;
+        Assert.True(cancelState.IsFailedOrCancelled);
+        Assert.Contains("hủy", cancelState.BottomBarMessage, StringComparison.OrdinalIgnoreCase);
+
+        cancelState.DismissBottomBarCommand.Execute(null);
+        Assert.False(cancelState.IsBottomBarVisible);
+    }
+
+    [Fact]
+    public void MainWindow_AndSettingsView_HaveZeroHardcodedColors_ZeroPathIcons_AndBottomBarControls()
     {
         var viewsDir = FindDesktopViewsDirectory();
         var regex = HardcodedColorAttributeRegex();
@@ -208,6 +290,12 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
             var match = regex.Match(content);
             Assert.False(match.Success, $"Hardcoded color found in {fileName}: {match.Value}");
         }
+
+        var mainXml = File.ReadAllText(Path.Combine(viewsDir, "MainWindow.axaml"));
+        Assert.Contains("UpdateState.IsBottomBarVisible", mainXml, StringComparison.Ordinal);
+        Assert.Contains("UpdateState.ApplyUpdateAndRestartCommand", mainXml, StringComparison.Ordinal);
+        Assert.Contains("UpdateState.DeferBottomBarCommand", mainXml, StringComparison.Ordinal);
+        Assert.Contains("UpdateState.RetryDownloadCommand", mainXml, StringComparison.Ordinal);
     }
 
     public void Dispose()
@@ -223,6 +311,22 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
         {
         }
     }
+
+    private static AppUpdateInfo CreateUpdateInfo(string current, string latest, long size, AppUpdatePackageKind kind) =>
+        new(
+            CurrentVersion: current,
+            LatestVersion: latest,
+            TagName: $"v{latest}",
+            ReleaseName: $"ManagerProfile v{latest}",
+            ReleaseNotes: "Release notes line 1",
+            ReleasePageUrl: $"https://github.com/vynhatduy/manager-profile/releases/tag/v{latest}",
+            PublishedAtUtc: new DateTimeOffset(2026, 12, 28, 7, 0, 0, TimeSpan.Zero),
+            AssetName: $"ManagerProfile-v{latest}-linux-x64.pkg",
+            DownloadUrl: $"https://example.test/v{latest}.pkg",
+            AssetSizeBytes: size,
+            ExpectedSha256: new string('a', 64),
+            PackageKind: kind,
+            IsUpdateAvailable: true);
 
     private static string FindDesktopViewsDirectory()
     {
@@ -246,28 +350,53 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
 
     private sealed class FakeUpdateService(AppUpdateCheckResult checkResult, string downloadedFilePath) : IAppUpdateService
     {
+        private IProgress<AppUpdateDownloadProgress>? _activeProgress;
+        private TaskCompletionSource<AppUpdateDownloadResult>? _downloadTcs;
+        private TaskCompletionSource<AppUpdateApplyResult>? _applyTcs;
+
         public AppUpdateCheckResult CheckResult { get; } = checkResult;
         public string? SkippedVersion { get; private set; }
+        public int DownloadCallCount { get; private set; }
         public int ApplyCallCount { get; private set; }
-        public bool SimulateCancel { get; set; }
-        public TaskCompletionSource? WaitForCancelSignal { get; set; }
+        public bool ManualProgressGate { get; set; }
+        public bool WaitForCancel { get; set; }
+        public bool HoldApply { get; set; }
+        public AppUpdateDownloadResult? NextDownloadResult { get; set; }
+        public AppUpdateApplyResult? ApplyResultOverride { get; set; }
+
+        public TaskCompletionSource DownloadEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ApplyEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public string GetCurrentVersion() => CheckResult.UpdateInfo?.CurrentVersion ?? "1.1.0";
 
         public Task<AppUpdateCheckResult> CheckForUpdateAsync(bool ignoreSkippedVersion = false, CancellationToken ct = default) =>
             Task.FromResult(CheckResult);
 
+        public void EmitProgress(AppUpdateDownloadProgress progress) => _activeProgress?.Report(progress);
+
+        public void CompleteDownload(AppUpdateDownloadResult result) => _downloadTcs?.TrySetResult(result);
+
+        public void CompleteApply(AppUpdateApplyResult result) => _applyTcs?.TrySetResult(result);
+
         public async Task<AppUpdateDownloadResult> DownloadUpdateAsync(
             AppUpdateInfo updateInfo,
             IProgress<AppUpdateDownloadProgress>? progress = null,
             CancellationToken ct = default)
         {
-            if (WaitForCancelSignal is not null)
+            DownloadCallCount++;
+            _activeProgress = progress;
+
+            if (ManualProgressGate)
             {
-                var signal = WaitForCancelSignal;
-                WaitForCancelSignal = null;
+                _downloadTcs = new TaskCompletionSource<AppUpdateDownloadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                DownloadEntered.TrySetResult();
+                return await _downloadTcs.Task;
+            }
+
+            if (WaitForCancel)
+            {
                 progress?.Report(new AppUpdateDownloadProgress(512, updateInfo.AssetSizeBytes, 5, 1024, AppUpdateDownloadStage.Downloading));
-                signal.TrySetResult();
+                DownloadEntered.TrySetResult();
                 try
                 {
                     await Task.Delay(TimeSpan.FromSeconds(5), ct);
@@ -279,10 +408,10 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
                 }
             }
 
-            if (SimulateCancel)
+            if (NextDownloadResult is not null)
             {
-                progress?.Report(new AppUpdateDownloadProgress(512, updateInfo.AssetSizeBytes, 5, 0, AppUpdateDownloadStage.Cancelled));
-                return new AppUpdateDownloadResult(false, true, null, null, "Đã hủy tải bản cập nhật.");
+                progress?.Report(new AppUpdateDownloadProgress(512, updateInfo.AssetSizeBytes, 10, 0, AppUpdateDownloadStage.Failed));
+                return NextDownloadResult;
             }
 
             progress?.Report(new AppUpdateDownloadProgress(1024, updateInfo.AssetSizeBytes, 50, 2_500_000, AppUpdateDownloadStage.Downloading));
@@ -291,10 +420,17 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
             return new AppUpdateDownloadResult(true, false, downloadedFilePath, updateInfo.ExpectedSha256, null);
         }
 
-        public Task<AppUpdateApplyResult> PrepareAndLaunchUpdateAsync(AppUpdateInfo updateInfo, string path, CancellationToken ct = default)
+        public async Task<AppUpdateApplyResult> PrepareAndLaunchUpdateAsync(AppUpdateInfo updateInfo, string path, CancellationToken ct = default)
         {
             ApplyCallCount++;
-            return Task.FromResult(new AppUpdateApplyResult(true, true, "Đã chuẩn bị cập nhật.", null));
+            if (HoldApply)
+            {
+                _applyTcs = new TaskCompletionSource<AppUpdateApplyResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                ApplyEntered.TrySetResult();
+                return await _applyTcs.Task;
+            }
+
+            return ApplyResultOverride ?? new AppUpdateApplyResult(true, true, "Đã chuẩn bị cập nhật.", null);
         }
 
         public Task SkipVersionAsync(string version, CancellationToken ct = default)

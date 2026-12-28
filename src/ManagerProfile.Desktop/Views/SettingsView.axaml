@@ -408,26 +408,27 @@
                             </StackPanel>
 
                             <!-- Download Progress -->
-                            <StackPanel Spacing="5" IsVisible="{Binding HasDownloadProgress}">
+                            <StackPanel Spacing="5" IsVisible="{Binding UpdateState.HasDownloadProgress}">
                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                                     <TextBlock Grid.Column="0"
-                                               Text="{Binding DownloadStageText}"
+                                               Text="{Binding UpdateState.DownloadStageText}"
                                                FontSize="11"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="1"
-                                               Text="{Binding DownloadSpeedText}"
+                                               Text="{Binding UpdateState.DownloadSpeedText}"
                                                FontSize="11"
                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <TextBlock Grid.Column="2"
-                                               Text="{Binding DownloadPercentLabel}"
+                                               Text="{Binding UpdateState.DownloadPercentLabel}"
                                                FontSize="11"
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource AccentBrush}" />
                                 </Grid>
                                 <ProgressBar Minimum="0"
                                              Maximum="100"
-                                             Value="{Binding DownloadProgressPercent}"
+                                             Value="{Binding UpdateState.DownloadProgressPercent}"
+                                             IsIndeterminate="{Binding UpdateState.IsProgressIndeterminate}"
                                              Height="7"
                                              CornerRadius="4"
                                              Background="{DynamicResource ProgressTrackBrush}"
@@ -435,20 +436,20 @@
                             </StackPanel>
 
                             <!-- Restart Confirmation Warning -->
-                            <Border IsVisible="{Binding IsPendingRestartConfirm}"
+                            <Border IsVisible="{Binding UpdateState.IsPendingRestartConfirm}"
                                     Background="{DynamicResource WarningBgBrush}"
                                     BorderBrush="{DynamicResource WarningBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     Padding="10,8">
                                 <StackPanel Spacing="8">
-                                    <TextBlock Text="{Binding RestartWarningText}"
+                                    <TextBlock Text="{Binding UpdateState.RestartWarningText}"
                                                FontSize="11"
                                                Foreground="{DynamicResource WarningBrush}"
                                                TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button Content="Xác nhận dừng &amp; Cập nhật"
-                                                Command="{Binding ApplyUpdateAndRestartCommand}"
+                                                Command="{Binding UpdateState.ApplyUpdateAndRestartCommand}"
                                                 MinHeight="32"
                                                 Padding="12,5"
                                                 CornerRadius="8"
@@ -457,7 +458,7 @@
                                                 Background="{DynamicResource WarningBrush}"
                                                 Foreground="{DynamicResource AccentForegroundBrush}" />
                                         <Button Content="Hủy"
-                                                Command="{Binding CancelRestartConfirmCommand}"
+                                                Command="{Binding UpdateState.CancelRestartConfirmCommand}"
                                                 MinHeight="32"
                                                 Padding="12,5"
                                                 CornerRadius="8"
@@ -468,8 +469,8 @@
 
                             <!-- Update Action Buttons -->
                             <WrapPanel Orientation="Horizontal">
-                                <Button Command="{Binding DownloadUpdateCommand}"
-                                        IsVisible="{Binding CanStartDownload}"
+                                <Button Command="{Binding UpdateState.DownloadUpdateCommand}"
+                                        IsVisible="{Binding UpdateState.CanStartDownload}"
                                         MinHeight="34"
                                         Padding="14,5"
                                         Margin="0,0,8,4"
@@ -485,8 +486,9 @@
                                 </Button>
 
                                 <Button Content="Hủy tải"
-                                        Command="{Binding CancelDownloadUpdateCommand}"
-                                        IsVisible="{Binding IsDownloadingUpdate}"
+                                        Command="{Binding UpdateState.CancelDownloadUpdateCommand}"
+                                        IsVisible="{Binding UpdateState.IsDownloadInProgress}"
+                                        IsEnabled="{Binding UpdateState.CanCancelDownload}"
                                         MinHeight="34"
                                         Padding="12,5"
                                         Margin="0,0,8,4"
@@ -496,8 +498,9 @@
                                         Foreground="{DynamicResource DangerBrush}"
                                         FontWeight="SemiBold" />
 
-                                <Button Command="{Binding ApplyUpdateAndRestartCommand}"
-                                        IsVisible="{Binding HasDownloadedUpdate}"
+                                <Button Command="{Binding UpdateState.ApplyUpdateAndRestartCommand}"
+                                        IsVisible="{Binding UpdateState.IsReadyToRestart}"
+                                        IsEnabled="{Binding UpdateState.CanClickRestart}"
                                         MinHeight="34"
                                         Padding="14,5"
                                         Margin="0,0,8,4"
@@ -509,13 +512,13 @@
                                         BorderBrush="{DynamicResource SuccessBrush}"
                                         BorderThickness="1">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.CheckCircle}" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
-                                        <TextBlock Text="Cài đặt &amp; Khởi động lại" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding UpdateState.RestartButtonText}" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                     </StackPanel>
                                 </Button>
 
-                                <Button Command="{Binding OpenUpdateDownloadFolderCommand}"
-                                        IsVisible="{Binding CanOpenDownloadFolder}"
+                                <Button Command="{Binding UpdateState.OpenDownloadFolderCommand}"
+                                        IsVisible="{Binding UpdateState.CanOpenDownloadFolder}"
                                         MinHeight="34"
                                         Padding="12,5"
                                         Margin="0,0,8,4"
@@ -528,8 +531,8 @@
                                 </Button>
 
                                 <Button Content="Bỏ qua phiên bản này"
-                                        Command="{Binding SkipUpdateVersionCommand}"
-                                        IsVisible="{Binding CanSkipCurrentUpdate}"
+                                        Command="{Binding UpdateState.SkipCurrentVersionCommand}"
+                                        IsVisible="{Binding UpdateState.CanSkipCurrentUpdate}"
                                         MinHeight="34"
                                         Padding="12,5"
                                         Margin="0,0,8,4"
@@ -537,8 +540,8 @@
                                         FontSize="12" />
 
                                 <Button Content="Mở trang phát hành"
-                                        Command="{Binding OpenUpdateDownloadCommand}"
-                                        IsVisible="{Binding HasUpdateReleaseUrl}"
+                                        Command="{Binding UpdateState.OpenReleasePageCommand}"
+                                        IsVisible="{Binding UpdateState.HasUpdateReleaseUrl}"
                                         MinHeight="34"
                                         Padding="12,5"
                                         Margin="0,0,0,4"

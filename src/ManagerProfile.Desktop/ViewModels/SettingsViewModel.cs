@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -5,7 +6,6 @@ using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Api;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
-using ManagerProfile.Core.Versioning;
 using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -30,10 +30,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IDiagnosticsService? _diagnosticsService;
     private readonly IAppUpdateService? _updateService;
     private readonly Func<string>? _apiStatusProvider;
-    private readonly Action<string>? _openUrlAction;
-    private readonly Action<string>? _openFolderAction;
-    private readonly Action? _requestAppShutdownAction;
-    private readonly Func<(int RunningProfiles, int RunningPhones)>? _runningWorkloadCountProvider;
     private readonly Action<AppUpdateCheckResult>? _onUpdateCheckCompleted;
     private readonly string _defaultProfilesDir;
     private readonly string _defaultCoresDir;
@@ -65,7 +61,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Action<AppUpdateCheckResult>? onUpdateCheckCompleted = null,
         Action<string>? openFolderAction = null,
         Action? requestAppShutdownAction = null,
-        Func<(int RunningProfiles, int RunningPhones)>? runningWorkloadCountProvider = null)
+        Func<(int RunningProfiles, int RunningPhones)>? runningWorkloadCountProvider = null,
+        AppUpdateStateViewModel? updateState = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
@@ -75,12 +72,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _diagnosticsService = diagnosticsService;
         _updateService = updateService;
         _apiStatusProvider = apiStatusProvider;
-        _openUrlAction = openUrlAction;
-        _openFolderAction = openFolderAction;
-        _requestAppShutdownAction = requestAppShutdownAction;
-        _runningWorkloadCountProvider = runningWorkloadCountProvider;
         _onUpdateCheckCompleted = onUpdateCheckCompleted;
-        _currentAppVersion = updateService?.GetCurrentVersion() ?? "1.0.0";
         _defaultProfilesDir = defaultProfilesDir;
         _defaultCoresDir = defaultCoresDir;
         _onThemeChanged = onThemeChanged;
@@ -90,6 +82,18 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _onCoresDirectoryChanged = onCoresDirectoryChanged;
         _onApiAuthChanged = onApiAuthChanged;
         _clipboardWriter = clipboardWriter;
+        UpdateState = updateState ?? new AppUpdateStateViewModel(
+            updateService,
+            _dispatchToUi,
+            openUrlAction,
+            openFolderAction,
+            requestAppShutdownAction,
+            runningWorkloadCountProvider);
+        UpdateState.PropertyChanged += OnUpdateStatePropertyChanged;
+        if (_onUpdateCheckCompleted is not null)
+        {
+            UpdateState.CheckCompleted += (_, result) => _onUpdateCheckCompleted(result);
+        }
 
         ThemeOptions =
         [
@@ -151,9 +155,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public bool HasCacheCleaner => _cacheCleaner is not null;
     public bool HasCacheCleanFeedback => !string.IsNullOrWhiteSpace(CacheCleanFeedback);
     public bool HasDiagnosticsService => _diagnosticsService is not null;
-    public bool HasUpdateService => _updateService is not null;
+    public bool HasUpdateService => _updateService is not null || UpdateState.HasUpdateService;
+    public AppUpdateStateViewModel UpdateState { get; }
 
-    // Diagnostics & Updates
+    // Diagnostics & Updates Settings
     [ObservableProperty]
     private bool _autoCheckUpdatesEnabled = true;
 
@@ -165,80 +170,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasUpdateFeedUrlError))]
     [NotifyPropertyChangedFor(nameof(CanSave))]
     private string _updateFeedUrl = UpdateSettings.DefaultFeedUrl;
-
-    [ObservableProperty]
-    private string _currentAppVersion = "1.0.0";
-
-    [ObservableProperty]
-    private string _latestAppVersion = "—";
-
-    [ObservableProperty]
-    private string _lastCheckedDisplayText = "Chưa từng kiểm tra";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanStartDownload))]
-    [NotifyPropertyChangedFor(nameof(CanSkipCurrentUpdate))]
-    private bool _hasUpdateAvailable;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUpdateReleaseUrl))]
-    private string _updateReleaseUrl = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUpdateReleaseNotes))]
-    private string _updateReleaseNotes = string.Empty;
-
-    [ObservableProperty]
-    private string _updatePublishedAtText = "—";
-
-    [ObservableProperty]
-    private string _updateAssetName = "—";
-
-    [ObservableProperty]
-    private string _updateAssetSizeText = "—";
-
-    [ObservableProperty]
-    private string _updateStatusMessage = "Chưa kiểm tra cập nhật.";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUpdateActionFeedback))]
-    private string _updateActionFeedback = string.Empty;
-
-    [ObservableProperty]
-    private bool _isCheckingUpdates;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanStartDownload))]
-    [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
-    private bool _isDownloadingUpdate;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
-    [NotifyPropertyChangedFor(nameof(DownloadPercentLabel))]
-    private double _downloadProgressPercent;
-
-    [ObservableProperty]
-    private string _downloadSpeedText = string.Empty;
-
-    [ObservableProperty]
-    private string _downloadStageText = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
-    private bool _hasDownloadedUpdate;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanOpenDownloadFolder))]
-    private string _downloadedFilePath = string.Empty;
-
-    [ObservableProperty]
-    private string _verifiedSha256 = string.Empty;
-
-    [ObservableProperty]
-    private bool _isPendingRestartConfirm;
-
-    [ObservableProperty]
-    private string _restartWarningText = string.Empty;
 
     [ObservableProperty]
     private bool _isBusyDiagnostics;
@@ -253,17 +184,37 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _crashLogText = string.Empty;
 
     private string _lastFullDiagnosticsReport = string.Empty;
-    private AppUpdateInfo? _availableUpdateInfo;
-    private CancellationTokenSource? _downloadCts;
 
-    public bool HasUpdateReleaseUrl => !string.IsNullOrWhiteSpace(UpdateReleaseUrl);
-    public bool HasUpdateReleaseNotes => !string.IsNullOrWhiteSpace(UpdateReleaseNotes);
-    public bool HasUpdateActionFeedback => !string.IsNullOrWhiteSpace(UpdateActionFeedback);
-    public bool HasDownloadProgress => IsDownloadingUpdate || HasDownloadedUpdate || DownloadProgressPercent > 0;
-    public string DownloadPercentLabel => $"{DownloadProgressPercent:0.#}%";
-    public bool CanStartDownload => HasUpdateAvailable && !IsDownloadingUpdate && !string.IsNullOrWhiteSpace(_availableUpdateInfo?.DownloadUrl);
-    public bool CanOpenDownloadFolder => !string.IsNullOrWhiteSpace(DownloadedFilePath);
-    public bool CanSkipCurrentUpdate => HasUpdateAvailable && !string.IsNullOrWhiteSpace(_availableUpdateInfo?.LatestVersion);
+    // Synchronized pass-throughs backed by UpdateState (Single Source of Truth)
+    public string CurrentAppVersion => UpdateState.CurrentAppVersion;
+    public string LatestAppVersion => UpdateState.LatestAppVersion;
+    public string LastCheckedDisplayText => UpdateState.LastCheckedDisplayText;
+    public bool HasUpdateAvailable => UpdateState.HasUpdateAvailable;
+    public string UpdateReleaseUrl => UpdateState.UpdateReleaseUrl;
+    public string UpdateReleaseNotes => UpdateState.UpdateReleaseNotes;
+    public string UpdatePublishedAtText => UpdateState.UpdatePublishedAtText;
+    public string UpdateAssetName => UpdateState.UpdateAssetName;
+    public string UpdateAssetSizeText => UpdateState.UpdateAssetSizeText;
+    public string UpdateStatusMessage => UpdateState.UpdateStatusMessage;
+    public string UpdateActionFeedback => UpdateState.ActionFeedback;
+    public bool IsCheckingUpdates => UpdateState.IsCheckingUpdates;
+    public bool IsDownloadingUpdate => UpdateState.IsDownloadInProgress;
+    public double DownloadProgressPercent => UpdateState.DownloadProgressPercent;
+    public string DownloadSpeedText => UpdateState.DownloadSpeedText;
+    public string DownloadStageText => UpdateState.DownloadStageText;
+    public bool HasDownloadedUpdate => UpdateState.HasDownloadedUpdate;
+    public string DownloadedFilePath => UpdateState.DownloadedFilePath;
+    public string VerifiedSha256 => UpdateState.VerifiedSha256;
+    public bool IsPendingRestartConfirm => UpdateState.IsPendingRestartConfirm;
+    public string RestartWarningText => UpdateState.RestartWarningText;
+    public bool HasUpdateReleaseUrl => UpdateState.HasUpdateReleaseUrl;
+    public bool HasUpdateReleaseNotes => UpdateState.HasUpdateReleaseNotes;
+    public bool HasUpdateActionFeedback => UpdateState.HasActionFeedback;
+    public bool HasDownloadProgress => UpdateState.HasDownloadProgress;
+    public string DownloadPercentLabel => UpdateState.DownloadPercentLabel;
+    public bool CanStartDownload => UpdateState.CanStartDownload;
+    public bool CanOpenDownloadFolder => UpdateState.CanOpenDownloadFolder;
+    public bool CanSkipCurrentUpdate => UpdateState.CanSkipCurrentUpdate;
 
     public string UpdateFeedUrlError
     {
@@ -287,403 +238,67 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public bool HasUpdateFeedUrlError => !string.IsNullOrEmpty(UpdateFeedUrlError);
 
-    public void ApplyUpdateCheckResult(AppUpdateCheckResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        _dispatchToUi(() =>
-        {
-            LastCheckedDisplayText = FormatCheckedTimestamp(result.CheckedAtUtc);
-            if (!result.Succeeded)
-            {
-                HasUpdateAvailable = false;
-                _availableUpdateInfo = null;
-                UpdateStatusMessage = result.ErrorMessage ?? "Không kiểm tra được cập nhật.";
-                OnPropertyChanged(nameof(CanStartDownload));
-                OnPropertyChanged(nameof(CanSkipCurrentUpdate));
-                return;
-            }
-
-            var info = result.UpdateInfo;
-            if (info is null)
-            {
-                HasUpdateAvailable = false;
-                _availableUpdateInfo = null;
-                UpdateStatusMessage = "Không nhận được thông tin phiên bản mới.";
-                OnPropertyChanged(nameof(CanStartDownload));
-                OnPropertyChanged(nameof(CanSkipCurrentUpdate));
-                return;
-            }
-
-            CurrentAppVersion = info.CurrentVersion;
-            LatestAppVersion = info.LatestVersion;
-            UpdateReleaseUrl = info.ReleasePageUrl ?? string.Empty;
-            UpdateReleaseNotes = info.ReleaseNotes ?? string.Empty;
-            UpdatePublishedAtText = info.PublishedAtUtc.HasValue
-                ? info.PublishedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
-                : "—";
-            UpdateAssetName = string.IsNullOrWhiteSpace(info.AssetName) ? "Chưa có gói phù hợp" : info.AssetName;
-            UpdateAssetSizeText = info.AssetSizeBytes > 0
-                ? StorageSizeFormatter.FormatBytes(info.AssetSizeBytes)
-                : "—";
-
-            if (info.IsUpdateAvailable && !result.IsSkipped)
-            {
-                var versionChanged = _availableUpdateInfo is null ||
-                                     !AppVersionComparer.IsSameVersion(_availableUpdateInfo.LatestVersion, info.LatestVersion);
-                _availableUpdateInfo = info;
-                HasUpdateAvailable = true;
-                UpdateStatusMessage = $"Đã có phiên bản mới v{info.LatestVersion} (hiện tại v{info.CurrentVersion}).";
-                if (versionChanged)
-                {
-                    HasDownloadedUpdate = false;
-                    DownloadedFilePath = string.Empty;
-                    VerifiedSha256 = string.Empty;
-                    DownloadProgressPercent = 0;
-                    DownloadSpeedText = string.Empty;
-                    DownloadStageText = string.Empty;
-                    UpdateActionFeedback = string.Empty;
-                    IsPendingRestartConfirm = false;
-                    RestartWarningText = string.Empty;
-                }
-            }
-            else if (info.IsUpdateAvailable && result.IsSkipped)
-            {
-                _availableUpdateInfo = info;
-                HasUpdateAvailable = false;
-                UpdateStatusMessage = $"Phiên bản v{info.LatestVersion} đã được bỏ qua trước đó.";
-            }
-            else
-            {
-                _availableUpdateInfo = null;
-                HasUpdateAvailable = false;
-                HasDownloadedUpdate = false;
-                DownloadedFilePath = string.Empty;
-                VerifiedSha256 = string.Empty;
-                UpdateStatusMessage = $"Bạn đang dùng phiên bản mới nhất (v{info.CurrentVersion}).";
-            }
-
-            OnPropertyChanged(nameof(CanStartDownload));
-            OnPropertyChanged(nameof(CanSkipCurrentUpdate));
-        });
-    }
-
-    public void ClearSkippedUpdate(string version)
-    {
-        if (_availableUpdateInfo is null || !AppVersionComparer.IsSameVersion(_availableUpdateInfo.LatestVersion, version))
-        {
-            return;
-        }
-
-        _dispatchToUi(() =>
-        {
-            HasUpdateAvailable = false;
-            IsPendingRestartConfirm = false;
-            RestartWarningText = string.Empty;
-            UpdateStatusMessage = $"Đã bỏ qua phiên bản v{AppVersionComparer.Normalize(version)}.";
-            OnPropertyChanged(nameof(CanStartDownload));
-            OnPropertyChanged(nameof(CanSkipCurrentUpdate));
-        });
-    }
-
-    public async Task StartDownloadIfNeededAsync(AppUpdateInfo? info)
-    {
-        if (info is not null)
-        {
-            ApplyUpdateCheckResult(new AppUpdateCheckResult(
-                Succeeded: true,
-                UpdateInfo: info,
-                IsSkipped: false,
-                ErrorMessage: null,
-                CheckedAtUtc: DateTimeOffset.UtcNow));
-        }
-
-        if (_availableUpdateInfo is null || IsDownloadingUpdate || HasDownloadedUpdate)
-        {
-            return;
-        }
-
-        await DownloadUpdateAsync().ConfigureAwait(false);
-    }
+    public void ApplyUpdateCheckResult(AppUpdateCheckResult result) =>
+        UpdateState.ApplyCheckResult(result);
 
     [RelayCommand]
-    public async Task CheckForUpdatesAsync()
-    {
-        if (_updateService is null || IsCheckingUpdates)
-        {
-            return;
-        }
-
-        _dispatchToUi(() =>
-        {
-            IsCheckingUpdates = true;
-            UpdateActionFeedback = string.Empty;
-            UpdateStatusMessage = "Đang kiểm tra bản phát hành mới trên GitHub...";
-        });
-
-        try
-        {
-            var result = await _updateService.CheckForUpdateAsync(ignoreSkippedVersion: true).ConfigureAwait(false);
-            ApplyUpdateCheckResult(result);
-            _onUpdateCheckCompleted?.Invoke(result);
-        }
-        catch (Exception ex)
-        {
-            _dispatchToUi(() => UpdateStatusMessage = $"Lỗi kiểm tra cập nhật: {ex.Message}");
-        }
-        finally
-        {
-            _dispatchToUi(() => IsCheckingUpdates = false);
-        }
-    }
+    public Task CheckForUpdatesAsync() => UpdateState.CheckForUpdatesAsync();
 
     [RelayCommand]
-    public async Task DownloadUpdateAsync()
-    {
-        var info = _availableUpdateInfo;
-        if (_updateService is null || info is null || IsDownloadingUpdate)
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(info.DownloadUrl))
-        {
-            _dispatchToUi(() => UpdateActionFeedback = "Bản phát hành không có gói cài đặt phù hợp với hệ điều hành hiện tại.");
-            return;
-        }
-
-        var cts = new CancellationTokenSource();
-        _downloadCts = cts;
-
-        _dispatchToUi(() =>
-        {
-            IsDownloadingUpdate = true;
-            HasDownloadedUpdate = false;
-            DownloadedFilePath = string.Empty;
-            VerifiedSha256 = string.Empty;
-            DownloadProgressPercent = 0;
-            DownloadSpeedText = string.Empty;
-            DownloadStageText = "Đang kết nối máy chủ tải xuống...";
-            UpdateActionFeedback = string.Empty;
-            IsPendingRestartConfirm = false;
-            RestartWarningText = string.Empty;
-        });
-
-        try
-        {
-            var progress = new InlineProgress<AppUpdateDownloadProgress>(p =>
-            {
-                _dispatchToUi(() =>
-                {
-                    DownloadProgressPercent = Math.Clamp(p.Percentage, 0d, 100d);
-                    DownloadSpeedText = p.Stage == AppUpdateDownloadStage.Downloading && p.BytesPerSecond > 0
-                        ? FormatSpeed(p.BytesPerSecond)
-                        : string.Empty;
-                    DownloadStageText = p.Stage switch
-                    {
-                        AppUpdateDownloadStage.Downloading => $"Đang tải bản cập nhật ({StorageSizeFormatter.FormatBytes(p.BytesDownloaded)} / {StorageSizeFormatter.FormatBytes(p.TotalBytes)})...",
-                        AppUpdateDownloadStage.VerifyingChecksum => "Đang xác minh toàn vẹn SHA-256...",
-                        AppUpdateDownloadStage.Ready => "Đã tải và xác minh SHA-256 thành công.",
-                        AppUpdateDownloadStage.Cancelled => "Đã hủy tải bản cập nhật.",
-                        AppUpdateDownloadStage.Failed => "Tải hoặc xác minh bản cập nhật thất bại.",
-                        _ => string.Empty,
-                    };
-                });
-            });
-
-            var result = await _updateService.DownloadUpdateAsync(info, progress, cts.Token).ConfigureAwait(false);
-            _dispatchToUi(() =>
-            {
-                if (result.WasCancelled)
-                {
-                    HasDownloadedUpdate = false;
-                    DownloadSpeedText = string.Empty;
-                    DownloadStageText = "Đã hủy tải bản cập nhật.";
-                    UpdateActionFeedback = "Đã hủy tải bản cập nhật và dọn sạch tệp tạm.";
-                    return;
-                }
-
-                if (!result.Succeeded || string.IsNullOrWhiteSpace(result.DownloadedFilePath))
-                {
-                    HasDownloadedUpdate = false;
-                    DownloadSpeedText = string.Empty;
-                    DownloadStageText = "Tải bản cập nhật thất bại.";
-                    UpdateActionFeedback = result.ErrorMessage ?? "Không thể tải gói cập nhật.";
-                    return;
-                }
-
-                DownloadedFilePath = result.DownloadedFilePath;
-                VerifiedSha256 = result.VerifiedSha256 ?? string.Empty;
-                HasDownloadedUpdate = true;
-                DownloadProgressPercent = 100d;
-                DownloadSpeedText = string.Empty;
-                DownloadStageText = "Sẵn sàng cài đặt & khởi động lại.";
-                var hashSummary = string.IsNullOrWhiteSpace(VerifiedSha256)
-                    ? string.Empty
-                    : $" (SHA-256: {VerifiedSha256[..Math.Min(12, VerifiedSha256.Length)]}…)";
-                UpdateActionFeedback = $"Đã tải xong '{Path.GetFileName(DownloadedFilePath)}'{hashSummary}.";
-            });
-        }
-        catch (Exception ex)
-        {
-            _dispatchToUi(() =>
-            {
-                HasDownloadedUpdate = false;
-                DownloadSpeedText = string.Empty;
-                UpdateActionFeedback = $"Lỗi tải bản cập nhật: {ex.Message}";
-            });
-        }
-        finally
-        {
-            if (ReferenceEquals(_downloadCts, cts))
-            {
-                _downloadCts = null;
-            }
-
-            cts.Dispose();
-            _dispatchToUi(() => IsDownloadingUpdate = false);
-        }
-    }
+    public Task DownloadUpdateAsync() => UpdateState.DownloadUpdateAsync();
 
     [RelayCommand]
-    public void CancelDownloadUpdate()
-    {
-        try
-        {
-            _downloadCts?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-    }
+    public void CancelDownloadUpdate() => UpdateState.CancelDownloadUpdate();
 
     [RelayCommand]
-    public async Task ApplyUpdateAndRestartAsync()
-    {
-        var info = _availableUpdateInfo;
-        if (_updateService is null || info is null || string.IsNullOrWhiteSpace(DownloadedFilePath))
-        {
-            return;
-        }
-
-        var (runningProfiles, runningPhones) = _runningWorkloadCountProvider?.Invoke() ?? (0, 0);
-        if ((runningProfiles > 0 || runningPhones > 0) && !IsPendingRestartConfirm)
-        {
-            var parts = new List<string>(2);
-            if (runningProfiles > 0) parts.Add($"{runningProfiles} hồ sơ trình duyệt");
-            if (runningPhones > 0) parts.Add($"{runningPhones} Cloud Phone");
-            var workloadText = string.Join(" và ", parts);
-
-            _dispatchToUi(() =>
-            {
-                RestartWarningText = $"Hiện đang có {workloadText} đang chạy. Khi cài đặt & khởi động lại, toàn bộ phiên này sẽ được dừng sạch để bảo vệ dữ liệu. Bấm 'Xác nhận dừng & Cập nhật' để tiếp tục.";
-                IsPendingRestartConfirm = true;
-            });
-            return;
-        }
-
-        _dispatchToUi(() =>
-        {
-            IsPendingRestartConfirm = false;
-            RestartWarningText = string.Empty;
-            UpdateActionFeedback = "Đang chuẩn bị áp dụng bản cập nhật...";
-        });
-
-        try
-        {
-            var applyResult = await _updateService.PrepareAndLaunchUpdateAsync(info, DownloadedFilePath).ConfigureAwait(false);
-            _dispatchToUi(() =>
-            {
-                UpdateActionFeedback = applyResult.Succeeded
-                    ? applyResult.ActionSummary
-                    : (applyResult.ErrorMessage ?? "Không thể áp dụng bản cập nhật.");
-            });
-
-            if (applyResult.Succeeded && applyResult.RequiresAppShutdown)
-            {
-                _requestAppShutdownAction?.Invoke();
-            }
-        }
-        catch (Exception ex)
-        {
-            _dispatchToUi(() => UpdateActionFeedback = $"Lỗi áp dụng cập nhật: {ex.Message}");
-        }
-    }
+    public Task ApplyUpdateAndRestartAsync() => UpdateState.ApplyUpdateAndRestartAsync();
 
     [RelayCommand]
-    public void CancelRestartConfirm()
-    {
-        IsPendingRestartConfirm = false;
-        RestartWarningText = string.Empty;
-    }
+    public void CancelRestartConfirm() => UpdateState.CancelRestartConfirm();
 
     [RelayCommand]
-    public void OpenUpdateDownloadFolder()
-    {
-        if (string.IsNullOrWhiteSpace(DownloadedFilePath))
-        {
-            return;
-        }
-
-        var folder = Path.GetDirectoryName(DownloadedFilePath);
-        if (!string.IsNullOrWhiteSpace(folder))
-        {
-            _openFolderAction?.Invoke(folder);
-        }
-    }
+    public void OpenUpdateDownloadFolder() => UpdateState.OpenDownloadFolder();
 
     [RelayCommand]
-    public async Task SkipUpdateVersionAsync()
-    {
-        var version = _availableUpdateInfo?.LatestVersion;
-        if (_updateService is null || string.IsNullOrWhiteSpace(version))
-        {
-            return;
-        }
-
-        try
-        {
-            await _updateService.SkipVersionAsync(version).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _dispatchToUi(() => UpdateActionFeedback = $"Không thể lưu phiên bản bỏ qua: {ex.Message}");
-            return;
-        }
-
-        var skippedResult = new AppUpdateCheckResult(
-            Succeeded: true,
-            UpdateInfo: _availableUpdateInfo,
-            IsSkipped: true,
-            ErrorMessage: null,
-            CheckedAtUtc: DateTimeOffset.UtcNow);
-        ClearSkippedUpdate(version);
-        _onUpdateCheckCompleted?.Invoke(skippedResult);
-    }
+    public Task SkipUpdateVersionAsync() => UpdateState.SkipCurrentVersionAsync();
 
     [RelayCommand]
-    public void OpenUpdateDownload()
+    public void OpenUpdateDownload() => UpdateState.OpenReleasePage();
+
+    private void OnUpdateStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(UpdateReleaseUrl))
+        switch (e.PropertyName)
         {
-            _openUrlAction?.Invoke(UpdateReleaseUrl);
+            case nameof(AppUpdateStateViewModel.CurrentAppVersion): OnPropertyChanged(nameof(CurrentAppVersion)); break;
+            case nameof(AppUpdateStateViewModel.LatestAppVersion): OnPropertyChanged(nameof(LatestAppVersion)); break;
+            case nameof(AppUpdateStateViewModel.LastCheckedDisplayText): OnPropertyChanged(nameof(LastCheckedDisplayText)); break;
+            case nameof(AppUpdateStateViewModel.HasUpdateAvailable): OnPropertyChanged(nameof(HasUpdateAvailable)); break;
+            case nameof(AppUpdateStateViewModel.UpdateReleaseUrl): OnPropertyChanged(nameof(UpdateReleaseUrl)); break;
+            case nameof(AppUpdateStateViewModel.UpdateReleaseNotes): OnPropertyChanged(nameof(UpdateReleaseNotes)); break;
+            case nameof(AppUpdateStateViewModel.UpdatePublishedAtText): OnPropertyChanged(nameof(UpdatePublishedAtText)); break;
+            case nameof(AppUpdateStateViewModel.UpdateAssetName): OnPropertyChanged(nameof(UpdateAssetName)); break;
+            case nameof(AppUpdateStateViewModel.UpdateAssetSizeText): OnPropertyChanged(nameof(UpdateAssetSizeText)); break;
+            case nameof(AppUpdateStateViewModel.UpdateStatusMessage): OnPropertyChanged(nameof(UpdateStatusMessage)); break;
+            case nameof(AppUpdateStateViewModel.ActionFeedback): OnPropertyChanged(nameof(UpdateActionFeedback)); break;
+            case nameof(AppUpdateStateViewModel.IsCheckingUpdates): OnPropertyChanged(nameof(IsCheckingUpdates)); break;
+            case nameof(AppUpdateStateViewModel.IsDownloadInProgress): OnPropertyChanged(nameof(IsDownloadingUpdate)); break;
+            case nameof(AppUpdateStateViewModel.DownloadProgressPercent): OnPropertyChanged(nameof(DownloadProgressPercent)); break;
+            case nameof(AppUpdateStateViewModel.DownloadSpeedText): OnPropertyChanged(nameof(DownloadSpeedText)); break;
+            case nameof(AppUpdateStateViewModel.DownloadStageText): OnPropertyChanged(nameof(DownloadStageText)); break;
+            case nameof(AppUpdateStateViewModel.HasDownloadedUpdate): OnPropertyChanged(nameof(HasDownloadedUpdate)); break;
+            case nameof(AppUpdateStateViewModel.DownloadedFilePath): OnPropertyChanged(nameof(DownloadedFilePath)); break;
+            case nameof(AppUpdateStateViewModel.VerifiedSha256): OnPropertyChanged(nameof(VerifiedSha256)); break;
+            case nameof(AppUpdateStateViewModel.IsPendingRestartConfirm): OnPropertyChanged(nameof(IsPendingRestartConfirm)); break;
+            case nameof(AppUpdateStateViewModel.RestartWarningText): OnPropertyChanged(nameof(RestartWarningText)); break;
+            case nameof(AppUpdateStateViewModel.HasUpdateReleaseUrl): OnPropertyChanged(nameof(HasUpdateReleaseUrl)); break;
+            case nameof(AppUpdateStateViewModel.HasUpdateReleaseNotes): OnPropertyChanged(nameof(HasUpdateReleaseNotes)); break;
+            case nameof(AppUpdateStateViewModel.HasActionFeedback): OnPropertyChanged(nameof(HasUpdateActionFeedback)); break;
+            case nameof(AppUpdateStateViewModel.HasDownloadProgress): OnPropertyChanged(nameof(HasDownloadProgress)); break;
+            case nameof(AppUpdateStateViewModel.DownloadPercentLabel): OnPropertyChanged(nameof(DownloadPercentLabel)); break;
+            case nameof(AppUpdateStateViewModel.CanStartDownload): OnPropertyChanged(nameof(CanStartDownload)); break;
+            case nameof(AppUpdateStateViewModel.CanOpenDownloadFolder): OnPropertyChanged(nameof(CanOpenDownloadFolder)); break;
+            case nameof(AppUpdateStateViewModel.CanSkipCurrentUpdate): OnPropertyChanged(nameof(CanSkipCurrentUpdate)); break;
         }
-    }
-
-    private static string FormatCheckedTimestamp(DateTimeOffset checkedAtUtc) =>
-        checkedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture);
-
-    private static string FormatSpeed(double bytesPerSecond)
-    {
-        const double Mb = 1024d * 1024d;
-        const double Kb = 1024d;
-        if (bytesPerSecond >= Mb) return $"{bytesPerSecond / Mb:0.00} MB/s";
-        if (bytesPerSecond >= Kb) return $"{bytesPerSecond / Kb:0.0} KB/s";
-        return $"{bytesPerSecond:0} B/s";
-    }
-
-    private sealed class InlineProgress<T>(Action<T> handler) : IProgress<T>
-    {
-        public void Report(T value) => handler(value);
     }
 
     [RelayCommand]
@@ -1175,7 +790,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (!string.IsNullOrWhiteSpace(lastCheckedRaw) &&
                 DateTimeOffset.TryParse(lastCheckedRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedLastChecked))
             {
-                LastCheckedDisplayText = FormatCheckedTimestamp(parsedLastChecked.ToUniversalTime());
+                UpdateState.ApplyLastCheckedTimestamp(parsedLastChecked.ToUniversalTime());
             }
             // Light is the default; only an explicitly saved "Dark" selects dark mode.
             SelectedThemeOption = string.Equals(themeRaw, "Dark", StringComparison.OrdinalIgnoreCase)

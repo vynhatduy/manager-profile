@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`fix/auto-updater-bottom-progress-ui` (2026-12-28):** Nâng cấp UX cập nhật ứng dụng theo phản hồi thực tế với **thanh tiến trình cập nhật cố định ở đáy `MainWindow`** và **một nguồn trạng thái duy nhất (`AppUpdateStateViewModel`)**:
+  - **Single Source of Truth (`AppUpdateStateViewModel`):** gom toàn bộ trạng thái và lệnh cập nhật (`Check`, `Download`, `Cancel`, `Retry`, `Skip`, `RestartConfirm`, `Apply & Restart`) vào một controller dùng chung giữa `MainWindowViewModel` và `SettingsViewModel` (nối 1 instance trong `App.axaml.cs`), dùng atomic single-flight guard chống khởi chạy 2 luồng tải song song và chống bấm đúp nút khởi động lại (`IsRestarting`, nhãn `"Đang khởi động lại..."`).
+  - **Thanh tiến trình cố định toàn chiều rộng đáy `MainWindow`:** đổi layout gốc thành `Grid RowDefinitions="*,Auto"` để thanh trạng thái nằm dưới cùng cả Sidebar lẫn nội dung (hiển thị xuyên suốt mọi tab, ẩn hoàn toàn khi không có hoạt động). Bấm **`Tải & Cập nhật`** trên banner đầu trang sẽ tải **ngay lập tức** (không ép chuyển sang tab `Cài đặt`), ẩn banner nhắc nhở và bật ngay thanh dưới cùng với đủ 4 trạng thái:
+    - `Downloading`: `Đang tải bản cập nhật vX.Y.Z...`, `ProgressBar` ngang (`IsIndeterminate` khi `TotalBytes <= 0`), `<X>% • <đã tải> / <tổng> MB • <tốc độ> MB/s`, nút **`Hủy tải`**.
+    - `VerifyingChecksum`: `Đang xác minh toàn vẹn SHA-256 cho vX.Y.Z...`, `ProgressBar` indeterminate, vô hiệu hóa nút **`Hủy tải`**.
+    - `Ready`: `ProgressBar` `100%`, `Đã tải xong ManagerProfile vX.Y.Z — sẵn sàng khởi động lại để cập nhật`, tự động hiện nút nổi bật **`Khởi động lại & Cập nhật`** (kèm banner xác nhận khi có profile/Cloud Phone đang chạy, hoặc hiện `ActionSummary` + **`Mở thư mục tải về`** khi `RequiresAppShutdown == false`) và nút **`Để sau`** (ẩn thanh nhưng giữ trạng thái sẵn sàng trong `SettingsView`).
+    - `Failed` / `Cancelled`: hiển thị lý do lỗi/hủy tiếng Việt kèm nút **`Thử lại`** và **`Đóng`**.
+  - **Đồng bộ `SettingsView` & tài liệu:** card `Cập nhật ứng dụng` dùng chung `UpdateState` (khóa `Hủy tải` khi đang xác minh SHA-256, đồng bộ nhãn **`Khởi động lại & Cập nhật`**); cập nhật `docs/vi/USER_GUIDE.md` và `docs/en/USER_GUIDE.md`.
+  - **Tests & Verification:** mở rộng `Task58AppAutoUpdaterUiTests` (tải ngay từ banner không đổi tab, chống tải trùng lặp, `VerifyingChecksum` → `Ready`, `Để sau`, chống bấm đúp restart, xác nhận dừng phiên chạy, fallback chỉ đọc, `Failed`/`Cancelled` + `Thử lại`/`Đóng`, `ZERO_HARDCODED_COLORS: PASS`, `0 <PathIcon>`). `dotnet build ManagerProfile.sln -c Release -warnaserror` (**0 Warning(s), 0 Error(s)**), `dotnet test ManagerProfile.sln -c Release --no-build` (**524/524 passed**: `Core` 230, `Desktop` 93, `Infra` 201).
+
 ### Added
 - **`feat/app-auto-updater` (2026-12-28):** Triển khai tính năng **Tự kiểm tra bản cập nhật mới, tự tải về kèm xác minh SHA-256 và áp dụng cập nhật an toàn** (thuần .NET 8 BCL, không đổi schema SQLite, tận dụng hạ tầng GitHub Releases `vynhatduy/manager-profile` với `.AppImage`, `.tar.gz`, `setup.exe`, `portable.zip` và `SHA256SUMS.txt`):
   - **Core Contracts & SemVer Comparer (`ManagerProfile.Core`):**
