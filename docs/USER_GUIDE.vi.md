@@ -1,0 +1,216 @@
+# Hướng dẫn Cài đặt & Sử dụng `ManagerProfile`
+
+Tài liệu này hướng dẫn người vận hành cài đặt, thiết lập lần đầu và sử dụng toàn bộ tính năng trên giao diện **ManagerProfile** (0% Web/WebView, Avalonia UI native) đối chiếu trực tiếp với mã nguồn `src/ManagerProfile.Desktop/`.
+
+> **Liên kết nhanh:** [README.vi.md](../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
+
+---
+
+## 1. Yêu cầu Hệ thống & Cài đặt
+
+### 1.1 Yêu cầu cơ bản
+
+- **Hệ điều hành:** Linux x64 (Ubuntu / Linux Mint / Debian có X11 hoặc Wayland) hoặc Windows 10/11 x64. *(Gói macOS `.app`/`.dmg` có script hỗ trợ `scripts/package-macos.sh`, chưa có job CI phát hành mặc định).*
+- **Bộ nhớ & Đĩa:** bản thân ứng dụng quản lý chạy nhẹ (native GPU/Skia, mục tiêu `< 80 MB RAM` khi nhàn rỗi). Cần thêm dung lượng trống để lưu gói trình duyệt portable, dữ liệu `user-data-dir` từng hồ sơ, hoặc container Docker Redroid nếu dùng Cloud Phone Android thật.
+- **Công cụ tùy chọn cho Cloud Phone Android thật (Linux):** Docker Engine, kernel module `binder`, `adb` và `scrcpy` (cài bằng `sudo apt install -y adb scrcpy`).
+
+### 1.2 Cài đặt & Chạy trên Linux (`linux-x64`)
+
+Tải một trong hai định dạng phát hành (tên file theo `scripts/package-linux.sh`):
+
+1. **Bản `.AppImage` (`ManagerProfile-v<ver>-linux-x64.AppImage`):**
+   ```bash
+   chmod +x ManagerProfile-v1.0.0-linux-x64.AppImage
+   ./ManagerProfile-v1.0.0-linux-x64.AppImage
+   ```
+   *(Nếu môi trường thiếu FUSE, chạy kèm `APPIMAGE_EXTRACT_AND_RUN=1`.)*
+
+2. **Bản `.tar.gz` (`ManagerProfile-v<ver>-linux-x64.tar.gz`):**
+   Bên trong gồm `desktop/`, `node/`, `scripts/build-redroid-arm.sh`, `README.vi.md` và script khởi chạy `run-manager-profile.sh`.
+   ```bash
+   tar -xzf ManagerProfile-v1.0.0-linux-x64.tar.gz
+   cd ManagerProfile-v1.0.0-linux-x64
+   ./run-manager-profile.sh
+   ```
+
+### 1.3 Cài đặt & Chạy trên Windows (`win-x64`)
+
+1. **Bộ cài `ManagerProfile-v<ver>-win-x64-setup.exe` (Inno Setup):**
+   - Chạy file `.exe` (không yêu cầu quyền Administrator vì `PrivilegesRequired=lowest`).
+   - Tùy chọn tạo biểu tượng Desktop, hoàn tất cài đặt và mở ứng dụng. Thư mục cài đặt kèm sẵn `node\` chứa `ManagerProfile.Node.exe`.
+2. **Bản Portable `ManagerProfile-v<ver>-win-x64-portable.zip`:**
+   - Giải nén ra thư mục bạn có quyền ghi, vào thư mục `desktop\` và chạy `ManagerProfile.Desktop.exe`. *(Thư mục `node\` chứa `ManagerProfile.Node.exe`.)*
+
+### 1.4 Thiết lập lần đầu (`First-Run Setup`)
+
+Ngay lần mở đầu tiên (khi chưa có cờ `app.profiles_root_configured = "true"` hoặc thư mục lưu cũ không còn quyền ghi), cửa sổ **`Thiết lập lần đầu — ManagerProfile`** bắt buộc xuất hiện:
+
+1. Ô đường dẫn thư mục lưu Profile (`user-data-dir`) ở chế độ chỉ đọc để tránh gõ sai; nhấn **`Chọn thư mục...`** (hoặc **`Dùng đường dẫn mặc định gợi ý`**).
+2. Nhấn **`Xác nhận & Bắt đầu`**. Ứng dụng sẽ tự tạo thư mục nếu chưa tồn tại và ghi thử một tệp tạm (`.mp-write-probe-*`) để xác minh quyền ghi trước khi vào màn hình chính.
+3. Nhấn **`Thoát ứng dụng`** sẽ đóng app mà không lưu cấu hình.
+
+### 1.5 Điều hướng thanh bên (Sidebar)
+
+Thanh bên trái (có thể thu gọn/mở rộng bằng nút cạnh phải) gồm 6 mục chức năng thực tế:
+
+- **`Hồ sơ`**: bảng quản lý Antidetect Browser.
+- **`Cloud Phone`**: quản lý thiết bị Android / iOS và cửa sổ màn hình điều khiển.
+- **`Kho Proxy`**: nhập hàng loạt, kiểm tra Live/GeoIP và gán proxy cho nhóm.
+- **`Extensions`**: quản lý tiện ích mở rộng Chromium đã giải nén (`unpacked`).
+- **`Automation & Nodes`**: lập lịch Cron định kỳ (`Tác vụ Cron`) và quản lý VPS Linux headless (`Remote Node`).
+- **`Cài đặt`**: giao diện Sáng/Tối, cổng Local API, thư mục lưu trữ và Cloud Sync.
+
+Phía dưới thanh bên hiển thị thẻ thống kê nhanh (`Tổng hồ sơ`, `Đang chạy`, `Proxy Live`, `Phones: X/Y`), chấm trạng thái Local API (`API: 127.0.0.1:19995`), và nút chuyển nhanh giao diện **`Nền tối` / `Nền sáng`** *(giao diện mặc định là **Sáng**)*.
+
+---
+
+## 2. Quản lý Antidetect Browser (`Hồ sơ`)
+
+### 2.1 Tạo hồ sơ mới
+
+Từ thanh trên cùng của trang **`Hồ sơ`**, nhấn nút **`Tạo hồ sơ`** để mở menu 3 lựa chọn:
+
+1. **`Tạo hồ sơ tùy chỉnh`**: mở **Right Slide-over Drawer** có thanh neo dọc 5 biểu tượng bên trái:
+   - **1. `Cơ bản`:** Tên hồ sơ *(bắt buộc, tối đa 100 ký tự kèm bộ đếm)*, Nhóm (`Group`), Thẻ (`Tags`), Ghi chú (`Remark`), **URL mở sẵn (`Open URL`)** — nhập mỗi dòng 1 URL bắt đầu bằng `http://` hoặc `https://` và nút `+` để chuẩn hóa.
+   - **2. `Cookie`:** Dán trực tiếp hoặc **`Nhập file`** / **`Xuất file`** định dạng `JSON (EditThisCookie / Playwright)` hoặc `Netscape (cookies.txt)`; nút **`Dán`** và **`Xóa`**.
+   - **3. `Proxy`:** Chọn 1 trong 3 chế độ: `Trực tiếp (Không Proxy)`, `Chọn từ Kho Proxy`, hoặc `Nhập nhanh Proxy` (HTTP/HTTPS/SOCKS5, Host, Port, Tài khoản/Mật khẩu).
+   - **4. `Tùy chọn & Tài nguyên`:**
+     - `Chặn ảnh`, (riêng Brave có `Tắt Brave Shields & Rewards`).
+     - Mở rộng **`Cài đặt thêm`**: `Chặn Video / Audio (Media)`, `Chặn Font chữ nặng`, `Tắt tăng tốc GPU`, **`Chế độ tối ưu RAM`**, `Tự động giải phóng RAM định kỳ`, `Chu kỳ xả RAM (giây, 0 = tắt)`, `Mức ưu tiên CPU`, `Giới hạn RAM MB (0 = không giới hạn)`, `URL pattern chặn thêm` (mỗi dòng 1 mẫu, ví dụ `*doubleclick.net*`), và danh sách `Tiện ích mở rộng (Extensions)` đã thêm vào kho.
+     - Thẻ **`Đồng bộ dữ liệu`**: bật **`Ghi nhớ ưu tiên đồng bộ Cloud`** để đánh dấu hồ sơ sẵn sàng cho thao tác Cloud Push/Pull.
+   - **5. `Fingerprint`:** Chọn 1 trong 5 trình duyệt, Hệ điều hành (`Windows` / `macOS` / `Linux`), nút **`Đổi nhanh`** User Agent, nút **`Ngẫu nhiên Fingerprint`** ở chân drawer, và 4 accordion:
+     - `Khu vực & Mạng` (`Timezone`, `Language`, `Chính sách WebRTC`: *Chặn UDP không qua Proxy*, *Chỉ đi qua Proxy*, *Tắt hoàn toàn*, *Mặc định*).
+     - `Hiển thị & Đồ họa` (`WebGL Vendor/Renderer`, `Canvas` Noise/Real, `ClientRects` Noise/Real).
+     - `Âm thanh & Thiết bị` (`AudioContext` Noise/Real, `Fingerprint Seed`).
+     - `Phần cứng & Nâng cao` (`Số nhân CPU (Cores)`, `RAM thiết bị (GB)`).
+   - Góc trên Drawer có nút **`Tự cấu hình nhanh`**: tự đặt tên (nếu trống), chọn trình duyệt tối ưu, cân bằng Proxy Live ít dùng nhất và sinh Fingerprint nhất quán.
+
+2. **`Tạo nhanh ngẫu nhiên 1 chạm`**: tạo ngay 1 hồ sơ với tên UUID v4, chọn engine tốt nhất hiện có và sinh fingerprint nhất quán.
+
+3. **`Tạo nhanh hàng loạt (1–50)`** (`QuickAutoProfileDialog`): chọn **`Số lượng (1–50)`**, `Tiền tố tên` *(để trống = UUID)*, `Nhóm (Group)`, `Trình duyệt`, `Chế độ gán Proxy` (tự động cân bằng Proxy Live ít hồ sơ dùng nhất).
+
+### 2.2 Năm loại trình duyệt & Tự động tải lõi khi bấm `Mở`
+
+| Nhãn trên UI | Enum `BrowserEngineType` | Đặc điểm |
+| :--- | :--- | :--- |
+| **`Core nhẹ`** | `PortableChromium` | Nhân `ungoogled-chromium` / `fingerprint-chromium` (`148.0.7778.215`) hỗ trợ cờ C++ `--fingerprint*` (Brand, Platform, GPU Vendor/Renderer, Canvas/Audio/ClientRects noise, CPU, RAM). |
+| **`Chrome`** | `Chrome` | Google Chrome. |
+| **`Edge`** | `Edge` | Microsoft Edge. |
+| **`Brave`** | `Brave` | Brave Browser (mặc định tắt Shields & Rewards để hạn chế can thiệp script tự động). |
+| **`Cốc Cốc`** | `CocCoc` | Cốc Cốc Browser. |
+
+- **Cơ chế tải lười (Lazy Download):** Khi tạo hồ sơ, ứng dụng **không** ép tải ngay. Nếu máy chưa có trình duyệt tương ứng, dòng hồ sơ hiện badge **`Chưa tải gói <Engine>`**. Ở lần bấm **`Mở`** đầu tiên, cửa sổ **`Đang mở trình duyệt...`** (`DependencyDownloadDialog`) tự động hiển thị tiến trình: kiểm tra → tải xuống (`XX% — MB / tổng MB`) → xác minh SHA-256 → giải nén → đăng ký → khởi chạy. Có thể nhấn nút `X` để hủy sạch tệp tạm.
+- **Lưu ý theo hệ điều hành:**
+  - **Linux (`linux-x64`):** cả 5 engine đều có gói portable (`.zip`, `.tar.xz`, `.deb`) tự tải và giải nén vào `cores/`.
+  - **Windows / macOS:** `Core nhẹ` tải bản portable (`win-x64` `.zip` / `osx-arm64` `.dmg`). Với 4 trình duyệt hệ thống (`Chrome`, `Edge`, `Brave`, `Cốc Cốc`), app tải bộ cài chính hãng về `downloads/browsers/` và hướng dẫn bạn hoàn tất cài đặt thủ công (không chạy cài ngầm).
+
+### 2.3 Tối ưu RAM & Chủ động giải phóng RAM
+
+Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở **`Cài đặt thêm`** → **`Chế độ tối ưu RAM`**:
+
+| Chế độ trên UI | Enum | Hành vi thực tế khi khởi chạy Chromium | Chu kỳ xả RAM mặc định |
+| :--- | :--- | :--- | :--- |
+| **`Tiêu chuẩn`** | `Standard` | Không ép `--renderer-process-limit` hay `--js-flags` (trừ khi đặt `Giới hạn RAM MB`). | `0` (tắt) |
+| **`Cân bằng (Khuyên dùng)`** | `Balanced` *(mặc định)* | `--js-flags=--max-old-space-size=384 --optimize-for-size`, `--process-per-site`, `--renderer-process-limit=2`, cache đĩa 32 MB / media 16 MB, `--enable-features=HighEfficiencyModeAvailable`. | `90 giây` |
+| **`Siêu tiết kiệm`** | `UltraLowRam` | `--js-flags=--max-old-space-size=256 --optimize-for-size`, `--process-per-site`, `--renderer-process-limit=1`, `--disable-site-isolation-trials`, cache đĩa 20 MB / media 10 MB, `--disable-extensions-file-access-check`, tự gắn `--disable-extensions` nếu không chọn extension. | `45 giây` |
+
+- **Tự động xả RAM định kỳ:** gửi CDP `Memory.forciblyPurgeJavaScriptMemory` (fallback `HeapProfiler.collectGarbage`) tới các tab đang mở; riêng trên Windows gọi thêm `EmptyWorkingSet` cho toàn bộ Job Object.
+- **Giải phóng RAM thủ công:** khi profile đang chạy, bấm menu **`⋮`** → **`Giải phóng RAM ngay`** (hoặc tick nhiều dòng và bấm nút **`Giải phóng RAM ngay`** trên thanh thao tác hàng loạt phía dưới).
+- Trên bảng hồ sơ, cột **`Hệ thống`** hiển thị RAM realtime (trên Linux đo bằng `Pss:` từ `smaps_rollup` để không cộng trùng bộ nhớ chia sẻ). Nếu vượt `Giới hạn RAM MB`, biểu tượng cảnh báo vàng sẽ xuất hiện.
+
+### 2.4 Quản lý Kho Proxy (`Kho Proxy`)
+
+- **Định dạng nhập hàng loạt** (mỗi dòng 1 proxy; bỏ qua dòng trống và dòng bắt đầu bằng `#`):
+  - `IP:Port` *(mặc định HTTP)*
+  - `IP:Port:Tài khoản:Mật khẩu` *(mặc định HTTP)*
+  - `http://ip:port:user:pass`, `https://ip:port:user:pass`, `socks5://ip:port:user:pass`
+  - `http://user:pass@ip:port`, `https://user:pass@ip:port`, `socks5://user:pass@ip:port`
+  - Hỗ trợ IPv6 dạng `[host]:port`.
+- **Thao tác:**
+  - **`Nhập Proxy`**: parse, báo lỗi chi tiết từng dòng sai nếu có, và thêm các dòng hợp lệ vào kho.
+  - **`Kiểm tra tất cả`** / **`Kiểm tra proxy đã chọn`**: kiểm tra live/dead, đo độ trễ (`ms`) và lấy GeoIP (Quốc gia / Múi giờ).
+  - **`Gán vào nhóm`**: chọn `Nhóm đích` và chế độ phân phối rồi gán hàng loạt proxy đã chọn cho các hồ sơ trong nhóm.
+  - **`Xóa đã chọn`**.
+- **Lưu ý:** Khi mở trình duyệt gắn proxy có xác thực (`user:pass`) hoặc `socks5://`, `LocalProxyBridge` tự xác thực ngầm qua loopback cục bộ nên trình duyệt **không bao giờ hiện popup hỏi mật khẩu**.
+
+### 2.5 Quản lý `Extensions`
+
+1. Mở trang **`Extensions`** trên thanh bên.
+2. Nhấn **`Chọn thư mục...`** và chọn thư mục extension đã giải nén *(có chứa tệp `manifest.json`)*.
+3. Có thể nhập `Tên tùy chỉnh (không bắt buộc)` và tick **`Bật mặc định`**.
+4. Nhấn **`Thêm Extension`**. Sau đó vào `ProfileEditorDialog` → `Tùy chọn & Tài nguyên` → `Cài đặt thêm` → `Tiện ích mở rộng (Extensions)` để tick gắn cho từng profile.
+
+### 2.6 Thao tác nâng cao
+
+- **Sắp xếp cửa sổ (Window Tiling):** Trên thanh công cụ trang **`Hồ sơ`**, nhấn biểu tượng lưới để chọn:
+  - `Tự động chia lưới (Auto Grid)`
+  - `Lưới tùy chỉnh (N × M)`
+  - `Xếp tầng (Cascade)`
+- **Đồng bộ thao tác cửa sổ (Window Synchronizer):** Nhấn biểu tượng liên kết cạnh nút xếp cửa sổ để mở hộp thoại **`Đồng bộ cửa sổ`**: chọn **`Cửa sổ chính (Master)`**, tick các **`Cửa sổ phụ (Slave)`**, chọn sự kiện (`Nhấp chuột`, `Di chuyển chuột`, `Cuộn`, `Bàn phím`), chỉnh **`Jitter tối thiểu/tối đa (ms)`** (0–5000 ms) rồi bắt đầu đồng bộ.
+  > **Lưu ý nền tảng:** Đồng bộ input native đầy đủ hiện hỗ trợ trên **Windows**. Trên Linux/macOS, hộp thoại sẽ hiển thị ghi chú tương thích rõ ràng.
+- **Cloud Sync (đa máy S3 / Cloudflare R2 / MinIO / SFTP):**
+  1. Vào **`Cài đặt`** → bật **`Cloud Sync (S3 / Cloudflare R2 / SFTP)`**.
+  2. Chọn `Nhà cung cấp` (`S3 / Cloudflare R2 / MinIO` hoặc `SFTP / VPS`), kiểm tra `ID máy`, `Thời gian giữ khóa (giây)` (30–86400s), điền thông tin kết nối và bấm **`Kiểm tra kết nối`** → **`Lưu cài đặt`**.
+  3. Tại trang **`Hồ sơ`**, dùng menu **`⋮`** (`Cloud Push`, `Cloud Pull`) hoặc menu **`Thêm`** (`Cloud Push đã chọn`, `Cloud Pull đã chọn`, `Mở khóa Cloud đã chọn` khi máy khác bị treo khóa). Profile phải đang **Dừng** trước khi Push/Pull.
+- **`Automation & Nodes`:**
+  - Tab **`Tác vụ Cron`**: bấm **`Tạo Job mới`**, đặt `Tên job`, biểu thức `Cron` 5 trường (ví dụ `*/30 * * * *`), `Nhóm đích`, `Tệp thực thi / Trình thông dịch` (`python3`, `node`...), `Tham số`, `Thư mục làm việc`, `Thời gian chờ tối đa (giây)` (5–86400s). Khi chạy, tiến trình nhận 3 biến môi trường: `MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`. Xem kết quả tại bảng `Nhật ký thực thi` hoặc chạy thử bằng **`Chạy ngay`**.
+  - Tab **`Remote Node`**: bấm **`Thêm Node mới`**, nhập `Tên Node`, `URL gốc` (`http://<ip-vps>:19995`), `X-API-Key`, rồi bấm **`Kiểm tra kết nối`**, **`Tải danh sách hồ sơ`**, và điều khiển **`Bắt đầu`** / **`Dừng`** (tùy chọn **`Chạy headless (không giao diện)`**).
+
+---
+
+## 3. Quản lý Box Cloud Phone (`Cloud Phone`)
+
+### 3.1 Phân biệt nhà cung cấp (`Nhà cung cấp (Providers)`)
+
+Nhấn nút **`Nhà cung cấp (Providers)`** trên trang **`Cloud Phone`** để xem trạng thái và bấm **`Kiểm tra kết nối`**:
+
+| Nhà cung cấp | Trạng thái | Hỗ trợ OS | Ghi chú sử dụng |
+| :--- | :--- | :--- | :--- |
+| **`Simulated (Giả lập cục bộ)`** | **`Sẵn sàng`** | Android & iOS | Giả lập cục bộ lưu tại `phones/<id>/state.json`, vẽ PNG bằng `PurePngRenderer`, không cần Docker hay phần cứng. |
+| **`Android Docker (Redroid)`** | **`Sẵn sàng`** | Chỉ Android | Chạy Android container thật qua Docker (cần Linux có kernel `binder`, tùy chọn `/dev/dri` tăng tốc GPU và `scrcpy`). Chỉnh nhanh ngay trong modal: `ImageName`, `GpuMode` (`auto`/`host`/`guest`), `Scrcpy FPS` (15–120), `Bitrate (-b)`, `Mở màn hình bằng Scrcpy mặc định`, và `Chế độ độ phân giải nhẹ (720×1280 @ 320dpi)`. |
+| `Local ADB Box (Giai đoạn 2)` | `Giai đoạn 2` | Android | Slot mở rộng cho box điện thoại ADB vật lý. |
+| `Local iOS Box (Giai đoạn 2)` | `Giai đoạn 2` | iOS | Slot mở rộng cho thiết bị iOS thật. |
+| `Cloud Phone API (Giai đoạn 2)` | `Giai đoạn 2` | Android & iOS | Slot mở rộng cho dịch vụ Cloud Phone bên thứ ba. |
+| `Custom HTTP Provider (Giai đoạn 2)` | `Giai đoạn 2` | Android & iOS | Slot mở rộng cho backend HTTP tùy biến. |
+
+### 3.2 Tạo thiết bị Cloud Phone
+
+Nhấn nút **`Tạo Phone`** để chọn:
+- **`Tạo nhanh Android (1 chạm)`**: ưu tiên `Android Docker (Redroid)` nếu đang bật (fallback `Simulated` nếu tắt).
+- **`Tạo nhanh iOS (1 chạm)`**: luôn tạo bằng `Simulated`.
+- **`Tạo tùy chỉnh (Drawer)`** (`PhoneEditorDrawer`) gồm **5 mục**:
+  1. **`1. Thông tin cơ bản`**: Tên *(tự sinh UUID v4 nếu để trống)*, Hệ điều hành (`Android` / `iOS` — cố định sau khi tạo), `Nhà cung cấp`, `Nhóm`, `Thẻ (Tags)`, `Ghi chú`.
+  2. **`2. Proxy & Mạng di động`**: chọn Proxy từ Kho Proxy (tự đồng bộ múi giờ/locale theo GeoIP), `Nhà mạng (Carrier)`, `MCC (3 số)`, `MNC (2–3 số)`, `Vĩ độ GPS` (`-90..90`), `Kinh độ GPS` (`-180..180`).
+  3. **`3. Cấu hình phần cứng & phần mềm`**: chọn `Model thiết bị mẫu` (10 mẫu Android, 6 mẫu iOS), `Seed`, nút **`Random cấu hình`**, và expander **`Thông số chuyên sâu (tách biệt Android / iOS)`**:
+     - Android: `IMEI` (kiểm tra thuật toán Luhn 15 số), `Android ID`, `Serial Number`, `Security Patch`, `Build Fingerprint`.
+     - iOS: `Model Identifier`, `iOS Serial Number`, `UDID`, `IDFA`, `IDFV`.
+  4. **`4. Mức độ tiết kiệm RAM (Android / Redroid)`**:
+     - **`Tiêu chuẩn`** (`Standard`): giữ độ phân giải gốc / override, không gắn giới hạn `--memory`.
+     - **`Cân bằng (Khuyên dùng)`** (`Balanced` — mặc định): tối đa `720×1280 @ 320dpi`, `heapgrowthlimit=192m`, `heapsize=384m`, `--memory=1536m`, tắt 3 animation scale sau boot.
+     - **`Siêu tiết kiệm`** (`UltraLowRam`): `540×960 @ 240dpi`, `ro.config.low_ram=true`, `heapgrowthlimit=128m`, `heapsize=256m`, `--memory=1152m`, tắt 3 animation scale sau boot.
+  5. **`5. Ứng dụng cài lần đầu` (Bootstrap Apps):**
+     Danh mục mặc định gồm **11 ứng dụng**, phân rõ trạng thái bằng badge:
+     - **`Tải trực tiếp`** (mặc định có URL thật): `Cromite (Chromium x86_64)`, `F-Droid`, `Aurora Store`, `APKPure`, `Telegram`.
+     - **`Cần .apk cục bộ`** (không có link trực tiếp cố định): `Google Chrome`, `Facebook` *(ARM)*, `TikTok` *(ARM)*, `Instagram` *(ARM)*, `Shopee` *(ARM)*, `Zalo` *(ARM)*.
+     - **`Có sẵn trong kho`**: tự phát hiện nếu bạn đã chép file `.apk`/`.xapk`/`.apkm` vào `<profiles_root>/downloads/apks/<packageId>/`.
+     - Nút nhanh: **`Mở kho APK`** (mở thư mục kho chung trên máy), **`Bộ cơ bản`** (tự tick `Cromite + Aurora Store + F-Droid`), **`Bỏ chọn hết`**, và nút **`Chọn .apk`** trên từng dòng (hỗ trợ `*.apk`, `*.xapk`, `*.apkm`).
+     - Các app có badge vàng **`ARM`** yêu cầu `libndk_translation` khi chạy trên Redroid x86_64 (xem hướng dẫn dựng image trong [MAINTENANCE_AND_OPS.md](MAINTENANCE_AND_OPS.md)).
+
+> **Lưu ý khi khởi động có lỗi cài app lần đầu:** Thiết bị vẫn vào trạng thái **`Đang chạy`** (không bị hủy). Trên đầu bảng sẽ xuất hiện **banner cảnh báo** kèm nguyên nhân tiếng Việt chi tiết và nút **`Thử cài lại app chưa xong`**.
+
+### 3.3 Điều khiển màn hình (`VirtualPhoneScreenWindow` & `Scrcpy`)
+
+Sau khi nhấn **`Mở`** và máy chuyển sang **`Đang chạy`**:
+- Nút **`Màn hình`** tự động ưu tiên mở **`scrcpy` 60 FPS** nếu là máy `RedroidDocker` (`adb://`) và đang bật `Mở màn hình bằng Scrcpy mặc định` *(tự fallback về cửa sổ nội bộ nếu máy chưa cài `scrcpy`)*.
+- Menu **`⋮`** trên từng dòng có 2 lựa chọn tách biệt:
+  - **`Mở màn hình nhanh (Scrcpy)`**
+  - **`Bảng điều khiển & Telemetry (PNG)`** *(mở `VirtualPhoneScreenWindow`, hỗ trợ mở song song nhiều cửa sổ).*
+- Trong cửa sổ **`VirtualPhoneScreenWindow`**:
+  - **Vùng màn hình:** click để `Tap`, nhấn giữ kéo thả để `Swipe` (tự quy đổi tọa độ letterbox `Stretch="Uniform"`). Redroid làm mới ảnh mỗi `400ms`, Simulated mỗi `1500ms`.
+  - **Dải nút cứng:** `Back`, `Home`, `Recents`, `Vol−`, `Vol+`, `Power`, `Xoay`, `Reboot`.
+  - **Thanh nhập chữ:** gõ văn bản rồi nhấn `Enter` hoặc **`Gửi`**.
+  - **Tiêu đề trên cùng:** nút **`Mở Scrcpy (60 FPS)`** (chỉ hiện với `adb://`), **`Chụp PNG`** (lưu ảnh màn hình ra máy), **`Bảng phụ`** (ẩn/hiện panel bên phải).
+  - **Bảng phụ gồm 3 tab:**
+    - **`Telemetry`**: `CPU`, `RAM`, `Pin`, `Sóng mạng`, `Uptime`, `Độ phân giải`, và `Control Endpoint` (có nút sao chép).
+    - **`Ứng dụng`**: form `Cài ứng dụng giả lập`, thêm khu vực **`Cài file .apk thật (Redroid)`** (`Chọn file .apk...` → **`Cài đặt APK`**) khi dùng `RedroidDocker`, và danh sách ứng dụng đã cài (nút **`Gỡ`** ẩn với ứng dụng hệ thống).
+    - **`Nhật ký`**: lịch sử vòng đời, thao tác input, RAM tweak và cài/gỡ app (tối đa 200 mục gần nhất).
