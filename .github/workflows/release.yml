@@ -111,7 +111,7 @@ jobs:
           ls -lh dist/release/
 
       - name: Upload Linux release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-x64-packages
           path: |
@@ -160,7 +160,7 @@ jobs:
           Get-ChildItem dist\release | Format-Table Name, Length
 
       - name: Upload Windows release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: win-x64-packages
           path: |
