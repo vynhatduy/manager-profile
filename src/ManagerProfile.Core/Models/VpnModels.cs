@@ -22,7 +22,8 @@ public static class VpnSafetySettings
     public const string ProtonVpnDownloadPageUrl = "https://account.protonvpn.com/downloads#wireguard-configuration";
 
     public static readonly TimeSpan DefaultTunnelReadyTimeout = TimeSpan.FromSeconds(10);
-    public static readonly TimeSpan DefaultVpnKillSwitchTimeout = TimeSpan.FromSeconds(8);
+    public static readonly TimeSpan DefaultVpnCheckTimeout = TimeSpan.FromSeconds(12);
+    public static readonly TimeSpan DefaultVpnKillSwitchTimeout = TimeSpan.FromSeconds(12);
     public static readonly TimeSpan DefaultProviderSyncTimeout = TimeSpan.FromSeconds(15);
 }
 

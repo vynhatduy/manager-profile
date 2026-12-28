@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -19,9 +20,8 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
     public const string MixedInboundTag = "mixed-in";
     public const string VpnOutboundTag = "vpn-out";
     public const string DirectOutboundTag = "direct";
-    public const string VpnDnsTag = "vpn-dns";
-    public const string LocalDnsTag = "local-dns";
     public const string DirectDnsTag = "direct-dns";
+    public const string VpnDnsTag = "vpn-dns";
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -130,67 +130,71 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
 
     private static JsonObject BuildDnsBlock(WireGuardVpnConfig? wireGuard)
     {
-        var servers = new JsonArray();
-        var hasVpnDns = wireGuard is not null &&
-                        wireGuard.DnsServers.Count > 0 &&
-                        !string.IsNullOrWhiteSpace(wireGuard.DnsServers[0]);
-
-        if (hasVpnDns)
+        var servers = new JsonArray
         {
+            new JsonObject
+            {
+                ["tag"] = DirectDnsTag,
+                ["address"] = "local",
+                ["detour"] = DirectOutboundTag,
+            },
+        };
+
+        // Always route outbound/server lookups directly to avoid circular DNS deadlocks on sing-box v1.11.15.
+        var rules = new JsonArray
+        {
+            new JsonObject
+            {
+                ["outbound"] = "any",
+                ["server"] = DirectDnsTag,
+            },
+        };
+
+        if (wireGuard is not null)
+        {
+            var vpnDnsAddress = wireGuard.DnsServers.Count > 0 && !string.IsNullOrWhiteSpace(wireGuard.DnsServers[0])
+                ? wireGuard.DnsServers[0].Trim()
+                : "1.1.1.1";
+
             servers.Add(new JsonObject
             {
                 ["tag"] = VpnDnsTag,
-                ["address"] = wireGuard!.DnsServers[0].Trim(),
+                ["address"] = vpnDnsAddress,
                 ["detour"] = VpnOutboundTag,
             });
-        }
 
-        servers.Add(new JsonObject
-        {
-            ["tag"] = LocalDnsTag,
-            ["address"] = "local",
-            ["detour"] = DirectOutboundTag,
-        });
-
-        servers.Add(new JsonObject
-        {
-            ["tag"] = DirectDnsTag,
-            ["address"] = "1.1.1.1",
-            ["detour"] = DirectOutboundTag,
-        });
-
-        var dns = new JsonObject
-        {
-            ["servers"] = servers,
-        };
-
-        // Resolve WireGuard domain endpoints directly to avoid DNS bootstrap deadlocks on sing-box v1.11.15.
-        if (hasVpnDns &&
-            !string.IsNullOrWhiteSpace(wireGuard!.EndpointHost) &&
-            !IPAddress.TryParse(wireGuard.EndpointHost, out _))
-        {
-            dns["rules"] = new JsonArray
+            // Belt-and-suspenders guard in case WireGuard endpoint bootstrap bypasses outbound DNS matching.
+            if (!string.IsNullOrWhiteSpace(wireGuard.EndpointHost) &&
+                !IPAddress.TryParse(wireGuard.EndpointHost, out _))
             {
-                new JsonObject
+                rules.Add(new JsonObject
                 {
                     ["domain"] = new JsonArray(wireGuard.EndpointHost),
-                    ["server"] = LocalDnsTag,
-                },
-            };
+                    ["server"] = DirectDnsTag,
+                });
+            }
         }
 
-        dns["final"] = hasVpnDns ? VpnDnsTag : LocalDnsTag;
-        return dns;
+        return new JsonObject
+        {
+            ["servers"] = servers,
+            ["rules"] = rules,
+            ["final"] = wireGuard is not null ? VpnDnsTag : DirectDnsTag,
+        };
     }
 
     private static JsonObject BuildWireGuardEndpoint(WireGuardVpnConfig wg)
     {
+        var allowedIps = wg.AllowedIps.Count > 0
+            ? wg.AllowedIps.Select(EnsureCidr).ToArray()
+            : ["0.0.0.0/0", "::/0"];
+
         var peer = new JsonObject
         {
             ["address"] = wg.EndpointHost,
             ["port"] = wg.EndpointPort,
             ["public_key"] = wg.PeerPublicKey,
-            ["allowed_ips"] = ToStringArray(wg.AllowedIps),
+            ["allowed_ips"] = ToStringArray(allowedIps),
         };
 
         if (!string.IsNullOrWhiteSpace(wg.PresharedKey))
@@ -208,20 +212,17 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
             peer["reserved"] = new JsonArray(wg.Reserved[0], wg.Reserved[1], wg.Reserved[2]);
         }
 
+        var addresses = wg.Addresses.Select(EnsureCidr).ToArray();
         var endpoint = new JsonObject
         {
             ["type"] = "wireguard",
             ["tag"] = VpnOutboundTag,
             ["system"] = false,
-            ["address"] = ToStringArray(wg.Addresses),
+            ["address"] = ToStringArray(addresses),
             ["private_key"] = wg.PrivateKey,
+            ["mtu"] = wg.Mtu ?? 1280,
             ["peers"] = new JsonArray { peer },
         };
-
-        if (wg.Mtu.HasValue)
-        {
-            endpoint["mtu"] = wg.Mtu.Value;
-        }
 
         if (wg.ListenPort.HasValue && wg.ListenPort.Value > 0)
         {
@@ -229,6 +230,19 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
         }
 
         return endpoint;
+    }
+
+    private static string EnsureCidr(string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Contains('/', StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip)
+            ? ip.AddressFamily == AddressFamily.InterNetworkV6 ? $"{trimmed}/128" : $"{trimmed}/32"
+            : trimmed;
     }
 
     private static JsonObject BuildVlessOutbound(VlessVpnConfig vless)
