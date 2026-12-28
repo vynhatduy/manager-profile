@@ -2,7 +2,9 @@
 
 Tài liệu này hướng dẫn người vận hành cài đặt, thiết lập lần đầu và sử dụng toàn bộ tính năng trên giao diện **ManagerProfile** (0% Web/WebView, Avalonia UI native) đối chiếu trực tiếp với mã nguồn `src/ManagerProfile.Desktop/`.
 
-> **Liên kết nhanh:** [README.vi.md](../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
+> **Ngôn ngữ:** [English](../en/USER_GUIDE.md) | **Tiếng Việt**
+>
+> **Liên kết nhanh:** [README.vi.md](../../README.vi.md) · [Tham chiếu REST API](API_REFERENCE.md) · [Vận hành & Xử lý Sự cố](MAINTENANCE_AND_OPS.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md)
 
 ---
 

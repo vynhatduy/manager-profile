@@ -2,7 +2,9 @@
 
 Quy trình tăng số phiên bản, đóng gói cục bộ trong Docker và phát hành tự động qua GitHub Actions, đối chiếu trực tiếp từ `Directory.Build.props`, `scripts/package-*.sh`, `scripts/package-windows.ps1`, `packaging/windows/installer.iss` và `.github/workflows/release.yml`.
 
-> **Liên kết nhanh:** [README.vi.md](../README.vi.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md) · [Changelog](CHANGELOG.md)
+> **Ngôn ngữ:** [English](../en/RELEASE_GUIDE.md) | **Tiếng Việt**
+>
+> **Liên kết nhanh:** [README.vi.md](../../README.vi.md) · [Kiến trúc & Phát triển](ARCHITECTURE_AND_DEV.md) · [Changelog](../CHANGELOG.md)
 
 ---
 

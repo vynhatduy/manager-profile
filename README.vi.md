@@ -8,7 +8,22 @@
 [![Docker](https://img.shields.io/badge/Build-Docker%20Only-2496ED)](docker-compose.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-Ứng dụng **quản lý profile trình duyệt antidetect Desktop Native đa nền tảng**, chạy cục bộ (**local-first**), xây dựng bằng **C# / .NET 8**, **Avalonia UI v11+**, **SQLite** và **ASP.NET Core Kestrel Minimal API** nhúng — **0% Web / WebView** (mục tiêu `< 80 MB RAM` khi nhàn rỗi).
+Ứng dụng **quản lý hồ sơ trình duyệt Antidetect Browser & thiết bị Box Cloud Phone (Android / iOS) Desktop Native đa nền tảng**, chạy cục bộ (**local-first**), xây dựng bằng **C# / .NET 8**, **Avalonia UI v11+**, **SQLite** và **ASP.NET Core Kestrel Minimal API** nhúng — **0% Web / WebView** (render GPU bằng Skia, mục tiêu `< 80 MB RAM` khi nhàn rỗi).
+
+---
+
+## Tài liệu Hệ thống (`docs/vi/`)
+
+| Tài liệu | Nội dung chính |
+| :--- | :--- |
+| [docs/vi/API_REFERENCE.md](docs/vi/API_REFERENCE.md) | Tài liệu kết nối & tích hợp Local REST API (`/api/v1/health`, `/api/v1/profiles/*`, `/api/v1/phones/*`), enum hợp lệ, mã lỗi HTTP và code mẫu Python/Node.js (Playwright, Puppeteer, ADB/Appium). |
+| [docs/vi/USER_GUIDE.md](docs/vi/USER_GUIDE.md) | Hướng dẫn cài đặt Linux/Windows, First-Run Setup, sử dụng Antidetect Browser, tối ưu RAM, Proxy/Cookie/Extension, Cloud Sync, Automation & Box Cloud Phone. |
+| [docs/vi/MAINTENANCE_AND_OPS.md](docs/vi/MAINTENANCE_AND_OPS.md) | Sơ đồ lưu trữ thực tế, lịch sử migration SQLite `V001`–`V007`, sao lưu/khôi phục, khóa `AppSettings`, vận hành Redroid Docker/ARM/zRAM/KSM và bảng xử lý sự cố. |
+| [docs/vi/ARCHITECTURE_AND_DEV.md](docs/vi/ARCHITECTURE_AND_DEV.md) | Kiến trúc Modular Monolith 9 project, các luồng lõi, hướng dẫn mở rộng `IPhoneProvider`/`ICloudStorageProvider`, quy trình build/test Docker và chuẩn giao diện Avalonia. |
+| [docs/vi/RELEASE_GUIDE.md](docs/vi/RELEASE_GUIDE.md) | Quy trình tăng phiên bản, đóng gói Linux/Windows qua Docker & script riêng lẻ, phát hành tự động GitHub Actions (`v*`) và kiểm chứng `SHA256SUMS.txt`. |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Lịch sử thay đổi, tính năng mới và bản sửa lỗi theo chuẩn Keep a Changelog. |
+
+*(Bản tài liệu Tiếng Anh: xem [README.md](README.md) và [`docs/en/`](docs/en/API_REFERENCE.md).)*
 
 ---
 
@@ -16,27 +31,32 @@
 
 | Project | Vai trò |
 | :--- | :--- |
-| `src/ManagerProfile.Core` | Entities, enums, validation, Fingerprint generator, Cron parser, Window layout calculator, quy tắc loại trừ archive, interfaces |
-| `src/ManagerProfile.Platform` | OS interop bọc qua `OperatingSystem.IsWindows()/IsMacOS()/IsLinux()` (Browser discovery, Win32 Job Object / POSIX Process Group, Window Tiling, Win32 LL Input Hook) |
-| `src/ManagerProfile.Infrastructure` | SQLite (`V001`–`V003`), repositories, `CoreManager`, `ProfileStorageService`, `LocalProxyBridge`, `ChromiumLauncher` + CDP, `CloudSyncService` (S3/R2 SigV4 + SFTP), `AutomationSchedulerService`, `RemoteNodeClient` |
-| `src/ManagerProfile.Api` | Kestrel Minimal API (`LocalApiServer`, mặc định `127.0.0.1:19995`, bắt buộc `X-API-Key` khi bind non-loopback) |
+| `src/ManagerProfile.Core` | Entities, enums, validation, bộ sinh Fingerprint & Mobile Device Spec (`LuhnHelper`, `MobileDevicePresets`), Cron parser, Window layout calculator, quy tắc loại trừ archive, interfaces (thuần .NET 8 BCL) |
+| `src/ManagerProfile.Platform` | OS interop bọc qua `OperatingSystem.IsWindows()/IsMacOS()/IsLinux()` (Browser discovery, Win32 Job Object / POSIX Process Group, Linux `Pss:` memory reader, Window Tiling, Win32 LL Input Hook) |
+| `src/ManagerProfile.Infrastructure` | SQLite (`V001`–`V007`), repositories, `CoreManager`, `BrowserDependencyService`, `ProfileStorageService`, `LocalProxyBridge`, `ChromiumLauncher` + CDP, `CloudSyncService` (S3/R2 SigV4 + SFTP), `PhoneManagerService`, `SimulatedPhoneProvider`, `RedroidDockerPhoneProvider`, `ScrcpyLauncher`, `AutomationSchedulerService`, `RemoteNodeClient` |
+| `src/ManagerProfile.Api` | Kestrel Minimal API (`LocalApiServer`, mặc định `127.0.0.1:19995`, bắt buộc `X-API-Key` khi bind non-loopback; 24 routes cho Browser & Cloud Phone) |
 | `src/ManagerProfile.Node` | Host daemon headless nhẹ cho VPS Linux (**không phụ thuộc Avalonia/X11**, mặc định `--headless=new`) |
-| `src/ManagerProfile.Desktop` | Giao diện Avalonia UI v11+ (`Profiles`, `Proxies`, `Extensions`, `Browser Cores`, `Automation`, `Settings`, Dark/Light theme) |
-| `tests/ManagerProfile.Core.Tests` | Unit tests cho Domain, Fingerprint, Proxy helpers, Window Layout/Sync, Cloud rules, Cron parser |
-| `tests/ManagerProfile.Infra.Tests` | Integration tests SQLite `V001`–`V003`, `CoreManager`, `LocalProxyBridge`, `ChromiumLauncher` + mock CDP, Process Manager, REST API, Cloud Sync S3 SigV4 mock server, Scheduler, Remote Node |
-| `tests/ManagerProfile.Desktop.Tests` | Kiểm thử ViewModel headless (không cần X11 trong Docker) |
+| `src/ManagerProfile.Desktop` | Giao diện Avalonia UI v11+ (`Hồ sơ`, `Cloud Phone`, `Kho Proxy`, `Extensions`, `Automation & Nodes`, `Cài đặt`, mặc định Sáng / hỗ trợ Tối) |
+| `tests/ManagerProfile.Core.Tests` | Unit tests cho Domain, Fingerprint, Mobile presets, Proxy helpers, Window Layout/Sync, Cloud rules, Cron parser, Phone app catalog |
+| `tests/ManagerProfile.Infra.Tests` | Integration tests SQLite `V001`–`V007`, `CoreManager`, `LocalProxyBridge`, `ChromiumLauncher` + mock CDP, Process Manager, REST API Browser & Phone, Redroid provider, Scrcpy launcher, Cloud Sync S3 SigV4, Scheduler, Remote Node |
+| `tests/ManagerProfile.Desktop.Tests` | Kiểm thử ViewModel & guard AXAML headless (`ZERO_HARDCODED_COLORS`, `AppIcon`, căn chỉnh input, Cloud Phone UI — không cần X11 trong Docker) |
 
 ---
 
-## Tính năng chính (Hoàn tất Giai đoạn 1–4)
+## Tính năng chính
 
-- **Đa trình duyệt & Quản lý lõi:** Chrome, Edge, Brave, Cốc Cốc + lõi Portable Chromium (`.zip`/`.tar.gz`/`.tar.xz`, SHA-256, chống Zip-Slip/Tar-Slip).
-- **Lưu trữ cô lập & Fingerprint xác định:** `user-data-dir` tách theo engine/profile, clone bỏ qua cache/lock, Import/Export Cookie (JSON/Netscape) & Bookmark, bộ sinh Fingerprint SHA-256 + `SplitMix64` nhất quán.
+### Antidetect Browser
+- **5 trình duyệt & Tải lõi lười:** `PortableChromium` (`ungoogled-chromium` / `fingerprint-chromium` `148.0.7778.215`), Chrome, Edge, Brave, Cốc Cốc; xác minh SHA-256, chống Zip-Slip/Tar-Slip/symlink thoát root; tự tải ở lần bấm `Mở` đầu tiên.
+- **Lưu trữ cô lập & Fingerprint xác định:** cấu trúc `<profiles_root>/<profile_id>/<engine_type>/`, chặn trỏ vào thư mục cấu hình trình duyệt hệ thống, Import/Export Cookie (JSON/Netscape) & Bookmark, bộ sinh Fingerprint SHA-256 + `SplitMix64` nhất quán.
+- **Tối ưu RAM & Chủ động xả RAM:** 3 chế độ `Standard`, `Balanced` (mặc định, tự xả `90s`), `UltraLowRam` (tự xả `45s`) qua CDP `Memory.forciblyPurgeJavaScriptMemory` (+ Win32 `EmptyWorkingSet`), nút `Giải phóng RAM ngay`, đo RAM Linux chính xác bằng `Pss:` (`smaps_rollup`).
 - **Local Proxy Bridge & GeoIP:** socket thuần .NET 8 hỗ trợ HTTP/HTTPS/SOCKS5 (`ATYP = 0x03` chống rò DNS + RFC 1929), xác thực ngầm không popup.
-- **Quản lý tiến trình & Giới hạn tài nguyên:** Win32 Job Object (`KILL_ON_JOB_CLOSE` + `JOB_OBJECT_LIMIT_JOB_MEMORY`), POSIX Process Group (`setsid`/`killpg` + đo RSS), cờ CLI + CDP `Network.setBlockedURLs`.
-- **Giao diện Desktop Native:** DataGrid với RAM realtime & cảnh báo `RAM !`, thao tác hàng loạt, Editor Profile/Fingerprint/Resource Limits, Kho Proxy, Extensions, Browser Cores, Window Tiling (Auto Grid / N×M / Cascade), Window Synchronizer (Master/Slave), Settings.
-- **Cloud Sync tự chủ:** nén `.tar.gz` bỏ qua `Cache`/`Code Cache`/`GPUCache`/`GrShaderCache`/`DawnCache`/`ShaderCache`/`Crashpad`/`Service Worker/CacheStorage`/`Singleton*` (giảm ≥ 70%), S3/Cloudflare R2/MinIO (SigV4 thuần BCL), SFTP (`SSH.NET 2026.0.0`), khóa phân tán lease TTL & Force Unlock.
-- **Automation & Remote Node:** Cron Scheduler 5 trường gọi script/AI Agent (`MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`) + `ManagerProfile.Node` chạy ẩn trên VPS Linux có `X-API-Key`.
+- **Window Tools & Automation:** Sắp xếp cửa sổ (Auto Grid / N×M / Cascade), Window Synchronizer (hook native đầy đủ trên Windows), Cron Scheduler 5 trường (`MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`) + `ManagerProfile.Node` VPS Linux.
+- **Cloud Sync tự chủ:** nén `.tar.gz` loại bỏ cache/lock (giảm ≥ 70%), S3/Cloudflare R2/MinIO (SigV4 thuần BCL), SFTP (`SSH.NET 2026.0.0`), khóa phân tán lease TTL & Force Unlock.
+
+### Box Cloud Phone
+- **2 Backend sẵn sàng + 4 slot mở rộng:** `Simulated` (Android & iOS, không cần Docker, sinh PNG thuần C# `PurePngRenderer`) và `RedroidDocker` (Android container thật trên Linux có kernel `binder` và tự bật GPU `/dev/dri`), kèm 4 slot Giai đoạn 2 (`LocalAdbBox`, `LocalIosBox`, `CloudApi`, `CustomHttp`).
+- **Scrcpy 60 FPS & Cửa sổ màn hình ảo:** Tự ưu tiên `scrcpy` (tương thích `1.25` cờ `-b` và `2.x`) cùng `VirtualPhoneScreenWindow` (Tap/Swipe/nhập chữ/nút cứng, chụp PNG, Telemetry, cài APK thật, Nhật ký).
+- **Chế độ RAM & 11 Bootstrap Apps:** `Standard`, `Balanced` (`720×1280`, `--memory=1536m`), `UltraLowRam` (`540×960`, `low_ram=true`, `--memory=1152m`). Danh mục mặc định gồm 11 ứng dụng (5 tải trực tiếp: Cromite x86_64, F-Droid, Aurora Store, APKPure, Telegram; 6 cục bộ/kho chung: Chrome, Facebook, TikTok, Instagram, Shopee, Zalo), hỗ trợ split APK `.apk`/`.xapk`/`.apkm` và banner thử cài lại.
 
 ---
 
@@ -46,32 +66,27 @@
 git clone https://github.com/vynhatduy/manager-profile.git
 cd manager-profile
 docker compose build dotnet
-docker compose run --rm dotnet bash -lc 'dotnet build ManagerProfile.sln -c Release && dotnet test ManagerProfile.sln -c Release --no-build'
+docker compose run --rm dotnet dotnet build ManagerProfile.sln -c Release -warnaserror
+docker compose run --rm dotnet dotnet test ManagerProfile.sln -c Release --no-build
 ```
 
-Kết quả kiểm chứng mới nhất (`Release`, `0 Warning(s), 0 Error(s)`):
-- `ManagerProfile.Core.Tests`: **160 / 160 Passed**
-- `ManagerProfile.Infra.Tests`: **102 / 102 Passed**
-- `ManagerProfile.Desktop.Tests`: **24 / 24 Passed**
-- **Tổng cộng: 286 / 286 Passed (100%)**
+Kết quả kiểm chứng mới nhất (`Release`, **`0 Warning(s), 0 Error(s)`**):
+- `ManagerProfile.Core.Tests`: **186 / 186 Passed**
+- `ManagerProfile.Desktop.Tests`: **72 / 72 Passed**
+- `ManagerProfile.Infra.Tests`: **159 / 159 Passed**
+- **Tổng cộng: 417 / 417 Passed (100%)**
 
 ---
 
 ## Local REST API (`http://127.0.0.1:19995`)
 
-Mọi JSON dùng `snake_case`. Khi bật `api_key` (bắt buộc nếu bind non-loopback), truyền header `X-API-Key: <secret>`.
+Mọi JSON dùng `snake_case`; enum trả chuỗi `PascalCase` theo C#. Khi bật `api_key` (bắt buộc nếu bind non-loopback), truyền header `X-API-Key: <secret>`. Xem đầy đủ 24 route và ví dụ Python/Node.js tại [docs/vi/API_REFERENCE.md](docs/vi/API_REFERENCE.md).
 
-| Endpoint | Mô tả |
+| Nhóm | Endpoint |
 | :--- | :--- |
-| `GET /api/v1/health` | Trạng thái, version, số session đang chạy, URL lắng nghe |
-| `GET /api/v1/profiles` | Danh sách profile (`groupId`, `tag`, `status`, `search`) |
-| `GET /api/v1/profiles/{id}` | Chi tiết profile (kèm `resource_limits`) |
-| `POST /api/v1/profiles` | Tạo profile mới (tự sinh fingerprint & `user-data-dir`) |
-| `PUT /api/v1/profiles/{id}` | Cập nhật profile / proxy / extensions / `resource_limits` |
-| `DELETE /api/v1/profiles/{id}?force=true` | Xóa profile (`409` nếu đang chạy trừ khi có `force=true`) |
-| `POST /api/v1/profiles/{id}/start` | Mở trình duyệt (hỗ trợ `{ "headless": true }`), trả `pid`, `remote_debugging_port`, `ws_endpoint`, `proxy_local_port` |
-| `POST /api/v1/profiles/{id}/stop` | Dừng cây tiến trình, giải phóng proxy bridge & port |
-| `GET /api/v1/profiles/{id}/status` | Trạng thái chạy, `ram_bytes`, `over_memory_limit`, `ws_endpoint` |
+| Health | `GET /api/v1/health` |
+| Antidetect Browser | `GET/POST /api/v1/profiles`, `GET/PUT/DELETE /api/v1/profiles/{id}`, `POST .../start`, `POST .../stop`, `GET .../status` |
+| Box Cloud Phone | `GET /api/v1/phones/providers`, `GET /api/v1/phones/app-catalog`, `GET/POST /api/v1/phones`, `GET/PUT/DELETE /api/v1/phones/{id}`, `POST .../start`, `POST .../stop`, `POST .../reboot`, `GET .../status`, `GET .../apps`, `POST .../apps/install`, `POST .../input`, `GET .../screenshot` (`image/png`) |
 
 ---
 
@@ -86,74 +101,40 @@ Mọi JSON dùng `snake_case`. Khi bật `api_key` (bắt buộc nếu bind non-
   --headless
 ```
 
-Biến môi trường tương ứng: `MP_HOST`, `MP_PORT`, `MP_API_KEY`, `MP_ALLOW_NON_LOOPBACK=true`, `MP_DB_PATH`, `MP_PROFILES_DIR`, `MP_CORES_DIR`, `MP_HEADLESS=true`. Thêm VPS tại mục **Automation → Remote Nodes** trên app Desktop.
+Biến môi trường tương ứng: `MP_HOST`, `MP_PORT`, `MP_API_KEY`, `MP_ALLOW_NON_LOOPBACK=true`, `MP_DB_PATH`, `MP_PROFILES_DIR`, `MP_CORES_DIR`, `MP_HEADLESS=true`. Thêm VPS tại mục **Automation & Nodes → Remote Node** trên app Desktop.
 
 ---
 
 ## Đóng gói Native đa nền tảng (`v1.0.0`)
 
-### 1. Đóng gói 1 lệnh bằng Docker (Linux + Windows Portable)
-
-Không cần cài `.NET SDK` trên máy host (image `dotnet` đã tích hợp sẵn `zip`):
-
 ```bash
-# Build lại image lần đầu sau khi cập nhật Dockerfile.dotnet
-docker compose build dotnet
-
-# Tự đọc phiên bản từ Directory.Build.props (mặc định 1.0.0)
-docker compose run --rm dotnet ./scripts/package-all.sh
-
-# Hoặc chỉ định phiên bản cụ thể
+# Đóng gói 1 lệnh trong Docker (Linux + Windows Portable + SHA256SUMS.txt)
 docker compose run --rm dotnet ./scripts/package-all.sh 1.0.0
 ```
 
-Kết quả xuất tại `dist/release/`:
-- `ManagerProfile-v<ver>-linux-x64.tar.gz` (gồm `desktop/`, `node/`, `scripts/build-redroid-arm.sh`, `README.vi.md`, `run-manager-profile.sh`)
-- `ManagerProfile-v<ver>-linux-x64.AppImage` (tự tạo khi môi trường Linux có `appimagetool`)
-- `ManagerProfile-v<ver>-win-x64-portable.zip` (gồm `desktop/`, `node/`, `README.vi.md`)
-- `SHA256SUMS.txt` (mã kiểm tra SHA-256 cho toàn bộ gói phát hành)
-
-> **Lưu ý về ReadyToRun (`PublishReadyToRun=true`):** .NET 8 `crossgen2` trên Linux không hỗ trợ biên dịch ReadyToRun chéo sang `win-x64`, vì vậy `scripts/package-all.sh` tự động dùng `-p:PublishReadyToRun=false` khi cross-compile `win-x64` từ container Linux. Bản `win-x64` (cả `.zip` và bộ cài Inno Setup `.exe`) kèm ReadyToRun đầy đủ được build native trên GitHub Actions `windows-latest`.
-
-### 2. Đóng gói riêng từng nền tảng
-
-- **Linux (`linux-x64` — `AppImage` + `.tar.gz`):**
-  ```bash
-  ./scripts/package-linux.sh 1.0.0 linux-x64
-  ```
-- **Windows (`win-x64` — Portable `.zip` + Inno Setup `setup.exe`):**
-  ```powershell
-  .\scripts\package-windows.ps1 -Version "1.0.0" -Runtime "win-x64"
-  ```
-  (Thêm `-RequireInstaller` để báo lỗi nếu chưa cài Inno Setup 6 tại `C:\Program Files (x86)\Inno Setup 6\ISCC.exe`.)
-- **macOS (`osx-arm64` / `osx-x64` — `.app` + `.dmg`):**
-  ```bash
-  ./scripts/package-macos.sh 1.0.0 osx-arm64
-  ```
-
-### 3. Phát hành tự động qua GitHub Actions (`.github/workflows/release.yml`)
-
-- **Theo tag:** đẩy tag `v*` (ví dụ `git tag v1.0.0 && git push origin v1.0.0`) — pipeline tự chạy `test` (0 warnings, 100% pass) → `package-linux` (`.tar.gz` + `.AppImage`) & `package-windows` (`portable.zip` + `setup.exe`) → `release` (sinh `SHA256SUMS.txt` và tạo GitHub Release).
-- **Thủ công:** vào tab **Actions → Release Packaging (Linux & Windows) → Run workflow** (`workflow_dispatch`), có thể nhập `version` (để trống sẽ đọc `Directory.Build.props`) và chọn tạo bản `draft`.
+- **Linux (`linux-x64`):** `./scripts/package-linux.sh 1.0.0 linux-x64`
+- **Windows (`win-x64`):** `.\scripts\package-windows.ps1 -Version "1.0.0" -Runtime "win-x64"` *(bản native ReadyToRun + bộ cài Inno Setup `.exe` được build trên GitHub Actions `windows-latest`)*
+- **macOS (`osx-arm64` / `osx-x64`):** `./scripts/package-macos.sh 1.0.0 osx-arm64`
+- **CI/CD:** đẩy tag `v*` hoặc chạy thủ công `workflow_dispatch` trên [`.github/workflows/release.yml`](.github/workflows/release.yml). Xem chi tiết tại [docs/vi/RELEASE_GUIDE.md](docs/vi/RELEASE_GUIDE.md).
 
 ---
 
-## Tài liệu Hệ thống (`docs/`)
+## Lược đồ SQLite (`V001`–`V007`)
 
-| Tài liệu | Nội dung chính |
-| :--- | :--- |
-| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Tài liệu kết nối & tích hợp Local REST API (`/api/v1/health`, `/api/v1/profiles/*`, `/api/v1/phones/*`), enum hợp lệ, mã lỗi HTTP và code mẫu Python/Node.js (Playwright, Puppeteer, ADB/Appium). |
-| [docs/USER_GUIDE.vi.md](docs/USER_GUIDE.vi.md) | Hướng dẫn cài đặt Linux/Windows, First-Run Setup, sử dụng Antidetect Browser, tối ưu RAM, Proxy/Cookie/Extension, Cloud Sync, Automation & Box Cloud Phone. |
-| [docs/MAINTENANCE_AND_OPS.md](docs/MAINTENANCE_AND_OPS.md) | Sơ đồ lưu trữ thực tế, lịch sử migration SQLite `V001`–`V007`, sao lưu/khôi phục, khóa `AppSettings`, vận hành Redroid Docker/ARM/zRAM/KSM và bảng xử lý sự cố. |
-| [docs/ARCHITECTURE_AND_DEV.md](docs/ARCHITECTURE_AND_DEV.md) | Kiến trúc Modular Monolith 9 project, các luồng lõi, hướng dẫn mở rộng `IPhoneProvider`/`ICloudStorageProvider`, quy trình build/test Docker và chuẩn giao diện Avalonia. |
-| [docs/RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md) | Quy trình tăng phiên bản, đóng gói Linux/Windows qua Docker & script riêng lẻ, phát hành tự động GitHub Actions (`v*`) và kiểm chứng `SHA256SUMS.txt`. |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Lịch sử thay đổi, tính năng mới và bản sửa lỗi theo chuẩn Keep a Changelog. |
+Các migration trong `src/ManagerProfile.Infrastructure/Data/Migrations/`:
+- `V001InitialSchema` (`Groups`, `Tags`, `Proxies`, `BrowserCores`, `Extensions`, `Profiles`, `ProfileTags`, `AppSettings`, `SchemaMigrations`)
+- `V002AddResourceLimits` (`Profiles.ResourceLimitJson`)
+- `V003AddAutomationScheduler` (`ScheduledJobs`, `JobExecutionLogs`)
+- `V004AddStartupUrls` (`Profiles.StartupUrlsJson`)
+- `V005AddCloudPhones` (`PhoneProviders`, `PhoneProfiles`, `PhoneProfileTags` + 5 provider mặc định)
+- `V006AddRedroidProvider` (seed `Android Docker (Redroid)`)
+- `V007AddPhoneRamModeAndBootstrapApps` (`PhoneProfiles.RamMode`, `BootstrapAppsJson`, `InstalledBootstrapAppsJson`)
 
 ---
 
-## Tài liệu & Giấy phép
+## Lưu ý Bảo mật & Giấy phép
 
-- [English README](README.md)
-- [Quy tắc kỹ thuật (`AGENTS.md`)](AGENTS.md)
-- [Đặc tả tổng thể (`docs/project_spec_master_prompt.md`)](docs/project_spec_master_prompt.md)
+- [English README](README.md) · [Quy tắc kỹ thuật (`AGENTS.md`)](AGENTS.md) · [Đặc tả tổng thể (`docs/project_spec_master_prompt.md`)](docs/project_spec_master_prompt.md)
+- SQL tham số hóa toàn bộ; bảo vệ Path Traversal / Zip-Slip / Tar-Slip / symlink; `X-API-Key` so sánh constant-time trên non-loopback bind; `SSH.NET 2026.0.0`.
+- Kế hoạch tăng cường bảo mật: mật khẩu Proxy, secret Cloud Sync và API key Remote Node hiện lưu cục bộ trong bảng `AppSettings` (SQLite); dự kiến tích hợp OS keychain.
 - Phát hành theo giấy phép **Apache License 2.0** — xem [LICENSE](LICENSE).
