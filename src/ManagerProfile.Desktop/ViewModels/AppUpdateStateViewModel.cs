@@ -58,7 +58,13 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BannerMessage))]
+    [NotifyPropertyChangedFor(nameof(CurrentVersionBadge))]
     private string _currentAppVersion = "1.0.0";
+
+    public string CurrentVersionBadge => $"v{CurrentAppVersion}";
+
+    [ObservableProperty]
+    private bool _autoApplyAfterDownload = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SidebarBadgeText))]
@@ -120,6 +126,8 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CanCancelDownload))]
     [NotifyPropertyChangedFor(nameof(CanStartDownload))]
     [NotifyPropertyChangedFor(nameof(IsReadyToRestart))]
+    [NotifyPropertyChangedFor(nameof(CanAutoApply))]
+    [NotifyPropertyChangedFor(nameof(SidebarBadgeText))]
     [NotifyPropertyChangedFor(nameof(ShowReadySection))]
     [NotifyPropertyChangedFor(nameof(IsFailedOrCancelled))]
     [NotifyPropertyChangedFor(nameof(IsProgressIndeterminate))]
@@ -161,8 +169,11 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
     [NotifyPropertyChangedFor(nameof(IsReadyToRestart))]
+    [NotifyPropertyChangedFor(nameof(CanAutoApply))]
+    [NotifyPropertyChangedFor(nameof(SidebarBadgeText))]
     [NotifyPropertyChangedFor(nameof(ShowReadySection))]
     [NotifyPropertyChangedFor(nameof(CanClickRestart))]
+    [NotifyPropertyChangedFor(nameof(CanStartDownload))]
     private bool _hasDownloadedUpdate;
 
     [ObservableProperty]
@@ -174,6 +185,8 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReadyToRestart))]
+    [NotifyPropertyChangedFor(nameof(CanAutoApply))]
+    [NotifyPropertyChangedFor(nameof(SidebarBadgeText))]
     [NotifyPropertyChangedFor(nameof(CanClickRestart))]
     [NotifyPropertyChangedFor(nameof(BottomBarMessage))]
     private bool _requiresManualInstall;
@@ -200,13 +213,14 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
     public bool IsDownloadInProgress => IsDownloading || IsVerifyingChecksum;
     public bool CanCancelDownload => IsDownloading && !IsVerifyingChecksum;
     public bool IsReadyToRestart => CurrentStage == AppUpdateDownloadStage.Ready && HasDownloadedUpdate && !RequiresManualInstall;
+    public bool CanAutoApply => IsReadyToRestart;
     public bool ShowReadySection => CurrentStage == AppUpdateDownloadStage.Ready && HasDownloadedUpdate;
     public bool IsFailedOrCancelled => CurrentStage is AppUpdateDownloadStage.Failed or AppUpdateDownloadStage.Cancelled;
     public bool IsProgressIndeterminate => IsVerifyingChecksum || (IsDownloading && TotalBytes <= 0);
     public bool ShowBottomProgressBar => IsDownloading || IsVerifyingChecksum || IsReadyToRestart;
     public bool ShowDownloadMetrics => IsDownloading || IsVerifyingChecksum || IsReadyToRestart;
     public bool HasDownloadProgress => IsDownloadInProgress || HasDownloadedUpdate || DownloadProgressPercent > 0;
-    public bool CanStartDownload => HasUpdateAvailable && !IsDownloadInProgress && !string.IsNullOrWhiteSpace(_availableUpdateInfo?.DownloadUrl);
+    public bool CanStartDownload => HasUpdateAvailable && !IsDownloadInProgress && !HasDownloadedUpdate && !string.IsNullOrWhiteSpace(_availableUpdateInfo?.DownloadUrl);
     public bool CanClickRestart => IsReadyToRestart && !IsRestarting;
 
     public bool IsBottomSuccess => CurrentStage == AppUpdateDownloadStage.Ready && !RequiresManualInstall;
@@ -215,9 +229,21 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
 
     public string RestartButtonText => IsRestarting ? "Đang khởi động lại..." : "Khởi động lại & Cập nhật";
 
-    public string SidebarBadgeText => string.IsNullOrWhiteSpace(AvailableUpdateVersion)
-        ? "Có bản cập nhật mới"
-        : $"Có bản mới v{AvailableUpdateVersion}";
+    public string SidebarBadgeText
+    {
+        get
+        {
+            var version = string.IsNullOrWhiteSpace(AvailableUpdateVersion) ? LatestAppVersion : AvailableUpdateVersion;
+            if (IsReadyToRestart && !string.IsNullOrWhiteSpace(version) && version != "—")
+            {
+                return $"Khởi động lại v{version}";
+            }
+
+            return string.IsNullOrWhiteSpace(AvailableUpdateVersion)
+                ? "Có bản cập nhật mới"
+                : $"Có bản mới v{AvailableUpdateVersion}";
+        }
+    }
 
     public string BannerMessage => string.IsNullOrWhiteSpace(AvailableUpdateVersion)
         ? "Đã có phiên bản mới ManagerProfile"
@@ -535,6 +561,7 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
 
         var cts = new CancellationTokenSource();
         _downloadCts = cts;
+        var autoApplyAfterComplete = false;
 
         _dispatchToUi(() =>
         {
@@ -609,6 +636,8 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
                     : $" (SHA-256: {VerifiedSha256[..Math.Min(12, VerifiedSha256.Length)]}…)";
                 ActionFeedback = $"Đã tải xong '{Path.GetFileName(DownloadedFilePath)}'{hashSummary}.";
             });
+
+            autoApplyAfterComplete = result.Succeeded && !result.WasCancelled && AutoApplyAfterDownload;
         }
         catch (Exception ex)
         {
@@ -630,6 +659,11 @@ public sealed partial class AppUpdateStateViewModel : ViewModelBase
 
             cts.Dispose();
             Volatile.Write(ref _downloadActive, 0);
+        }
+
+        if (autoApplyAfterComplete)
+        {
+            await ApplyUpdateAndRestartAsync().ConfigureAwait(false);
         }
     }
 

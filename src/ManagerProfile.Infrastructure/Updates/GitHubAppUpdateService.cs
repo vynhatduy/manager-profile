@@ -566,19 +566,27 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
     internal static string BuildLinuxAppImageUpdateScript(
         int currentProcessId,
         string targetAppImagePath,
-        string newAppImagePath)
+        string newAppImagePath,
+        string? logFilePath = null)
     {
         var backupPath = $"{targetAppImagePath}.bak";
-        return $"""
+        var effectiveLog = string.IsNullOrWhiteSpace(logFilePath)
+            ? Path.Combine(Path.GetDirectoryName(newAppImagePath) ?? Path.GetTempPath(), "apply-update.log")
+            : logFilePath;
+        return $$"""
             #!/bin/sh
             set -u
-            TARGET_PID={currentProcessId}
-            TARGET={QuotePosix(targetAppImagePath)}
-            NEW_FILE={QuotePosix(newAppImagePath)}
-            BACKUP={QuotePosix(backupPath)}
+            TARGET_PID={{currentProcessId}}
+            TARGET={{QuotePosix(targetAppImagePath)}}
+            NEW_FILE={{QuotePosix(newAppImagePath)}}
+            BACKUP={{QuotePosix(backupPath)}}
+            LOG_FILE={{QuotePosix(effectiveLog)}}
+
+            exec >>"$LOG_FILE" 2>&1
+            echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] Starting AppImage update for PID $TARGET_PID -> $TARGET"
 
             i=0
-            while [ "$i" -lt 240 ]; do
+            while [ "$i" -lt 80 ]; do
               if ! kill -0 "$TARGET_PID" 2>/dev/null; then
                 break
               fi
@@ -587,10 +595,11 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
             done
 
             if [ -f "$TARGET" ]; then
-              mv -f "$TARGET" "$BACKUP" || exit 1
+              mv -f "$TARGET" "$BACKUP" || { echo "Backup failed"; exit 1; }
             fi
 
             if ! (mv -f "$NEW_FILE" "$TARGET" 2>/dev/null || (cp -f "$NEW_FILE" "$TARGET" && rm -f "$NEW_FILE")); then
+              echo "Replace failed, restoring backup"
               if [ -f "$BACKUP" ]; then
                 mv -f "$BACKUP" "$TARGET" 2>/dev/null || true
               fi
@@ -599,39 +608,66 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
 
             chmod +x "$TARGET" 2>/dev/null || true
             unset APPIMAGE APPDIR ARGV0 OWD
+            echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] Launching updated AppImage: $TARGET"
             nohup "$TARGET" >/dev/null 2>&1 &
             """.ReplaceLineEndings("\n") + "\n";
     }
 
     internal static string BuildLinuxPortableUpdateScript(
         int currentProcessId,
-        string installRoot,
-        string stagingRoot)
+        string targetAppDir,
+        string desktopSourceDir,
+        string? nodeTargetDir,
+        string? nodeSourceDir,
+        string? launchScriptPath,
+        string logFilePath)
     {
-        var desktopTarget = Path.Combine(installRoot, "desktop");
-        var desktopBackup = Path.Combine(installRoot, "desktop.bak");
-        var desktopSource = Path.Combine(stagingRoot, "desktop");
-        var nodeTarget = Path.Combine(installRoot, "node");
-        var nodeBackup = Path.Combine(installRoot, "node.bak");
-        var nodeSource = Path.Combine(stagingRoot, "node");
-        var launchScript = Path.Combine(installRoot, "run-manager-profile.sh");
-        var desktopExe = Path.Combine(desktopTarget, "ManagerProfile.Desktop");
+        var desktopExe = Path.Combine(targetAppDir, "ManagerProfile.Desktop");
+        var nodeBlock = !string.IsNullOrWhiteSpace(nodeTargetDir) && !string.IsNullOrWhiteSpace(nodeSourceDir)
+            ? $"""
 
-        return $"""
+            NODE_TARGET={QuotePosix(nodeTargetDir)}
+            NODE_SOURCE={QuotePosix(nodeSourceDir)}
+            if [ -d "$NODE_SOURCE" ]; then
+              mkdir -p "$NODE_TARGET"
+              copy_tree_safe "$NODE_SOURCE" "$NODE_TARGET"
+              chmod +x "$NODE_TARGET/ManagerProfile.Node" 2>/dev/null || true
+            fi
+            """
+            : string.Empty;
+        var launchBlock = !string.IsNullOrWhiteSpace(launchScriptPath)
+            ? $"""
+            LAUNCH_SCRIPT={QuotePosix(launchScriptPath)}
+            if [ -f "$LAUNCH_SCRIPT" ]; then
+              chmod +x "$LAUNCH_SCRIPT" 2>/dev/null || true
+              echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] Launching via script: $LAUNCH_SCRIPT"
+              nohup "$LAUNCH_SCRIPT" >/dev/null 2>&1 &
+            elif [ -f "$DESKTOP_EXE" ]; then
+              echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] Launching binary: $DESKTOP_EXE"
+              nohup "$DESKTOP_EXE" >/dev/null 2>&1 &
+            fi
+            """
+            : $"""
+            if [ -f "$DESKTOP_EXE" ]; then
+              echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] Launching binary: $DESKTOP_EXE"
+              nohup "$DESKTOP_EXE" >/dev/null 2>&1 &
+            fi
+            """;
+
+        return $$"""
             #!/bin/sh
             set -u
-            TARGET_PID={currentProcessId}
-            DESKTOP_TARGET={QuotePosix(desktopTarget)}
-            DESKTOP_BACKUP={QuotePosix(desktopBackup)}
-            DESKTOP_SOURCE={QuotePosix(desktopSource)}
-            NODE_TARGET={QuotePosix(nodeTarget)}
-            NODE_BACKUP={QuotePosix(nodeBackup)}
-            NODE_SOURCE={QuotePosix(nodeSource)}
-            LAUNCH_SCRIPT={QuotePosix(launchScript)}
-            DESKTOP_EXE={QuotePosix(desktopExe)}
+            TARGET_PID={{currentProcessId}}
+            DESKTOP_TARGET={{QuotePosix(targetAppDir)}}
+            DESKTOP_SOURCE={{QuotePosix(desktopSourceDir)}}
+            DESKTOP_EXE={{QuotePosix(desktopExe)}}
+            LOG_FILE={{QuotePosix(logFilePath)}}
+
+            exec >>"$LOG_FILE" 2>&1
+            echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] Starting portable update for PID $TARGET_PID -> $DESKTOP_TARGET"
 
             i=0
-            while [ "$i" -lt 240 ]; do
+            while [ "$i" -lt 80 ]; do
               if ! kill -0 "$TARGET_PID" 2>/dev/null; then
                 break
               fi
@@ -639,82 +675,87 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
               i=$((i + 1))
             done
 
+            copy_tree_safe() {
+              src="$1"
+              dst="$2"
+              mkdir -p "$dst"
+              for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+                [ -e "$entry" ] || [ -L "$entry" ] || continue
+                name=$(basename "$entry")
+                case "$name" in
+                  profiles|phones|updates|database.db|database.db-wal|database.db-shm|manager_profile.db|manager_profile.db-wal|manager_profile.db-shm|.secret.key|apply-update.sh|apply-update.log)
+                    continue
+                    ;;
+                esac
+                cp -af "$entry" "$dst/" || echo "WARN: failed copying $entry"
+              done
+            }
+
             if [ -d "$DESKTOP_SOURCE" ]; then
-              rm -rf "$DESKTOP_BACKUP"
-              if [ -d "$DESKTOP_TARGET" ]; then
-                mv "$DESKTOP_TARGET" "$DESKTOP_BACKUP" || exit 1
-              fi
-              if ! (mv "$DESKTOP_SOURCE" "$DESKTOP_TARGET" 2>/dev/null || cp -a "$DESKTOP_SOURCE" "$DESKTOP_TARGET"); then
-                if [ -d "$DESKTOP_BACKUP" ]; then
-                  mv "$DESKTOP_BACKUP" "$DESKTOP_TARGET" 2>/dev/null || true
-                fi
-                exit 1
-              fi
+              copy_tree_safe "$DESKTOP_SOURCE" "$DESKTOP_TARGET"
               chmod +x "$DESKTOP_EXE" 2>/dev/null || true
+            else
+              echo "ERROR: missing desktop source directory: $DESKTOP_SOURCE"
+              exit 1
             fi
-
-            if [ -d "$NODE_SOURCE" ]; then
-              rm -rf "$NODE_BACKUP"
-              if [ -d "$NODE_TARGET" ]; then
-                mv "$NODE_TARGET" "$NODE_BACKUP" || true
-              fi
-              mv "$NODE_SOURCE" "$NODE_TARGET" 2>/dev/null || cp -a "$NODE_SOURCE" "$NODE_TARGET" || true
-              chmod +x "$NODE_TARGET/ManagerProfile.Node" 2>/dev/null || true
-            fi
-
-            if [ -f "$LAUNCH_SCRIPT" ]; then
-              chmod +x "$LAUNCH_SCRIPT" 2>/dev/null || true
-              nohup "$LAUNCH_SCRIPT" >/dev/null 2>&1 &
-            elif [ -f "$DESKTOP_EXE" ]; then
-              nohup "$DESKTOP_EXE" >/dev/null 2>&1 &
-            fi
+            {{nodeBlock}}
+            {{launchBlock}}
             """.ReplaceLineEndings("\n") + "\n";
     }
 
     internal static string BuildWindowsPortableUpdateScript(
         int currentProcessId,
-        string installRoot,
-        string stagingRoot)
+        string targetAppDir,
+        string desktopSourceDir,
+        string? nodeTargetDir,
+        string? nodeSourceDir,
+        string logFilePath)
     {
-        var desktopTarget = Path.Combine(installRoot, "desktop");
-        var desktopBackup = Path.Combine(installRoot, "desktop.bak");
-        var desktopSource = Path.Combine(stagingRoot, "desktop");
-        var nodeTarget = Path.Combine(installRoot, "node");
-        var nodeBackup = Path.Combine(installRoot, "node.bak");
-        var nodeSource = Path.Combine(stagingRoot, "node");
-        var desktopExe = Path.Combine(desktopTarget, "ManagerProfile.Desktop.exe");
+        var desktopExe = Path.Combine(targetAppDir, "ManagerProfile.Desktop.exe");
+        var nodeBlock = !string.IsNullOrWhiteSpace(nodeTargetDir) && !string.IsNullOrWhiteSpace(nodeSourceDir)
+            ? $"""
+
+            if exist "{nodeSourceDir}" (
+              if not exist "{nodeTargetDir}" mkdir "{nodeTargetDir}"
+              robocopy "{nodeSourceDir}" "{nodeTargetDir}" /E /IS /IT /R:5 /W:1 /XD profiles phones updates /XF database.db database.db-wal database.db-shm manager_profile.db manager_profile.db-wal manager_profile.db-shm .secret.key apply-update.cmd apply-update.log >> "{logFilePath}" 2>&1
+            )
+            """
+            : string.Empty;
 
         return $"""
             @echo off
             setlocal enabledelayedexpansion
             set TARGET_PID={currentProcessId}
             set /a TRIES=0
+            echo Starting portable update for PID %TARGET_PID% >> "{logFilePath}"
 
             :waitloop
             tasklist /FI "PID eq %TARGET_PID%" 2>NUL | find /I "%TARGET_PID%" >NUL
             if not errorlevel 1 (
               set /a TRIES+=1
-              if !TRIES! GEQ 240 goto donewait
+              if !TRIES! GEQ 20 goto donewait
               ping -n 2 127.0.0.1 >NUL
               goto waitloop
             )
             :donewait
 
-            if exist "{desktopSource}" (
-              if exist "{desktopBackup}" rmdir /S /Q "{desktopBackup}"
-              if exist "{desktopTarget}" move "{desktopTarget}" "{desktopBackup}"
-              move "{desktopSource}" "{desktopTarget}"
-              if errorlevel 1 xcopy /E /I /Y "{desktopSource}" "{desktopTarget}" >NUL
+            if exist "{desktopSourceDir}" (
+              if not exist "{targetAppDir}" mkdir "{targetAppDir}"
+              robocopy "{desktopSourceDir}" "{targetAppDir}" /E /IS /IT /R:5 /W:1 /XD profiles phones updates /XF database.db database.db-wal database.db-shm manager_profile.db manager_profile.db-wal manager_profile.db-shm .secret.key apply-update.cmd apply-update.log >> "{logFilePath}" 2>&1
+              if errorlevel 8 (
+                echo ERROR: robocopy failed with exit code !ERRORLEVEL! >> "{logFilePath}"
+                exit /b 1
+              )
+            ) else (
+              echo ERROR: missing desktop source directory "{desktopSourceDir}" >> "{logFilePath}"
+              exit /b 1
             )
+            {nodeBlock}
 
-            if exist "{nodeSource}" (
-              if exist "{nodeBackup}" rmdir /S /Q "{nodeBackup}"
-              if exist "{nodeTarget}" move "{nodeTarget}" "{nodeBackup}"
-              move "{nodeSource}" "{nodeTarget}"
-              if errorlevel 1 xcopy /E /I /Y "{nodeSource}" "{nodeTarget}" >NUL
+            if exist "{desktopExe}" (
+              echo Launching "{desktopExe}" >> "{logFilePath}"
+              start "" "{desktopExe}"
             )
-
-            if exist "{desktopExe}" start "" "{desktopExe}"
             """.ReplaceLineEndings("\r\n") + "\r\n";
     }
 
@@ -764,13 +805,13 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
 
         var scriptDir = Path.GetDirectoryName(newAppImagePath) ?? _updatesRootDirectory;
         var scriptPath = Path.Combine(scriptDir, "apply-update.sh");
-        var scriptContent = BuildLinuxAppImageUpdateScript(_env.CurrentProcessId, fullTarget, newAppImagePath);
+        var logPath = Path.Combine(scriptDir, "apply-update.log");
+        var scriptContent = BuildLinuxAppImageUpdateScript(_env.CurrentProcessId, fullTarget, newAppImagePath, logPath);
         await File.WriteAllTextAsync(scriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct)
             .ConfigureAwait(false);
         _env.MakeExecutable(scriptPath);
 
-        var launched = _env.StartDetachedProcess("/bin/sh", [scriptPath], useShellExecute: false);
-        if (!launched)
+        if (!LaunchLinuxDetachedScript(scriptPath, logPath))
         {
             return new AppUpdateApplyResult(
                 Succeeded: false,
@@ -782,7 +823,7 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
         return new AppUpdateApplyResult(
             Succeeded: true,
             RequiresAppShutdown: true,
-            ActionSummary: "Đã chuẩn bị kịch bản cập nhật AppImage (sao lưu .bak, thay thế và khởi động lại). Ứng dụng sẽ đóng sạch ngay bây giờ.",
+            ActionSummary: "Đã chuẩn bị cập nhật AppImage. Ứng dụng sẽ đóng sạch, sao lưu bản cũ (.bak) và tự khởi động lại bản mới.",
             ErrorMessage: null);
     }
 
@@ -829,20 +870,63 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
                 ErrorMessage: $"Giải nén gói cập nhật thất bại: {ex.Message}");
         }
 
-        var portableInstallRoot = TryResolveWritablePortableInstallRoot(contentRoot);
-        if (portableInstallRoot is null)
+        var sourceLayout = ResolveArchiveSourceLayout(contentRoot, isWindows);
+        if (sourceLayout is null)
         {
             return new AppUpdateApplyResult(
                 Succeeded: true,
                 RequiresAppShutdown: false,
-                ActionSummary: $"Đã xác minh và giải nén bản cập nhật vào '{contentRoot}'. Hãy mở thư mục tải về và chép đè thư mục ứng dụng thủ công (dữ liệu hồ sơ, phones và database.db không bị ảnh hưởng).",
+                ActionSummary: $"Đã giải nén bản cập nhật vào '{contentRoot}' nhưng không nhận diện được tệp thực thi chính. Vui lòng mở thư mục tải về để kiểm tra thủ công.",
                 ErrorMessage: null);
         }
 
+        var targetAppDir = Path.GetFullPath(_env.BaseDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.IsNullOrWhiteSpace(targetAppDir) || !_env.IsDirectoryWritable(targetAppDir))
+        {
+            return new AppUpdateApplyResult(
+                Succeeded: true,
+                RequiresAppShutdown: false,
+                ActionSummary: $"Thư mục cài đặt hiện tại ('{targetAppDir}') chỉ có quyền đọc nên không thể tự ghi đè. Bản mới đã được xác minh và giải nén tại '{contentRoot}' — vui lòng mở thư mục tải về để thay thế thủ công.",
+                ErrorMessage: null);
+        }
+
+        string? nodeTargetDir = null;
+        string? launchScriptPath = null;
+        if (string.Equals(Path.GetFileName(targetAppDir), "desktop", StringComparison.OrdinalIgnoreCase))
+        {
+            var installParent = Directory.GetParent(targetAppDir)?.FullName;
+            if (!string.IsNullOrWhiteSpace(installParent))
+            {
+                if (!string.IsNullOrWhiteSpace(sourceLayout.NodeSourceDir) &&
+                    Directory.Exists(sourceLayout.NodeSourceDir) &&
+                    _env.IsDirectoryWritable(installParent))
+                {
+                    nodeTargetDir = Path.Combine(installParent, "node");
+                }
+
+                if (!isWindows)
+                {
+                    var candidateLaunch = Path.Combine(installParent, "run-manager-profile.sh");
+                    if (File.Exists(candidateLaunch))
+                    {
+                        launchScriptPath = candidateLaunch;
+                    }
+                }
+            }
+        }
+
+        var logPath = Path.Combine(packageDir, "apply-update.log");
         if (isWindows)
         {
             var scriptPath = Path.Combine(packageDir, "apply-update.cmd");
-            var scriptContent = BuildWindowsPortableUpdateScript(_env.CurrentProcessId, portableInstallRoot, contentRoot);
+            var scriptContent = BuildWindowsPortableUpdateScript(
+                _env.CurrentProcessId,
+                targetAppDir,
+                sourceLayout.DesktopSourceDir,
+                nodeTargetDir,
+                sourceLayout.NodeSourceDir,
+                logPath);
             await File.WriteAllTextAsync(scriptPath, scriptContent, Encoding.UTF8, ct).ConfigureAwait(false);
 
             var started = _env.StartDetachedProcess("cmd.exe", ["/c", scriptPath], useShellExecute: false);
@@ -851,72 +935,80 @@ public sealed partial class GitHubAppUpdateService : IAppUpdateService
                 return new AppUpdateApplyResult(
                     Succeeded: true,
                     RequiresAppShutdown: false,
-                    ActionSummary: $"Đã giải nén bản cập nhật vào '{contentRoot}'. Không tự khởi chạy được script cập nhật; vui lòng thay thế thủ công.",
+                    ActionSummary: $"Đã giải nén bản cập nhật vào '{contentRoot}' nhưng không tự khởi chạy được script cập nhật. Vui lòng mở thư mục tải về để thay thế thủ công.",
                     ErrorMessage: null);
             }
 
             return new AppUpdateApplyResult(
                 Succeeded: true,
                 RequiresAppShutdown: true,
-                ActionSummary: "Đã giải nén và chuẩn bị script cập nhật bản portable (sao lưu .bak). Ứng dụng sẽ đóng sạch để áp dụng và khởi động lại.",
+                ActionSummary: "Đã chuẩn bị áp dụng bản cập nhật portable. Ứng dụng sẽ đóng sạch và tự khởi động lại phiên bản mới.",
                 ErrorMessage: null);
         }
         else
         {
             var scriptPath = Path.Combine(packageDir, "apply-update.sh");
-            var scriptContent = BuildLinuxPortableUpdateScript(_env.CurrentProcessId, portableInstallRoot, contentRoot);
+            var scriptContent = BuildLinuxPortableUpdateScript(
+                _env.CurrentProcessId,
+                targetAppDir,
+                sourceLayout.DesktopSourceDir,
+                nodeTargetDir,
+                sourceLayout.NodeSourceDir,
+                launchScriptPath,
+                logPath);
             await File.WriteAllTextAsync(scriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct)
                 .ConfigureAwait(false);
             _env.MakeExecutable(scriptPath);
 
-            var started = _env.StartDetachedProcess("/bin/sh", [scriptPath], useShellExecute: false);
-            if (!started)
+            if (!LaunchLinuxDetachedScript(scriptPath, logPath))
             {
                 return new AppUpdateApplyResult(
                     Succeeded: true,
                     RequiresAppShutdown: false,
-                    ActionSummary: $"Đã giải nén bản cập nhật vào '{contentRoot}'. Không tự khởi chạy được script cập nhật; vui lòng thay thế thủ công.",
+                    ActionSummary: $"Đã giải nén bản cập nhật vào '{contentRoot}' nhưng không tự khởi chạy được script cập nhật. Vui lòng mở thư mục tải về để thay thế thủ công.",
                     ErrorMessage: null);
             }
 
             return new AppUpdateApplyResult(
                 Succeeded: true,
                 RequiresAppShutdown: true,
-                ActionSummary: "Đã giải nén và chuẩn bị script cập nhật bản portable (sao lưu .bak). Ứng dụng sẽ đóng sạch để áp dụng và khởi động lại.",
+                ActionSummary: "Đã chuẩn bị áp dụng bản cập nhật. Ứng dụng sẽ đóng sạch và tự khởi động lại phiên bản mới.",
                 ErrorMessage: null);
         }
     }
 
-    private string? TryResolveWritablePortableInstallRoot(string extractedContentRoot)
+    private bool LaunchLinuxDetachedScript(string scriptPath, string logPath)
     {
-        try
-        {
-            var baseDir = Path.GetFullPath(_env.BaseDirectory)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (!string.Equals(Path.GetFileName(baseDir), "desktop", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
-            var stagedDesktop = Path.Combine(extractedContentRoot, "desktop");
-            if (!Directory.Exists(stagedDesktop))
-            {
-                return null;
-            }
-
-            var installRoot = Directory.GetParent(baseDir)?.FullName;
-            if (string.IsNullOrWhiteSpace(installRoot))
-            {
-                return null;
-            }
-
-            return _env.IsDirectoryWritable(installRoot) ? installRoot : null;
-        }
-        catch
-        {
-            return null;
-        }
+        var command = $"nohup /bin/sh {QuotePosix(scriptPath)} >>{QuotePosix(logPath)} 2>&1 &";
+        return _env.StartDetachedProcess("/bin/sh", ["-c", command], useShellExecute: false);
     }
+
+    internal static ArchiveSourceLayout? ResolveArchiveSourceLayout(string extractedContentRoot, bool isWindows)
+    {
+        var exeName = isWindows ? "ManagerProfile.Desktop.exe" : "ManagerProfile.Desktop";
+
+        // 1. Nested release bundle layout: <root>/desktop/ManagerProfile.Desktop (+ optional <root>/node/)
+        var nestedDesktop = Path.Combine(extractedContentRoot, "desktop");
+        if (File.Exists(Path.Combine(nestedDesktop, exeName)))
+        {
+            var nestedNode = Path.Combine(extractedContentRoot, "node");
+            return new ArchiveSourceLayout(
+                DesktopSourceDir: nestedDesktop,
+                NodeSourceDir: Directory.Exists(nestedNode) ? nestedNode : null);
+        }
+
+        // 2. Flat publish layout: <root>/ManagerProfile.Desktop
+        if (File.Exists(Path.Combine(extractedContentRoot, exeName)))
+        {
+            return new ArchiveSourceLayout(
+                DesktopSourceDir: extractedContentRoot,
+                NodeSourceDir: null);
+        }
+
+        return null;
+    }
+
+    internal sealed record ArchiveSourceLayout(string DesktopSourceDir, string? NodeSourceDir);
 
     private async Task<string> ResolveFeedUrlAsync(CancellationToken ct)
     {

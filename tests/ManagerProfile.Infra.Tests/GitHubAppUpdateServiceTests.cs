@@ -334,11 +334,14 @@ public sealed class GitHubAppUpdateServiceTests : IDisposable
         Assert.Contains(newAppImagePath, linuxProbe.ExecutableFiles);
         Assert.Single(linuxProbe.LaunchedProcesses);
         Assert.Equal("/bin/sh", linuxProbe.LaunchedProcesses[0].FileName);
+        Assert.Equal("-c", linuxProbe.LaunchedProcesses[0].Arguments[0]);
+        Assert.Contains("nohup /bin/sh", linuxProbe.LaunchedProcesses[0].Arguments[1], StringComparison.Ordinal);
 
         var scriptPath = Path.Combine(newAppImageDir, "apply-update.sh");
         Assert.True(File.Exists(scriptPath));
         var scriptText = await File.ReadAllTextAsync(scriptPath);
         Assert.Contains("TARGET_PID=4242", scriptText, StringComparison.Ordinal);
+        Assert.Contains("apply-update.log", scriptText, StringComparison.Ordinal);
         Assert.Contains(".bak", scriptText, StringComparison.Ordinal);
         Assert.Contains("unset APPIMAGE APPDIR ARGV0 OWD", scriptText, StringComparison.Ordinal);
         Assert.DoesNotContain("profiles/", scriptText, StringComparison.Ordinal);
@@ -362,9 +365,65 @@ public sealed class GitHubAppUpdateServiceTests : IDisposable
         Assert.Single(winProbe.LaunchedProcesses);
         Assert.True(winProbe.LaunchedProcesses[0].UseShellExecute);
 
-        // 4. Linux tar.gz extracts into staging and returns manual guidance when install dir is read-only / non-portable.
-        var tarPath = Path.Combine(updatesDir, "1.2.0", "ManagerProfile-v1.2.0-linux-x64.tar.gz");
-        CreateTestTarGz(tarPath, "ManagerProfile-v1.2.0-linux-x64/desktop/ManagerProfile.Desktop", "new-desktop-bin");
+        // 4a. Linux tar.gz (nested desktop/ + node/) with writable install dir -> self-apply & restart.
+        var nestedInstallRoot = Path.Combine(_tempRoot, "portable-nested");
+        var nestedDesktopDir = Path.Combine(nestedInstallRoot, "desktop");
+        Directory.CreateDirectory(nestedDesktopDir);
+        await File.WriteAllTextAsync(Path.Combine(nestedInstallRoot, "run-manager-profile.sh"), "#!/bin/sh\n");
+        var nestedTarPath = Path.Combine(updatesDir, "1.2.0", "ManagerProfile-v1.2.0-linux-x64.tar.gz");
+        CreateTestTarGzEntries(nestedTarPath,
+        [
+            ("ManagerProfile-v1.2.0-linux-x64/desktop/ManagerProfile.Desktop", "new-desktop-bin"),
+            ("ManagerProfile-v1.2.0-linux-x64/node/ManagerProfile.Node", "new-node-bin"),
+        ]);
+        var writableNestedProbe = new FakeEnvironmentProbe
+        {
+            IsLinux = true,
+            BaseDirectory = nestedDesktopDir,
+            WritableDirs = [nestedInstallRoot, nestedDesktopDir],
+            CurrentProcessId = 7777,
+        };
+        var writableNestedUpdater = new GitHubAppUpdateService(client, currentVersion: "1.1.0", updatesRootDirectory: updatesDir, environmentProbe: writableNestedProbe);
+        var tarInfo = appImageInfo with { AssetName = Path.GetFileName(nestedTarPath), ExpectedSha256 = ComputeSha(nestedTarPath), PackageKind = AppUpdatePackageKind.LinuxTarGz };
+        var nestedApply = await writableNestedUpdater.PrepareAndLaunchUpdateAsync(tarInfo, nestedTarPath);
+        Assert.True(nestedApply.Succeeded);
+        Assert.True(nestedApply.RequiresAppShutdown);
+        Assert.Single(writableNestedProbe.LaunchedProcesses);
+        Assert.Contains("nohup /bin/sh", writableNestedProbe.LaunchedProcesses[0].Arguments[1], StringComparison.Ordinal);
+        var nestedScript = await File.ReadAllTextAsync(Path.Combine(updatesDir, "1.2.0", "apply-update.sh"));
+        Assert.Contains("TARGET_PID=7777", nestedScript, StringComparison.Ordinal);
+        Assert.Contains("apply-update.log", nestedScript, StringComparison.Ordinal);
+        Assert.Contains("profiles|phones|updates|database.db", nestedScript, StringComparison.Ordinal);
+        Assert.Contains(".secret.key", nestedScript, StringComparison.Ordinal);
+        Assert.Contains("ManagerProfile.Node", nestedScript, StringComparison.Ordinal);
+        Assert.Contains("run-manager-profile.sh", nestedScript, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(updatesDir, "1.2.0", "apply-update.sh"), writableNestedProbe.ExecutableFiles);
+
+        // 4b. Linux tar.gz (flat layout) with writable install dir -> self-apply & restart.
+        var flatInstallDir = Path.Combine(_tempRoot, "portable-flat");
+        Directory.CreateDirectory(flatInstallDir);
+        var flatTarPath = Path.Combine(updatesDir, "1.2.1", "ManagerProfile-v1.2.1-linux-x64.tar.gz");
+        CreateTestTarGzEntries(flatTarPath,
+        [
+            ("ManagerProfile.Desktop", "new-flat-bin"),
+        ]);
+        var flatProbe = new FakeEnvironmentProbe
+        {
+            IsLinux = true,
+            BaseDirectory = flatInstallDir,
+            WritableDirs = [flatInstallDir],
+            CurrentProcessId = 8888,
+        };
+        var flatUpdater = new GitHubAppUpdateService(client, currentVersion: "1.1.0", updatesRootDirectory: updatesDir, environmentProbe: flatProbe);
+        var flatInfo = appImageInfo with { LatestVersion = "1.2.1", AssetName = Path.GetFileName(flatTarPath), ExpectedSha256 = ComputeSha(flatTarPath), PackageKind = AppUpdatePackageKind.LinuxTarGz };
+        var flatApply = await flatUpdater.PrepareAndLaunchUpdateAsync(flatInfo, flatTarPath);
+        Assert.True(flatApply.Succeeded);
+        Assert.True(flatApply.RequiresAppShutdown);
+        var flatScript = await File.ReadAllTextAsync(Path.Combine(updatesDir, "1.2.1", "apply-update.sh"));
+        Assert.Contains("TARGET_PID=8888", flatScript, StringComparison.Ordinal);
+        Assert.Contains("ManagerProfile.Desktop", flatScript, StringComparison.Ordinal);
+
+        // 4c. Linux tar.gz extracts into staging and returns manual guidance when install dir is read-only.
         var roProbe = new FakeEnvironmentProbe
         {
             IsLinux = true,
@@ -372,11 +431,25 @@ public sealed class GitHubAppUpdateServiceTests : IDisposable
             WritableDirs = [],
         };
         var tarUpdater = new GitHubAppUpdateService(client, currentVersion: "1.1.0", updatesRootDirectory: updatesDir, environmentProbe: roProbe);
-        var tarInfo = appImageInfo with { AssetName = Path.GetFileName(tarPath), ExpectedSha256 = ComputeSha(tarPath), PackageKind = AppUpdatePackageKind.LinuxTarGz };
-        var tarApply = await tarUpdater.PrepareAndLaunchUpdateAsync(tarInfo, tarPath);
+        var tarApply = await tarUpdater.PrepareAndLaunchUpdateAsync(tarInfo, nestedTarPath);
         Assert.True(tarApply.Succeeded);
         Assert.False(tarApply.RequiresAppShutdown);
-        Assert.Contains("staging", tarApply.ActionSummary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("quyền đọc", tarApply.ActionSummary, StringComparison.OrdinalIgnoreCase);
+
+        // 4d. Windows portable script builder excludes user data, waits PID, uses robocopy, and relaunches exe.
+        var winScript = GitHubAppUpdateService.BuildWindowsPortableUpdateScript(
+            currentProcessId: 9001,
+            targetAppDir: @"C:\Apps\ManagerProfile\desktop",
+            desktopSourceDir: @"C:\Temp\staging\desktop",
+            nodeTargetDir: @"C:\Apps\ManagerProfile\node",
+            nodeSourceDir: @"C:\Temp\staging\node",
+            logFilePath: @"C:\Temp\apply-update.log");
+        Assert.Contains("set TARGET_PID=9001", winScript, StringComparison.Ordinal);
+        Assert.Contains("robocopy", winScript, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/XD profiles phones updates", winScript, StringComparison.Ordinal);
+        Assert.Contains(".secret.key", winScript, StringComparison.Ordinal);
+        Assert.Contains("ManagerProfile.Desktop.exe", winScript, StringComparison.Ordinal);
+        Assert.Contains("apply-update.log", winScript, StringComparison.Ordinal);
 
         // 5. Missing file returns error cleanly.
         var missingApply = await linuxUpdater.PrepareAndLaunchUpdateAsync(appImageInfo, Path.Combine(_tempRoot, "nope.AppImage"));
@@ -529,19 +602,25 @@ public sealed class GitHubAppUpdateServiceTests : IDisposable
         return Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
     }
 
-    private static void CreateTestTarGz(string outputPath, string entryName, string content)
+    private static void CreateTestTarGz(string outputPath, string entryName, string content) =>
+        CreateTestTarGzEntries(outputPath, [(entryName, content)]);
+
+    private static void CreateTestTarGzEntries(string outputPath, IReadOnlyList<(string EntryName, string Content)> entries)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         using var fs = File.Create(outputPath);
         using var gz = new GZipStream(fs, CompressionMode.Compress);
         using var writer = new TarWriter(gz);
-        var bytes = Encoding.UTF8.GetBytes(content);
-        var entry = new PaxTarEntry(TarEntryType.RegularFile, entryName)
+        foreach (var (entryName, content) in entries)
         {
-            DataStream = new MemoryStream(bytes),
-            Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
-        };
-        writer.WriteEntry(entry);
+            var bytes = Encoding.UTF8.GetBytes(content);
+            var entry = new PaxTarEntry(TarEntryType.RegularFile, entryName)
+            {
+                DataStream = new MemoryStream(bytes),
+                Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+            };
+            writer.WriteEntry(entry);
+        }
     }
 
     private static HttpResponseMessage TextResponse(HttpStatusCode status, string body, string mediaType) =>

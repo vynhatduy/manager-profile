@@ -544,6 +544,21 @@
                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" />
 
+                    <Button IsVisible="{Binding UpdateState.IsReadyToRestart}"
+                            Command="{Binding UpdateState.OpenDownloadFolderCommand}"
+                            MinHeight="32"
+                            Padding="10,5"
+                            CornerRadius="8"
+                            FontSize="11"
+                            Background="Transparent"
+                            Foreground="{DynamicResource TextSecondaryBrush}"
+                            ToolTip.Tip="Mở thư mục tải về">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:AppIcon Width="12" Height="12" Data="{x:Static vm:AppIconCatalog.Folder}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Mở thư mục tải về" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                        </StackPanel>
+                    </Button>
+
                     <Button IsVisible="{Binding UpdateState.RequiresManualInstall}"
                             Command="{Binding UpdateState.OpenDownloadFolderCommand}"
                             MinHeight="32"
