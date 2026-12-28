@@ -17,11 +17,213 @@ internal static class VpnEndpoints
         var api = app.MapGroup("/api/v1/vpns");
 
         api.MapGet("/", (CancellationToken ct) => ListAsync(deps, ct));
+        api.MapGet("/templates", () => ListTemplates());
         api.MapPost("/", (HttpContext ctx, CancellationToken ct) => CreateAsync(ctx, deps, ct));
         api.MapPost("/import", (HttpContext ctx, CancellationToken ct) => ImportAsync(ctx, deps, ct));
+        api.MapPost("/auto-provision", (HttpContext ctx, CancellationToken ct) => AutoProvisionAsync(ctx, deps, ct));
+        api.MapPost("/auto-configure", (HttpContext ctx, CancellationToken ct) => AutoConfigureAsync(ctx, deps, ct));
+        api.MapGet("/providers", (CancellationToken ct) => ListProvidersAsync(deps, ct));
+        api.MapPost("/providers", (HttpContext ctx, CancellationToken ct) => CreateProviderAsync(ctx, deps, ct));
+        api.MapDelete("/providers/{id}", (string id, HttpContext ctx, CancellationToken ct) => DeleteProviderAsync(id, ctx, deps, ct));
+        api.MapPost("/providers/{id}/sync", (string id, CancellationToken ct) => SyncProviderAsync(id, deps, ct));
         api.MapPut("/{id}", (string id, HttpContext ctx, CancellationToken ct) => UpdateAsync(id, ctx, deps, ct));
         api.MapDelete("/{id}", (string id, CancellationToken ct) => DeleteAsync(id, deps, ct));
         api.MapPost("/{id}/check", (string id, CancellationToken ct) => CheckAsync(id, deps, ct));
+    }
+
+    private static IResult ListTemplates()
+    {
+        var items = VpnConfigTemplates.All
+            .Select(t => new VpnTemplateResponse(t.Id, t.Name, t.Protocol, t.Description, t.Content))
+            .ToArray();
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> AutoProvisionAsync(HttpContext ctx, LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.CloudflareWarpProvisioner is null || deps.VpnProfiles is null)
+        {
+            return ServiceUnavailable("Cloudflare WARP provisioner is not configured.");
+        }
+
+        var (req, readError) = await TryReadJsonAsync<AutoProvisionVpnRequest>(ctx, allowEmpty: true, ct).ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        var providerKey = string.IsNullOrWhiteSpace(req?.Provider) ? "cloudflare_warp" : req!.Provider!.Trim().ToLowerInvariant();
+        if (providerKey is not ("cloudflare_warp" or "warp" or "cloudflarewarp"))
+        {
+            return BadRequest("unsupported_provider", $"Unsupported auto-provision provider '{req?.Provider}'. Supported: cloudflare_warp.");
+        }
+
+        var result = await deps.CloudflareWarpProvisioner
+            .ProvisionAsync(req?.Name, req?.LicenseKey, providerId: null, ct)
+            .ConfigureAwait(false);
+        if (!result.Success || result.VpnProfile is null)
+        {
+            return Results.Json(
+                new ApiErrorResponse("vpn_provision_failed", result.ErrorMessage ?? "Không thể tạo Cloudflare WARP."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        var vpn = result.VpnProfile;
+        if (req?.CheckLive == true && deps.VpnChecker is not null)
+        {
+            await deps.VpnChecker.CheckVpnAsync(vpn.Id, ct).ConfigureAwait(false);
+            vpn = await deps.VpnProfiles.GetByIdAsync(vpn.Id, ct).ConfigureAwait(false) ?? vpn;
+        }
+
+        return Results.Created($"/api/v1/vpns/{vpn.Id:D}", MapResponse(vpn, 0));
+    }
+
+    private static async Task<IResult> AutoConfigureAsync(HttpContext ctx, LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.VpnAutoConfigurator is null || deps.VpnProfiles is null)
+        {
+            return ServiceUnavailable("VPN auto-configurator service is not configured.");
+        }
+
+        var (req, readError) = await TryReadJsonAsync<AutoConfigureVpnRequest>(ctx, allowEmpty: true, ct).ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        var result = await deps.VpnAutoConfigurator
+            .AutoConfigureForProfileAsync(
+                preferExistingLive: req?.PreferExistingLive ?? true,
+                runLiveCheck: req?.RunLiveCheck ?? true,
+                ct)
+            .ConfigureAwait(false);
+        if (!result.Success || result.VpnProfile is null)
+        {
+            return Results.Json(
+                new ApiErrorResponse("vpn_auto_configure_failed", result.ErrorMessage ?? "Không thể tự cấu hình VPN."),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        var usage = await deps.VpnProfiles.GetUsageCountsAsync(ct).ConfigureAwait(false);
+        return Results.Ok(new AutoConfigureVpnResponse(
+            Vpn: MapResponse(result.VpnProfile, usage.GetValueOrDefault(result.VpnProfile.Id)),
+            CreatedNew: result.CreatedNew,
+            SourceSummary: result.SourceSummary,
+            IsOnline: result.CheckResult?.IsOnline,
+            LatencyMs: result.CheckResult?.LatencyMs,
+            ExitIp: result.CheckResult?.ExitIp,
+            CountryCode: result.CheckResult?.CountryCode));
+    }
+
+    private static async Task<IResult> ListProvidersAsync(LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.VpnProviders is null)
+        {
+            return ServiceUnavailable("VPN provider repository is not configured.");
+        }
+
+        var items = await deps.VpnProviders.GetAllAsync(ct).ConfigureAwait(false);
+        return Results.Ok(items.Select(MapProviderResponse).ToArray());
+    }
+
+    private static async Task<IResult> CreateProviderAsync(HttpContext ctx, LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.VpnProviders is null)
+        {
+            return ServiceUnavailable("VPN provider repository is not configured.");
+        }
+
+        var (req, readError) = await TryReadJsonAsync<CreateVpnProviderRequest>(ctx, allowEmpty: false, ct).ConfigureAwait(false);
+        if (readError is not null)
+        {
+            return readError;
+        }
+
+        if (req is null || string.IsNullOrWhiteSpace(req.Name))
+        {
+            return BadRequest("validation_error", "Provider name is required.");
+        }
+
+        var type = req.ProviderType ?? VpnProviderType.SubscriptionUrl;
+        if (!Enum.IsDefined(type))
+        {
+            return BadRequest("validation_error", $"Unsupported provider_type: '{type}'.");
+        }
+
+        if (type == VpnProviderType.SubscriptionUrl && string.IsNullOrWhiteSpace(req.SubscriptionUrl))
+        {
+            return BadRequest("validation_error", "subscription_url is required for SubscriptionUrl providers.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.SubscriptionUrl) &&
+            (!Uri.TryCreate(req.SubscriptionUrl.Trim(), UriKind.Absolute, out var subUri) ||
+             (subUri.Scheme != Uri.UriSchemeHttp && subUri.Scheme != Uri.UriSchemeHttps)))
+        {
+            return BadRequest("validation_error", "subscription_url must be a valid http:// or https:// URL.");
+        }
+
+        var provider = new VpnProvider
+        {
+            Name = req.Name.Trim(),
+            ProviderType = type,
+            SubscriptionUrl = string.IsNullOrWhiteSpace(req.SubscriptionUrl) ? null : req.SubscriptionUrl.Trim(),
+            ApiKeyOrToken = string.IsNullOrWhiteSpace(req.ApiKeyOrToken) ? null : req.ApiKeyOrToken.Trim(),
+            AutoSyncEnabled = req.AutoSyncEnabled ?? false,
+        };
+
+        await deps.VpnProviders.CreateAsync(provider, ct).ConfigureAwait(false);
+        return Results.Created($"/api/v1/vpns/providers/{provider.Id:D}", MapProviderResponse(provider));
+    }
+
+    private static async Task<IResult> DeleteProviderAsync(string id, HttpContext ctx, LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.VpnProviders is null)
+        {
+            return ServiceUnavailable("VPN provider repository is not configured.");
+        }
+
+        if (!TryParseGuid(id, out var providerId, out var idError))
+        {
+            return idError!;
+        }
+
+        var deleteVpns = ctx.Request.Query.TryGetValue("delete_vpns", out var rawFlag) &&
+                         bool.TryParse(rawFlag.ToString(), out var parsedFlag) &&
+                         parsedFlag;
+
+        var deleted = await deps.VpnProviders.DeleteAsync(providerId, deleteVpns, ct).ConfigureAwait(false);
+        return deleted ? Results.NoContent() : NotFound(providerId);
+    }
+
+    private static async Task<IResult> SyncProviderAsync(string id, LocalApiDependencies deps, CancellationToken ct)
+    {
+        if (deps.VpnProviders is null || deps.VpnProviderSyncService is null)
+        {
+            return ServiceUnavailable("VPN provider sync service is not configured.");
+        }
+
+        if (!TryParseGuid(id, out var providerId, out var idError))
+        {
+            return idError!;
+        }
+
+        var existing = await deps.VpnProviders.GetByIdAsync(providerId, ct).ConfigureAwait(false);
+        if (existing is null)
+        {
+            return NotFound(providerId);
+        }
+
+        var result = await deps.VpnProviderSyncService.SyncProviderAsync(providerId, ct).ConfigureAwait(false);
+        return Results.Ok(new SyncVpnProviderResponse(
+            Success: result.Success,
+            ProviderId: result.ProviderId,
+            AddedCount: result.AddedCount,
+            UpdatedCount: result.UpdatedCount,
+            SkippedErrorCount: result.SkippedErrorCount,
+            Errors: result.Errors,
+            Summary: result.Summary));
     }
 
     private static async Task<IResult> ListAsync(LocalApiDependencies deps, CancellationToken ct)
@@ -279,6 +481,20 @@ internal static class VpnEndpoints
             UsageCount: usageCount,
             CreatedAtUtc: vpn.CreatedAtUtc,
             UpdatedAtUtc: vpn.UpdatedAtUtc);
+
+    private static VpnProviderResponse MapProviderResponse(VpnProvider provider) =>
+        new(
+            Id: provider.Id,
+            Name: provider.Name,
+            ProviderType: provider.ProviderType,
+            HasSubscriptionUrl: !string.IsNullOrWhiteSpace(provider.SubscriptionUrl),
+            HasApiKeyOrToken: !string.IsNullOrWhiteSpace(provider.ApiKeyOrToken),
+            AutoSyncEnabled: provider.AutoSyncEnabled,
+            LastSyncedAtUtc: provider.LastSyncedAtUtc,
+            LastSyncStatus: provider.LastSyncStatus,
+            SyncedCount: provider.SyncedCount,
+            CreatedAtUtc: provider.CreatedAtUtc,
+            UpdatedAtUtc: provider.UpdatedAtUtc);
 
     private static async Task<(T? Value, IResult? Error)> TryReadJsonAsync<T>(
         HttpContext context,

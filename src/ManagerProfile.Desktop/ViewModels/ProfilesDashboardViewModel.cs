@@ -90,7 +90,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IVpnProfileRepository? vpnProfileRepository = null,
         IVpnCheckerService? vpnChecker = null,
         ISingBoxEngineManager? singBoxEngineManager = null,
-        Action? navigateToVpnVaultAction = null)
+        Action? navigateToVpnVaultAction = null,
+        IVpnAutoConfigurator? vpnAutoConfigurator = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -165,7 +166,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 clipboardWriter: clipboardWriter,
                 vpnProfileRepository: vpnProfileRepository,
                 vpnChecker: vpnChecker,
-                navigateToVpnVaultAction: navigateToVpnVaultAction);
+                navigateToVpnVaultAction: navigateToVpnVaultAction,
+                vpnAutoConfigurator: vpnAutoConfigurator);
         }
 
         if (autoProfileConfigurator is not null)

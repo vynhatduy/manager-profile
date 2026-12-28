@@ -747,7 +747,7 @@ public sealed class VpnConfigParser : IVpnConfigParser
             Authority: string.IsNullOrWhiteSpace(authority) ? null : authority.Trim());
     }
 
-    internal static bool TryParseHostPort(string raw, out string host, out int port)
+    public static bool TryParseHostPort(string raw, out string host, out int port)
     {
         host = string.Empty;
         port = 0;

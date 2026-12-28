@@ -51,6 +51,7 @@ public sealed class AppServices : IAsyncDisposable
         Tags = new SqliteTagRepository(ConnectionFactory);
         Proxies = new SqliteProxyRepository(ConnectionFactory, SecretProtector);
         VpnProfiles = new SqliteVpnProfileRepository(ConnectionFactory, SecretProtector);
+        VpnProviders = new SqliteVpnProviderRepository(ConnectionFactory, SecretProtector);
         BrowserCores = new SqliteBrowserCoreRepository(ConnectionFactory);
         Extensions = new SqliteExtensionRepository(ConnectionFactory);
         AppSettings = new SqliteAppSettingsRepository(ConnectionFactory, SecretProtector);
@@ -96,6 +97,9 @@ public sealed class AppServices : IAsyncDisposable
             SingBoxConfigGenerator,
             processManager: ProcessManager);
         VpnChecker = new VpnCheckerService(VpnTunnelManager, VpnProfiles);
+        CloudflareWarpProvisioner = new CloudflareWarpProvisioner(_httpClient, AppSettings, VpnProfiles, VpnConfigParser);
+        VpnProviderSyncService = new VpnProviderSyncService(_httpClient, AppSettings, VpnProviders, VpnProfiles, CloudflareWarpProvisioner, VpnConfigParser);
+        VpnAutoConfigurator = new VpnAutoConfigurator(VpnProfiles, CloudflareWarpProvisioner, SingBoxEngineManager, VpnChecker);
         BrowserLauncher = new ChromiumLauncher(
             proxyBridge: _proxyBridge,
             options: ChromiumLauncherOptions.FromEnvironment(),
@@ -176,8 +180,12 @@ public sealed class AppServices : IAsyncDisposable
             BrowserLauncher = BrowserLauncher,
             ProxyChecker = ProxyChecker,
             VpnProfiles = VpnProfiles,
+            VpnProviders = VpnProviders,
             VpnConfigParser = VpnConfigParser,
             VpnChecker = VpnChecker,
+            CloudflareWarpProvisioner = CloudflareWarpProvisioner,
+            VpnProviderSyncService = VpnProviderSyncService,
+            VpnAutoConfigurator = VpnAutoConfigurator,
             CacheCleaner = CacheCleaner,
             BrowserDependencyService = BrowserDependencyService,
             PhoneProviders = PhoneProviders,
@@ -222,11 +230,15 @@ public sealed class AppServices : IAsyncDisposable
     public ITagRepository Tags { get; }
     public IProxyRepository Proxies { get; }
     public IVpnProfileRepository VpnProfiles { get; }
+    public IVpnProviderRepository VpnProviders { get; }
     public IVpnConfigParser VpnConfigParser { get; }
     public ISingBoxConfigGenerator SingBoxConfigGenerator { get; }
     public ISingBoxEngineManager SingBoxEngineManager { get; }
     public IVpnTunnelManager VpnTunnelManager { get; }
     public IVpnCheckerService VpnChecker { get; }
+    public ICloudflareWarpProvisioner CloudflareWarpProvisioner { get; }
+    public IVpnProviderSyncService VpnProviderSyncService { get; }
+    public IVpnAutoConfigurator VpnAutoConfigurator { get; }
     public IBrowserCoreRepository BrowserCores { get; }
     public IExtensionRepository Extensions { get; }
     public IAppSettingsRepository AppSettings { get; }

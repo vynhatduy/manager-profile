@@ -26,6 +26,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly IProxyRepository _proxyRepository;
     private readonly IVpnProfileRepository? _vpnProfileRepository;
     private readonly IVpnCheckerService? _vpnChecker;
+    private readonly IVpnAutoConfigurator? _vpnAutoConfigurator;
     private readonly Action? _navigateToVpnVaultAction;
     private readonly IBrowserCoreRepository _coreRepository;
     private readonly IExtensionRepository _extensionRepository;
@@ -67,7 +68,8 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         Func<string, Task<bool>>? clipboardWriter = null,
         IVpnProfileRepository? vpnProfileRepository = null,
         IVpnCheckerService? vpnChecker = null,
-        Action? navigateToVpnVaultAction = null)
+        Action? navigateToVpnVaultAction = null,
+        IVpnAutoConfigurator? vpnAutoConfigurator = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -85,6 +87,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _proxyRepository = proxyRepository;
         _vpnProfileRepository = vpnProfileRepository;
         _vpnChecker = vpnChecker;
+        _vpnAutoConfigurator = vpnAutoConfigurator;
         _navigateToVpnVaultAction = navigateToVpnVaultAction;
         _coreRepository = coreRepository;
         _extensionRepository = extensionRepository;
@@ -258,7 +261,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private string _vpnCheckMessage = string.Empty;
 
     public bool HasNoVpns => _allVpns.Count == 0;
+    public bool HasVpnAutoConfigurator => _vpnAutoConfigurator is not null;
     public bool CanCheckSelectedVpn => _vpnChecker is not null && SelectedVpnOption?.Value is not null && !IsCheckingVpn;
+    public bool CanAutoConfigureVpn => _vpnAutoConfigurator is not null && !IsCheckingVpn;
 
     public bool IsNetworkDirect
     {
@@ -871,6 +876,59 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         catch (Exception ex)
         {
             _dispatchToUi(() => VpnCheckMessage = $"Lỗi kiểm tra VPN: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCheckingVpn = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task AutoConfigureVpnOneClickAsync()
+    {
+        if (_vpnAutoConfigurator is null)
+        {
+            VpnCheckMessage = "Dịch vụ Tự cấu hình VPN 1 chạm chưa được cấu hình.";
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            NetworkMode = ProfileNetworkMode.Vpn;
+            IsCheckingVpn = true;
+            VpnCheckMessage = "Đang tự tìm VPN Live hoặc tạo mới qua Cloudflare WARP...";
+        });
+
+        try
+        {
+            var result = await _vpnAutoConfigurator
+                .AutoConfigureForProfileAsync(preferExistingLive: true, runLiveCheck: true)
+                .ConfigureAwait(false);
+            if (!result.Success || result.VpnProfile is null)
+            {
+                _dispatchToUi(() => VpnCheckMessage = result.ErrorMessage ?? "Tự cấu hình VPN 1 chạm thất bại.");
+                return;
+            }
+
+            if (_vpnProfileRepository is not null)
+            {
+                var updated = await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false);
+                _dispatchToUi(() =>
+                {
+                    _allVpns = updated.ToList();
+                    RebuildVpnOptions(result.VpnProfile.Id);
+                    ApplyVpnGeoIpIfAuto(result.VpnProfile.Id);
+                    VpnCheckMessage = result.SourceSummary;
+                });
+            }
+            else
+            {
+                _dispatchToUi(() => VpnCheckMessage = result.SourceSummary);
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnCheckMessage = $"Lỗi tự cấu hình VPN: {ex.Message}");
         }
         finally
         {

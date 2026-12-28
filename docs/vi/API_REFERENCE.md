@@ -375,13 +375,20 @@ Host: 127.0.0.1:19995
 
 ## 2B. Nhóm API Kho VPN (`/api/v1/vpns/*`)
 
-Mọi phản hồi từ `/api/v1/vpns/*` **chỉ trả metadata an toàn** (tuyệt đối không lộ `raw_config_or_uri`, private key, UUID hay password). Dữ liệu nhạy cảm được mã hóa bằng `ISecretProtector` (`enc:v1:`) khi lưu SQLite.
+Mọi phản hồi từ `/api/v1/vpns/*` và `/api/v1/vpns/providers*` **chỉ trả metadata an toàn** (tuyệt đối không lộ `raw_config_or_uri`, private key, UUID, password, `subscription_url` hay `api_key_or_token`). Dữ liệu nhạy cảm được mã hóa bằng `ISecretProtector` (`enc:v1:`) khi lưu SQLite.
 
 | Method | Path | Mô tả |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/vpns` | Liệt kê Kho VPN (`id`, `name`, `protocol`, `server_address`, `server_port`, `country_code`, `timezone`, `locale`, `last_checked_ip`, `latency_ms`, `status`, `notes`, `usage_count`) |
+| `GET` | `/api/v1/vpns/templates` | Liệt kê 6 mẫu cấu hình VPN chuẩn cho đủ 5 giao thức (`id`, `name`, `protocol`, `description`, `content`) |
 | `POST` | `/api/v1/vpns` | Tạo 1 VPN từ `{ "name"?, "raw_config_or_uri", "notes"? }` (hỗ trợ WireGuard `.conf`, `vless://`, `vmess://`, `trojan://`, `ss://`) |
 | `POST` | `/api/v1/vpns/import` | Nhập hàng loạt nhiều dòng URI hoặc nội dung `.conf` qua `{ "content", "fallback_name"?, "notes"? }`, trả `{ "imported": [...], "errors": [...] }` |
+| `POST` | `/api/v1/vpns/auto-provision` | Tự tạo VPN 1 chạm qua nhà cung cấp (`{ "provider": "cloudflare_warp", "name"?, "license_key"?, "check_live"? }`), trả HTTP `201` (hoặc `502` mã `vpn_provision_failed`) |
+| `POST` | `/api/v1/vpns/auto-configure` | Tự cấu hình VPN 1 chạm (`{ "prefer_existing_live"?, "run_live_check"? }`): ưu tiên VPN `Live` ít dùng nhất, fallback tạo mới Cloudflare WARP |
+| `GET` | `/api/v1/vpns/providers` | Liệt kê nhà cung cấp VPN (**metadata-only**: `has_subscription_url`, `has_api_key_or_token`, `auto_sync_enabled`, `last_synced_at_utc`, `last_sync_status`, `synced_count`) |
+| `POST` | `/api/v1/vpns/providers` | Tạo nhà cung cấp VPN (`{ "name", "provider_type", "subscription_url"?, "api_key_or_token"?, "auto_sync_enabled"? }`) |
+| `DELETE` | `/api/v1/vpns/providers/{id}` | Xóa nhà cung cấp VPN (query `?delete_vpns=true\|false`, mặc định `false`: gỡ liên kết `ProviderId = NULL` và giữ an toàn VPN đang chạy) |
+| `POST` | `/api/v1/vpns/providers/{id}/sync` | Đồng bộ ngay nhà cung cấp (`SubscriptionUrl` Base64/plaintext chống trùng theo `ExternalId`, `CloudflareWarp`, hoặc `Mullvad`) |
 | `PUT` | `/api/v1/vpns/{id}` | Cập nhật `name`, `notes`, và/hoặc `raw_config_or_uri` |
 | `DELETE` | `/api/v1/vpns/{id}` | Xóa cấu hình VPN (`409` mã `vpn_in_use` nếu đang có profile chạy dùng nó; ngược lại tự chuyển các profile gắn nó về `direct` và `vpn_profile_id = null`) |
 | `POST` | `/api/v1/vpns/{id}/check` | Bật tunnel userspace `sing-box` tạm để kiểm tra Live, độ trễ & GeoIP rồi tự dọn sạch |

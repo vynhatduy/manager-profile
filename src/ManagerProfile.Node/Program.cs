@@ -48,6 +48,7 @@ var groups = new SqliteGroupRepository(connectionFactory);
 var tags = new SqliteTagRepository(connectionFactory);
 var proxies = new SqliteProxyRepository(connectionFactory, secretProtector);
 var vpnProfiles = new SqliteVpnProfileRepository(connectionFactory, secretProtector);
+var vpnProviders = new SqliteVpnProviderRepository(connectionFactory, secretProtector);
 var cores = new SqliteBrowserCoreRepository(connectionFactory);
 var extensions = new SqliteExtensionRepository(connectionFactory);
 var settings = new SqliteAppSettingsRepository(connectionFactory, secretProtector);
@@ -115,6 +116,9 @@ await using var vpnTunnelManager = new SingBoxVpnTunnelManager(
     singBoxGenerator,
     processManager: processManager);
 var vpnChecker = new VpnCheckerService(vpnTunnelManager, vpnProfiles);
+var warpProvisioner = new CloudflareWarpProvisioner(httpClient, settings, vpnProfiles, vpnParser);
+var vpnSyncService = new VpnProviderSyncService(httpClient, settings, vpnProviders, vpnProfiles, warpProvisioner, vpnParser);
+var vpnAutoConfigurator = new VpnAutoConfigurator(vpnProfiles, warpProvisioner, singBoxEngine, vpnChecker);
 var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
     options: ChromiumLauncherOptions.FromEnvironment(),
@@ -156,8 +160,12 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     BrowserLauncher = launcher,
     ProxyChecker = proxyChecker,
     VpnProfiles = vpnProfiles,
+    VpnProviders = vpnProviders,
     VpnConfigParser = vpnParser,
     VpnChecker = vpnChecker,
+    CloudflareWarpProvisioner = warpProvisioner,
+    VpnProviderSyncService = vpnSyncService,
+    VpnAutoConfigurator = vpnAutoConfigurator,
     CacheCleaner = cacheCleaner,
     BrowserDependencyService = dependencyService,
     PhoneProviders = phoneProviders,

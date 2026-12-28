@@ -17,6 +17,8 @@ public sealed class VpnProfile
     public int? LatencyMs { get; set; }
     public VpnStatus Status { get; set; } = VpnStatus.Unknown;
     public string? Notes { get; set; }
+    public Guid? ProviderId { get; set; }
+    public string? ExternalId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -155,9 +155,14 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     private readonly IProxyCheckerService _proxyChecker;
     private readonly IProxyAutoAssignService? _proxyAutoAssign;
     private readonly IVpnProfileRepository? _vpnRepository;
+    private readonly IVpnProviderRepository? _vpnProviderRepository;
     private readonly IVpnCheckerService? _vpnChecker;
+    private readonly ICloudflareWarpProvisioner? _warpProvisioner;
+    private readonly IVpnProviderSyncService? _vpnProviderSyncService;
     private readonly IVpnConfigParser _vpnParser;
     private readonly Func<Task<string?>>? _vpnConfigFilePicker;
+    private readonly Func<Task<string?>>? _protonFilePicker;
+    private readonly Action<string>? _openUrlAction;
     private readonly int _maxConcurrency;
     private readonly Action<Action> _dispatchToUi;
 
@@ -172,7 +177,12 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         IVpnProfileRepository? vpnRepository = null,
         IVpnCheckerService? vpnChecker = null,
         IVpnConfigParser? vpnParser = null,
-        Func<Task<string?>>? vpnConfigFilePicker = null)
+        Func<Task<string?>>? vpnConfigFilePicker = null,
+        IVpnProviderRepository? vpnProviderRepository = null,
+        ICloudflareWarpProvisioner? warpProvisioner = null,
+        IVpnProviderSyncService? vpnProviderSyncService = null,
+        Func<Task<string?>>? protonFilePicker = null,
+        Action<string>? openUrlAction = null)
     {
         ArgumentNullException.ThrowIfNull(proxyRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -185,11 +195,29 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         _proxyChecker = proxyChecker;
         _proxyAutoAssign = proxyAutoAssign;
         _vpnRepository = vpnRepository;
+        _vpnProviderRepository = vpnProviderRepository;
         _vpnChecker = vpnChecker;
+        _warpProvisioner = warpProvisioner;
+        _vpnProviderSyncService = vpnProviderSyncService;
         _vpnParser = vpnParser ?? VpnConfigParser.Instance;
         _vpnConfigFilePicker = vpnConfigFilePicker;
+        _protonFilePicker = protonFilePicker;
+        _openUrlAction = openUrlAction;
         _maxConcurrency = Math.Max(1, maxConcurrency);
         _dispatchToUi = dispatchToUi ?? (action => action());
+
+        VpnTemplateOptions = VpnConfigTemplates.All
+            .Select(t => new FilterOption<VpnConfigTemplate>(t.Name, t))
+            .ToArray();
+        _selectedVpnTemplate = VpnTemplateOptions.FirstOrDefault();
+
+        VpnProviderTypeOptions =
+        [
+            new("Subscription URL (3X-UI / Marzban / Hiddify)", VpnProviderType.SubscriptionUrl),
+            new("Mullvad (Account Number)", VpnProviderType.Mullvad),
+            new("Cloudflare WARP (Tùy chọn WARP+ License)", VpnProviderType.CloudflareWarp),
+        ];
+        _selectedVpnProviderType = VpnProviderTypeOptions[0];
 
         AssignModes =
         [
@@ -208,11 +236,52 @@ public sealed partial class ProxiesViewModel : ViewModelBase
 
     public ObservableCollection<ProxyRowViewModel> Proxies { get; } = [];
     public ObservableCollection<VpnRowViewModel> Vpns { get; } = [];
+    public ObservableCollection<VpnProviderRowViewModel> VpnProviders { get; } = [];
     public ObservableCollection<FilterOption<Guid>> TargetGroups { get; } = [];
     public IReadOnlyList<FilterOption<ProxyAssignMode>> AssignModes { get; }
     public IReadOnlyList<FilterOption<ProxyAssignStrategy>> AutoAssignStrategies { get; }
+    public IReadOnlyList<FilterOption<VpnConfigTemplate>> VpnTemplateOptions { get; }
+    public IReadOnlyList<FilterOption<VpnProviderType>> VpnProviderTypeOptions { get; }
     public bool HasAutoAssignService => _proxyAutoAssign is not null;
     public bool HasVpnService => _vpnRepository is not null;
+    public bool HasWarpProvisioner => _warpProvisioner is not null;
+    public bool HasVpnProviderService => _vpnProviderRepository is not null;
+    public bool HasNoVpnProviders => VpnProviders.Count == 0;
+
+    [ObservableProperty]
+    private FilterOption<VpnConfigTemplate>? _selectedVpnTemplate;
+
+    [ObservableProperty]
+    private bool _isVpnProvidersPanelOpen;
+
+    [ObservableProperty]
+    private bool _isProvisioningWarp;
+
+    [ObservableProperty]
+    private string _newProviderName = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProviderSubscriptionUrl))]
+    [NotifyPropertyChangedFor(nameof(ProviderTokenLabel))]
+    private FilterOption<VpnProviderType> _selectedVpnProviderType;
+
+    public bool IsProviderSubscriptionUrl => SelectedVpnProviderType.Value == VpnProviderType.SubscriptionUrl;
+
+    public string ProviderTokenLabel => SelectedVpnProviderType.Value switch
+    {
+        VpnProviderType.Mullvad => "Mullvad Account Number (16 số)",
+        VpnProviderType.CloudflareWarp => "WARP+ License Key (tùy chọn)",
+        _ => "Bearer Token / API Key (tùy chọn)",
+    };
+
+    [ObservableProperty]
+    private string _newProviderSubscriptionUrl = string.Empty;
+
+    [ObservableProperty]
+    private string _newProviderToken = string.Empty;
+
+    [ObservableProperty]
+    private string _providerFeedbackMessage = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProxiesTabActive))]
@@ -429,12 +498,285 @@ public sealed partial class ProxiesViewModel : ViewModelBase
 
                 RecalculateVpnCounts();
             });
+
+            if (_vpnProviderRepository is not null)
+            {
+                await LoadVpnProvidersAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {
             _dispatchToUi(() => VpnFeedbackMessage = $"Không tải được Kho VPN: {ex.Message}");
         }
     }
+
+    [RelayCommand]
+    public async Task LoadVpnProvidersAsync()
+    {
+        if (_vpnProviderRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var items = await _vpnProviderRepository.GetAllAsync().ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                VpnProviders.Clear();
+                foreach (var p in items)
+                {
+                    VpnProviders.Add(new VpnProviderRowViewModel(p, SyncVpnProviderAsync, DeleteVpnProviderAsync));
+                }
+
+                OnPropertyChanged(nameof(HasNoVpnProviders));
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ProviderFeedbackMessage = $"Không tải được danh sách nhà cung cấp VPN: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleVpnProvidersPanel()
+    {
+        IsVpnProvidersPanelOpen = !IsVpnProvidersPanelOpen;
+        if (IsVpnProvidersPanelOpen)
+        {
+            _ = LoadVpnProvidersAsync();
+        }
+    }
+
+    [RelayCommand]
+    public void InsertSelectedVpnTemplate()
+    {
+        if (SelectedVpnTemplate?.Value is not VpnConfigTemplate template)
+        {
+            return;
+        }
+
+        VpnRawInput = template.Content;
+        if (string.IsNullOrWhiteSpace(VpnNameInput))
+        {
+            VpnNameInput = template.Name.Replace(" mẫu", string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+
+        VpnImportErrorDetails = string.Empty;
+        VpnFeedbackMessage = $"Đã chèn mẫu '{template.Name}'. Thay thông tin máy chủ/khóa thật rồi bấm Lưu / Nhập VPN.";
+    }
+
+    [RelayCommand]
+    public async Task ProvisionCloudflareWarpOneClickAsync()
+    {
+        if (_warpProvisioner is null)
+        {
+            VpnFeedbackMessage = "Dịch vụ Cloudflare WARP chưa được cấu hình.";
+            return;
+        }
+
+        if (IsProvisioningWarp)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsProvisioningWarp = true;
+            VpnFeedbackMessage = "Đang sinh khóa X25519 và đăng ký thiết bị Cloudflare WARP...";
+        });
+
+        try
+        {
+            var result = await _warpProvisioner.ProvisionAsync().ConfigureAwait(false);
+            if (!result.Success || result.VpnProfile is null)
+            {
+                _dispatchToUi(() => VpnFeedbackMessage = result.ErrorMessage ?? "Tạo Cloudflare WARP thất bại.");
+                return;
+            }
+
+            await LoadVpnsAsync().ConfigureAwait(false);
+            _dispatchToUi(() => VpnFeedbackMessage = $"Đã tạo nhanh '{result.VpnProfile.Name}' qua Cloudflare WARP ({result.VpnProfile.ServerAddress}:{result.VpnProfile.ServerPort}).");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnFeedbackMessage = $"Lỗi tạo Cloudflare WARP: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsProvisioningWarp = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task AddVpnProviderAsync()
+    {
+        if (_vpnProviderRepository is null)
+        {
+            ProviderFeedbackMessage = "Kho nhà cung cấp VPN chưa được cấu hình.";
+            return;
+        }
+
+        var name = NewProviderName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            ProviderFeedbackMessage = "Vui lòng nhập tên nhà cung cấp VPN.";
+            return;
+        }
+
+        var type = SelectedVpnProviderType.Value;
+        var subUrl = string.IsNullOrWhiteSpace(NewProviderSubscriptionUrl) ? null : NewProviderSubscriptionUrl.Trim();
+        var token = string.IsNullOrWhiteSpace(NewProviderToken) ? null : NewProviderToken.Trim();
+
+        if (type == VpnProviderType.SubscriptionUrl && string.IsNullOrWhiteSpace(subUrl))
+        {
+            ProviderFeedbackMessage = "Vui lòng nhập Subscription URL (http:// hoặc https://).";
+            return;
+        }
+
+        if (type == VpnProviderType.Mullvad && string.IsNullOrWhiteSpace(token))
+        {
+            ProviderFeedbackMessage = "Vui lòng nhập Mullvad Account Number.";
+            return;
+        }
+
+        try
+        {
+            var provider = new VpnProvider
+            {
+                Name = name,
+                ProviderType = type,
+                SubscriptionUrl = type == VpnProviderType.SubscriptionUrl ? subUrl : null,
+                ApiKeyOrToken = token,
+                AutoSyncEnabled = false,
+            };
+            await _vpnProviderRepository.CreateAsync(provider).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                NewProviderName = string.Empty;
+                NewProviderSubscriptionUrl = string.Empty;
+                NewProviderToken = string.Empty;
+                ProviderFeedbackMessage = $"Đã thêm nhà cung cấp '{provider.Name}'.";
+            });
+            await LoadVpnProvidersAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ProviderFeedbackMessage = $"Không thể thêm nhà cung cấp: {ex.Message}");
+        }
+    }
+
+    public async Task SyncVpnProviderAsync(VpnProviderRowViewModel row)
+    {
+        if (_vpnProviderSyncService is null || row.IsSyncing)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            row.IsSyncing = true;
+            ProviderFeedbackMessage = $"Đang đồng bộ '{row.Name}'...";
+        });
+
+        try
+        {
+            var result = await _vpnProviderSyncService.SyncProviderAsync(row.Id).ConfigureAwait(false);
+            var refreshed = _vpnProviderRepository is not null
+                ? await _vpnProviderRepository.GetByIdAsync(row.Id).ConfigureAwait(false)
+                : null;
+            _dispatchToUi(() =>
+            {
+                if (refreshed is not null)
+                {
+                    row.SyncFromEntity(refreshed);
+                }
+
+                ProviderFeedbackMessage = result.Summary;
+                VpnFeedbackMessage = result.Summary;
+            });
+            await LoadVpnsAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ProviderFeedbackMessage = $"Lỗi đồng bộ '{row.Name}': {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsSyncing = false);
+        }
+    }
+
+    public async Task DeleteVpnProviderAsync(VpnProviderRowViewModel row)
+    {
+        if (_vpnProviderRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _vpnProviderRepository.DeleteAsync(row.Id, deleteVpnProfiles: false).ConfigureAwait(false);
+            await LoadVpnProvidersAsync().ConfigureAwait(false);
+            _dispatchToUi(() => ProviderFeedbackMessage = $"Đã xóa nhà cung cấp '{row.Name}' (giữ nguyên các cấu hình VPN đã đồng bộ).");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ProviderFeedbackMessage = $"Không thể xóa nhà cung cấp '{row.Name}': {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ImportProtonVpnAsync()
+    {
+        if (_vpnProviderSyncService is null)
+        {
+            ProviderFeedbackMessage = "Dịch vụ đồng bộ ProtonVPN chưa được cấu hình.";
+            return;
+        }
+
+        if (_protonFilePicker is null)
+        {
+            ProviderFeedbackMessage = "Hộp thoại chọn file .conf / .zip chưa khả dụng.";
+            return;
+        }
+
+        try
+        {
+            var path = await _protonFilePicker().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            await ImportProtonVpnFromFileAsync(path).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ProviderFeedbackMessage = $"Nhập gói ProtonVPN thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task ImportProtonVpnFromFileAsync(string filePath)
+    {
+        if (_vpnProviderSyncService is null)
+        {
+            _dispatchToUi(() => ProviderFeedbackMessage = "Dịch vụ đồng bộ ProtonVPN chưa được cấu hình.");
+            return;
+        }
+
+        var result = await _vpnProviderSyncService.ImportProtonVpnFileAsync(filePath).ConfigureAwait(false);
+        await LoadVpnsAsync().ConfigureAwait(false);
+        _dispatchToUi(() =>
+        {
+            ProviderFeedbackMessage = result.Summary;
+            VpnFeedbackMessage = result.Summary;
+        });
+    }
+
+    [RelayCommand]
+    public void OpenProtonVpnDownloadPage() =>
+        _openUrlAction?.Invoke(VpnSafetySettings.ProtonVpnDownloadPageUrl);
 
     [RelayCommand]
     public void OpenAddVpn()
