@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions & ideas (Discussions)
+    url: https://github.com/vynhatduy/manager-profile/discussions
+    about: Ask questions, share workflows, and discuss ideas here instead of opening an issue.
+  - name: 📖 Documentation & Wiki
+    url: https://github.com/vynhatduy/manager-profile/wiki
+    about: Installation, profiles, proxy/VPN, Local API, automation, and FAQ.
+  - name: 🔒 Report a security vulnerability
+    url: https://github.com/vynhatduy/manager-profile/security/advisories/new
+    about: Private disclosure only — never open a public issue for vulnerabilities.
