@@ -110,8 +110,13 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 | `vpn.mullvad_wg_api_url` | `https://api.mullvad.net/wg/` | Ghi đè endpoint đăng ký khóa WireGuard Mullvad (`VpnSafetySettings.MullvadWgApiUrlSettingKey`). |
 | `vpn.mullvad_relays_url` | `https://api.mullvad.net/public/relays/wireguard/v1/` | Ghi đè endpoint lấy danh sách relay Mullvad (`VpnSafetySettings.MullvadRelaysUrlSettingKey`). |
 | `trash.retention_days` | `'30'` | Số ngày giữ profile trong Thùng rác trước khi tự động dọn vĩnh viễn khi khởi động app (`0` = tắt tự động dọn). |
-| `updates.auto_check_enabled` | `'true'` | Bật/tắt tự động kiểm tra bản phát hành mới từ GitHub Releases khi khởi động (`UpdateSettings.AutoCheckEnabledSettingKey`). |
-| `updates.github_repo` | `'vynhatduy/manager-profile'` | Kho GitHub (`owner/repo`) dùng để kiểm tra cập nhật (`UpdateSettings.GitHubRepoSettingKey`). |
+| `update.auto_check_enabled` | `'true'` | Bật/tắt tự động kiểm tra bản phát hành mới khi khởi động (`UpdateSettings.AutoCheckEnabledSettingKey`; đọc fallback khóa cũ `updates.auto_check_enabled`). |
+| `update.feed_url` | `https://api.github.com/repos/vynhatduy/manager-profile/releases/latest` | URL GitHub Releases API (hoặc mirror tương thích) để kiểm tra cập nhật (`UpdateSettings.FeedUrlSettingKey`; đọc fallback `updates.github_repo`). |
+| `update.skipped_version` | *(trống)* | Phiên bản người dùng đã chọn bỏ qua (`UpdateSettings.SkippedVersionSettingKey`). |
+| `update.last_checked_utc` | *(trống)* | Dấu thời gian UTC (ISO-8601) của lần kiểm tra cập nhật gần nhất (`UpdateSettings.LastCheckedUtcSettingKey`). |
+| `update.include_prerelease` | `'false'` | Bật/tắt nhận bản thử nghiệm (`beta`/`rc`) từ endpoint `/releases` (`UpdateSettings.IncludePrereleaseSettingKey`). |
+| `updates.auto_check_enabled` | *(legacy fallback)* | Khóa cũ Wave 3 chỉ được đọc dự phòng khi `update.auto_check_enabled` chưa được lưu. |
+| `updates.github_repo` | *(legacy fallback)* | Khóa cũ Wave 3 chỉ được đọc dự phòng khi `update.feed_url` chưa được lưu. |
 | `api.port` | `'19995'` | Cổng Local REST API (`LocalApiOptions.PortSettingKey`). |
 | `api.require_auth` | `'false'` | Bật/tắt yêu cầu header `X-API-Key` trên Local REST API (`LocalApiOptions.RequireAuthSettingKey`). |
 | `api.key` | *(trống, mã hóa `enc:v1:`)* | Khóa xác thực `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), tự động mã hóa cục bộ. |

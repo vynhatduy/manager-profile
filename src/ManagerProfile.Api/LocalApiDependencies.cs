@@ -29,4 +29,5 @@ public sealed class LocalApiDependencies
     public IPhoneManagerService? PhoneManager { get; init; }
     public IMobileDeviceSpecGenerator? MobileDeviceSpecGenerator { get; init; }
     public IPhoneAppCatalogService? PhoneAppCatalog { get; init; }
+    public IAppUpdateService? AppUpdater { get; init; }
 }

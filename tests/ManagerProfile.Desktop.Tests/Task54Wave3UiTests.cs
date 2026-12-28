@@ -103,15 +103,24 @@ public sealed class Task54Wave3UiTests : IDisposable
             await File.WriteAllTextAsync(crashLogPath, "sample crash line");
 
             var diag = new DiagnosticsService(profiles, storage, browserLauncher: null, crashLogPath: crashLogPath);
-            var updater = new StubUpdater(new AppUpdateCheckResult(
-                Success: true,
-                IsUpdateAvailable: true,
+            var updateInfo = new AppUpdateInfo(
                 CurrentVersion: "1.0.0",
                 LatestVersion: "1.3.0",
-                ReleaseUrl: "https://github.com/vynhatduy/manager-profile/releases/tag/v1.3.0",
+                TagName: "v1.3.0",
+                ReleaseName: "v1.3.0",
                 ReleaseNotes: "Notes",
-                MatchingAsset: null,
-                ChecksumsAsset: null,
+                ReleasePageUrl: "https://github.com/vynhatduy/manager-profile/releases/tag/v1.3.0",
+                PublishedAtUtc: DateTimeOffset.UtcNow,
+                AssetName: null,
+                DownloadUrl: null,
+                AssetSizeBytes: 0,
+                ExpectedSha256: null,
+                PackageKind: null,
+                IsUpdateAvailable: true);
+            var updater = new StubUpdater(new AppUpdateCheckResult(
+                Succeeded: true,
+                UpdateInfo: updateInfo,
+                IsSkipped: false,
                 ErrorMessage: null,
                 CheckedAtUtc: DateTimeOffset.UtcNow));
 
@@ -143,10 +152,10 @@ public sealed class Task54Wave3UiTests : IDisposable
             Assert.Equal("https://github.com/vynhatduy/manager-profile/releases/tag/v1.3.0", openedUrl);
 
             settingsVm.AutoCheckUpdatesEnabled = false;
-            settingsVm.UpdateGitHubRepo = "custom/repo";
+            settingsVm.UpdateFeedUrl = "https://custom.example.test/releases/latest";
             await settingsVm.SaveAsync();
             Assert.Equal("false", await settingsRepo.GetAsync(UpdateSettings.AutoCheckEnabledSettingKey));
-            Assert.Equal("custom/repo", await settingsRepo.GetAsync(UpdateSettings.GitHubRepoSettingKey));
+            Assert.Equal("https://custom.example.test/releases/latest", await settingsRepo.GetAsync(UpdateSettings.FeedUrlSettingKey));
 
             await settingsVm.RefreshDiagnosticsCommand.ExecuteAsync(null);
             Assert.Contains("sample crash line", settingsVm.CrashLogText, StringComparison.Ordinal);
@@ -179,9 +188,14 @@ public sealed class Task54Wave3UiTests : IDisposable
 
     private sealed class StubUpdater(AppUpdateCheckResult result) : IAppUpdateService
     {
-        public string CurrentVersion => "1.0.0";
-        public Task<AppUpdateCheckResult> CheckForUpdatesAsync(string? githubRepoOverride = null, CancellationToken cancellationToken = default) =>
+        public string GetCurrentVersion() => "1.0.0";
+        public Task<AppUpdateCheckResult> CheckForUpdateAsync(bool ignoreSkippedVersion = false, CancellationToken ct = default) =>
             Task.FromResult(result);
+        public Task<AppUpdateDownloadResult> DownloadUpdateAsync(AppUpdateInfo updateInfo, IProgress<AppUpdateDownloadProgress>? progress = null, CancellationToken ct = default) =>
+            Task.FromResult(new AppUpdateDownloadResult(false, false, null, null, "Not implemented"));
+        public Task<AppUpdateApplyResult> PrepareAndLaunchUpdateAsync(AppUpdateInfo updateInfo, string downloadedFilePath, CancellationToken ct = default) =>
+            Task.FromResult(new AppUpdateApplyResult(false, false, string.Empty, "Not implemented"));
+        public Task SkipVersionAsync(string version, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class StubScheduler : IAutomationSchedulerService

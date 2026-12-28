@@ -392,6 +392,17 @@ All `/api/v1/vpns/*` and `/api/v1/vpns/providers*` responses expose **metadata o
 
 ---
 
+## 2C. System Auto-Update API (`/api/v1/system/update/*`)
+
+Protected automatically by `X-API-Key` middleware whenever `api.require_auth` is enabled.
+
+| Method | Path | Query Parameters | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/system/update/check` | `ignore_skipped=true\|false` | Checks `update.feed_url` (GitHub Releases API), selects the platform-matching package, parses `expected_sha256` from `SHA256SUMS.txt`, and returns `current_version`, `latest_version`, `is_update_available`, `is_skipped`, `release_notes`, `asset_name`, `asset_size_bytes`, `package_kind`, and `checked_at_utc`. Returns `502` on network/rate-limit failure or `503` if the updater is unavailable. |
+| `POST` | `/api/v1/system/update/download` | — | Streams the latest update package to `<LocalApplicationData>/ManagerProfile/updates/<version>/` with **`SHA-256`** verification and returns `version`, `asset_name`, `downloaded_file_path`, `verified_sha256`, `asset_size_bytes`, and `package_kind`. Returns `404` (`no_update_available` / `update_asset_not_found`) when already up to date or no asset matches, or `502` (`update_download_failed`) on download/checksum failure. |
+
+---
+
 ## 3. Box Cloud Phone API (`/api/v1/phones/*`)
 
 ### 3.1 Endpoint Summary

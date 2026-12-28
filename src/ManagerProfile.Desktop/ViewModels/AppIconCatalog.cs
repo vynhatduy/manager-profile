@@ -32,6 +32,7 @@ public static class AppIconCatalog
     public const string ExportFile = "M14,2 H6 A2,2 0 0,0 4,4 V20 A2,2 0 0,0 6,22 H18 A2,2 0 0,0 20,20 V8 Z M14,2 V8 H20 M12,12 V18 M9,15 L12,12 L15,15";
     public const string TileGrid = "M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z";
     public const string Download = "M12,3 V15 M7,10 L12,15 L17,10 M5,21 H19";
+    public const string Folder = "M3,7 A2,2 0 0,1 5,5 H9 L11,7 H19 A2,2 0 0,1 21,9 V18 A2,2 0 0,1 19,20 H5 A2,2 0 0,1 3,18 Z";
     public const string Terminal = "M4,6 L10,12 L4,18 M12,18 H20";
     public const string Activity = "M2,12 H6 L9,4 L15,20 L18,12 H22";
     public const string SyncLink = "M10,13 A5,5 0 0,0 17.54,13.54 L20.54,10.54 A5,5 0 0,0 13.46,3.46 L11.75,5.17 M14,11 A5,5 0 0,0 6.46,10.46 L3.46,13.46 A5,5 0 0,0 10.54,20.54 L12.25,18.83";

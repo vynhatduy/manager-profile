@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Api;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Versioning;
 using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -17,7 +18,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public const string ProxyKillSwitchEnabledKey = ProxySafetySettings.KillSwitchEnabledSettingKey;
     public const string TrashRetentionDaysKey = TrashSettings.RetentionDaysSettingKey;
     public const string UpdateAutoCheckEnabledKey = UpdateSettings.AutoCheckEnabledSettingKey;
-    public const string UpdateGitHubRepoKey = UpdateSettings.GitHubRepoSettingKey;
+    public const string UpdateFeedUrlKey = UpdateSettings.FeedUrlSettingKey;
+    public const string UpdateIncludePrereleaseKey = UpdateSettings.IncludePrereleaseSettingKey;
     public const string ThemeKey = "ui.theme";
     public const string ProfilesDirKey = "storage.profiles_dir";
     public const string CoresDirKey = "storage.cores_dir";
@@ -29,6 +31,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IAppUpdateService? _updateService;
     private readonly Func<string>? _apiStatusProvider;
     private readonly Action<string>? _openUrlAction;
+    private readonly Action<string>? _openFolderAction;
+    private readonly Action? _requestAppShutdownAction;
+    private readonly Func<(int RunningProfiles, int RunningPhones)>? _runningWorkloadCountProvider;
     private readonly Action<AppUpdateCheckResult>? _onUpdateCheckCompleted;
     private readonly string _defaultProfilesDir;
     private readonly string _defaultCoresDir;
@@ -57,7 +62,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IAppUpdateService? updateService = null,
         Func<string>? apiStatusProvider = null,
         Action<string>? openUrlAction = null,
-        Action<AppUpdateCheckResult>? onUpdateCheckCompleted = null)
+        Action<AppUpdateCheckResult>? onUpdateCheckCompleted = null,
+        Action<string>? openFolderAction = null,
+        Action? requestAppShutdownAction = null,
+        Func<(int RunningProfiles, int RunningPhones)>? runningWorkloadCountProvider = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
@@ -68,8 +76,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _updateService = updateService;
         _apiStatusProvider = apiStatusProvider;
         _openUrlAction = openUrlAction;
+        _openFolderAction = openFolderAction;
+        _requestAppShutdownAction = requestAppShutdownAction;
+        _runningWorkloadCountProvider = runningWorkloadCountProvider;
         _onUpdateCheckCompleted = onUpdateCheckCompleted;
-        _currentAppVersion = updateService?.CurrentVersion ?? "1.0.0";
+        _currentAppVersion = updateService?.GetCurrentVersion() ?? "1.0.0";
         _defaultProfilesDir = defaultProfilesDir;
         _defaultCoresDir = defaultCoresDir;
         _onThemeChanged = onThemeChanged;
@@ -147,7 +158,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private bool _autoCheckUpdatesEnabled = true;
 
     [ObservableProperty]
-    private string _updateGitHubRepo = UpdateSettings.DefaultGitHubRepo;
+    private bool _includePrereleaseUpdates;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateFeedUrlError))]
+    [NotifyPropertyChangedFor(nameof(HasUpdateFeedUrlError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private string _updateFeedUrl = UpdateSettings.DefaultFeedUrl;
 
     [ObservableProperty]
     private string _currentAppVersion = "1.0.0";
@@ -156,6 +173,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _latestAppVersion = "—";
 
     [ObservableProperty]
+    private string _lastCheckedDisplayText = "Chưa từng kiểm tra";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartDownload))]
+    [NotifyPropertyChangedFor(nameof(CanSkipCurrentUpdate))]
     private bool _hasUpdateAvailable;
 
     [ObservableProperty]
@@ -163,13 +185,60 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _updateReleaseUrl = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateReleaseNotes))]
     private string _updateReleaseNotes = string.Empty;
+
+    [ObservableProperty]
+    private string _updatePublishedAtText = "—";
+
+    [ObservableProperty]
+    private string _updateAssetName = "—";
+
+    [ObservableProperty]
+    private string _updateAssetSizeText = "—";
 
     [ObservableProperty]
     private string _updateStatusMessage = "Chưa kiểm tra cập nhật.";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateActionFeedback))]
+    private string _updateActionFeedback = string.Empty;
+
+    [ObservableProperty]
     private bool _isCheckingUpdates;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartDownload))]
+    [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
+    private bool _isDownloadingUpdate;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
+    [NotifyPropertyChangedFor(nameof(DownloadPercentLabel))]
+    private double _downloadProgressPercent;
+
+    [ObservableProperty]
+    private string _downloadSpeedText = string.Empty;
+
+    [ObservableProperty]
+    private string _downloadStageText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDownloadProgress))]
+    private bool _hasDownloadedUpdate;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanOpenDownloadFolder))]
+    private string _downloadedFilePath = string.Empty;
+
+    [ObservableProperty]
+    private string _verifiedSha256 = string.Empty;
+
+    [ObservableProperty]
+    private bool _isPendingRestartConfirm;
+
+    [ObservableProperty]
+    private string _restartWarningText = string.Empty;
 
     [ObservableProperty]
     private bool _isBusyDiagnostics;
@@ -184,8 +253,157 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _crashLogText = string.Empty;
 
     private string _lastFullDiagnosticsReport = string.Empty;
+    private AppUpdateInfo? _availableUpdateInfo;
+    private CancellationTokenSource? _downloadCts;
 
     public bool HasUpdateReleaseUrl => !string.IsNullOrWhiteSpace(UpdateReleaseUrl);
+    public bool HasUpdateReleaseNotes => !string.IsNullOrWhiteSpace(UpdateReleaseNotes);
+    public bool HasUpdateActionFeedback => !string.IsNullOrWhiteSpace(UpdateActionFeedback);
+    public bool HasDownloadProgress => IsDownloadingUpdate || HasDownloadedUpdate || DownloadProgressPercent > 0;
+    public string DownloadPercentLabel => $"{DownloadProgressPercent:0.#}%";
+    public bool CanStartDownload => HasUpdateAvailable && !IsDownloadingUpdate && !string.IsNullOrWhiteSpace(_availableUpdateInfo?.DownloadUrl);
+    public bool CanOpenDownloadFolder => !string.IsNullOrWhiteSpace(DownloadedFilePath);
+    public bool CanSkipCurrentUpdate => HasUpdateAvailable && !string.IsNullOrWhiteSpace(_availableUpdateInfo?.LatestVersion);
+
+    public string UpdateFeedUrlError
+    {
+        get
+        {
+            var trimmed = UpdateFeedUrl?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                return string.Empty;
+            }
+
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return "URL nguồn cập nhật phải là địa chỉ HTTP/HTTPS hợp lệ.";
+            }
+
+            return string.Empty;
+        }
+    }
+
+    public bool HasUpdateFeedUrlError => !string.IsNullOrEmpty(UpdateFeedUrlError);
+
+    public void ApplyUpdateCheckResult(AppUpdateCheckResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        _dispatchToUi(() =>
+        {
+            LastCheckedDisplayText = FormatCheckedTimestamp(result.CheckedAtUtc);
+            if (!result.Succeeded)
+            {
+                HasUpdateAvailable = false;
+                _availableUpdateInfo = null;
+                UpdateStatusMessage = result.ErrorMessage ?? "Không kiểm tra được cập nhật.";
+                OnPropertyChanged(nameof(CanStartDownload));
+                OnPropertyChanged(nameof(CanSkipCurrentUpdate));
+                return;
+            }
+
+            var info = result.UpdateInfo;
+            if (info is null)
+            {
+                HasUpdateAvailable = false;
+                _availableUpdateInfo = null;
+                UpdateStatusMessage = "Không nhận được thông tin phiên bản mới.";
+                OnPropertyChanged(nameof(CanStartDownload));
+                OnPropertyChanged(nameof(CanSkipCurrentUpdate));
+                return;
+            }
+
+            CurrentAppVersion = info.CurrentVersion;
+            LatestAppVersion = info.LatestVersion;
+            UpdateReleaseUrl = info.ReleasePageUrl ?? string.Empty;
+            UpdateReleaseNotes = info.ReleaseNotes ?? string.Empty;
+            UpdatePublishedAtText = info.PublishedAtUtc.HasValue
+                ? info.PublishedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+                : "—";
+            UpdateAssetName = string.IsNullOrWhiteSpace(info.AssetName) ? "Chưa có gói phù hợp" : info.AssetName;
+            UpdateAssetSizeText = info.AssetSizeBytes > 0
+                ? StorageSizeFormatter.FormatBytes(info.AssetSizeBytes)
+                : "—";
+
+            if (info.IsUpdateAvailable && !result.IsSkipped)
+            {
+                var versionChanged = _availableUpdateInfo is null ||
+                                     !AppVersionComparer.IsSameVersion(_availableUpdateInfo.LatestVersion, info.LatestVersion);
+                _availableUpdateInfo = info;
+                HasUpdateAvailable = true;
+                UpdateStatusMessage = $"Đã có phiên bản mới v{info.LatestVersion} (hiện tại v{info.CurrentVersion}).";
+                if (versionChanged)
+                {
+                    HasDownloadedUpdate = false;
+                    DownloadedFilePath = string.Empty;
+                    VerifiedSha256 = string.Empty;
+                    DownloadProgressPercent = 0;
+                    DownloadSpeedText = string.Empty;
+                    DownloadStageText = string.Empty;
+                    UpdateActionFeedback = string.Empty;
+                    IsPendingRestartConfirm = false;
+                    RestartWarningText = string.Empty;
+                }
+            }
+            else if (info.IsUpdateAvailable && result.IsSkipped)
+            {
+                _availableUpdateInfo = info;
+                HasUpdateAvailable = false;
+                UpdateStatusMessage = $"Phiên bản v{info.LatestVersion} đã được bỏ qua trước đó.";
+            }
+            else
+            {
+                _availableUpdateInfo = null;
+                HasUpdateAvailable = false;
+                HasDownloadedUpdate = false;
+                DownloadedFilePath = string.Empty;
+                VerifiedSha256 = string.Empty;
+                UpdateStatusMessage = $"Bạn đang dùng phiên bản mới nhất (v{info.CurrentVersion}).";
+            }
+
+            OnPropertyChanged(nameof(CanStartDownload));
+            OnPropertyChanged(nameof(CanSkipCurrentUpdate));
+        });
+    }
+
+    public void ClearSkippedUpdate(string version)
+    {
+        if (_availableUpdateInfo is null || !AppVersionComparer.IsSameVersion(_availableUpdateInfo.LatestVersion, version))
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            HasUpdateAvailable = false;
+            IsPendingRestartConfirm = false;
+            RestartWarningText = string.Empty;
+            UpdateStatusMessage = $"Đã bỏ qua phiên bản v{AppVersionComparer.Normalize(version)}.";
+            OnPropertyChanged(nameof(CanStartDownload));
+            OnPropertyChanged(nameof(CanSkipCurrentUpdate));
+        });
+    }
+
+    public async Task StartDownloadIfNeededAsync(AppUpdateInfo? info)
+    {
+        if (info is not null)
+        {
+            ApplyUpdateCheckResult(new AppUpdateCheckResult(
+                Succeeded: true,
+                UpdateInfo: info,
+                IsSkipped: false,
+                ErrorMessage: null,
+                CheckedAtUtc: DateTimeOffset.UtcNow));
+        }
+
+        if (_availableUpdateInfo is null || IsDownloadingUpdate || HasDownloadedUpdate)
+        {
+            return;
+        }
+
+        await DownloadUpdateAsync().ConfigureAwait(false);
+    }
 
     [RelayCommand]
     public async Task CheckForUpdatesAsync()
@@ -198,30 +416,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _dispatchToUi(() =>
         {
             IsCheckingUpdates = true;
+            UpdateActionFeedback = string.Empty;
             UpdateStatusMessage = "Đang kiểm tra bản phát hành mới trên GitHub...";
         });
 
         try
         {
-            var result = await _updateService.CheckForUpdatesAsync(UpdateGitHubRepo).ConfigureAwait(false);
+            var result = await _updateService.CheckForUpdateAsync(ignoreSkippedVersion: true).ConfigureAwait(false);
+            ApplyUpdateCheckResult(result);
             _onUpdateCheckCompleted?.Invoke(result);
-            _dispatchToUi(() =>
-            {
-                if (!result.Success)
-                {
-                    HasUpdateAvailable = false;
-                    UpdateStatusMessage = result.ErrorMessage ?? "Không kiểm tra được cập nhật.";
-                    return;
-                }
-
-                LatestAppVersion = result.LatestVersion ?? "—";
-                HasUpdateAvailable = result.IsUpdateAvailable;
-                UpdateReleaseUrl = result.ReleaseUrl ?? string.Empty;
-                UpdateReleaseNotes = result.ReleaseNotes ?? string.Empty;
-                UpdateStatusMessage = result.IsUpdateAvailable
-                    ? $"Có phiên bản mới v{result.LatestVersion} (hiện tại v{result.CurrentVersion})."
-                    : $"Bạn đang dùng phiên bản mới nhất (v{result.CurrentVersion}).";
-            });
         }
         catch (Exception ex)
         {
@@ -234,12 +437,253 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    public async Task DownloadUpdateAsync()
+    {
+        var info = _availableUpdateInfo;
+        if (_updateService is null || info is null || IsDownloadingUpdate)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(info.DownloadUrl))
+        {
+            _dispatchToUi(() => UpdateActionFeedback = "Bản phát hành không có gói cài đặt phù hợp với hệ điều hành hiện tại.");
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _downloadCts = cts;
+
+        _dispatchToUi(() =>
+        {
+            IsDownloadingUpdate = true;
+            HasDownloadedUpdate = false;
+            DownloadedFilePath = string.Empty;
+            VerifiedSha256 = string.Empty;
+            DownloadProgressPercent = 0;
+            DownloadSpeedText = string.Empty;
+            DownloadStageText = "Đang kết nối máy chủ tải xuống...";
+            UpdateActionFeedback = string.Empty;
+            IsPendingRestartConfirm = false;
+            RestartWarningText = string.Empty;
+        });
+
+        try
+        {
+            var progress = new InlineProgress<AppUpdateDownloadProgress>(p =>
+            {
+                _dispatchToUi(() =>
+                {
+                    DownloadProgressPercent = Math.Clamp(p.Percentage, 0d, 100d);
+                    DownloadSpeedText = p.Stage == AppUpdateDownloadStage.Downloading && p.BytesPerSecond > 0
+                        ? FormatSpeed(p.BytesPerSecond)
+                        : string.Empty;
+                    DownloadStageText = p.Stage switch
+                    {
+                        AppUpdateDownloadStage.Downloading => $"Đang tải bản cập nhật ({StorageSizeFormatter.FormatBytes(p.BytesDownloaded)} / {StorageSizeFormatter.FormatBytes(p.TotalBytes)})...",
+                        AppUpdateDownloadStage.VerifyingChecksum => "Đang xác minh toàn vẹn SHA-256...",
+                        AppUpdateDownloadStage.Ready => "Đã tải và xác minh SHA-256 thành công.",
+                        AppUpdateDownloadStage.Cancelled => "Đã hủy tải bản cập nhật.",
+                        AppUpdateDownloadStage.Failed => "Tải hoặc xác minh bản cập nhật thất bại.",
+                        _ => string.Empty,
+                    };
+                });
+            });
+
+            var result = await _updateService.DownloadUpdateAsync(info, progress, cts.Token).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                if (result.WasCancelled)
+                {
+                    HasDownloadedUpdate = false;
+                    DownloadSpeedText = string.Empty;
+                    DownloadStageText = "Đã hủy tải bản cập nhật.";
+                    UpdateActionFeedback = "Đã hủy tải bản cập nhật và dọn sạch tệp tạm.";
+                    return;
+                }
+
+                if (!result.Succeeded || string.IsNullOrWhiteSpace(result.DownloadedFilePath))
+                {
+                    HasDownloadedUpdate = false;
+                    DownloadSpeedText = string.Empty;
+                    DownloadStageText = "Tải bản cập nhật thất bại.";
+                    UpdateActionFeedback = result.ErrorMessage ?? "Không thể tải gói cập nhật.";
+                    return;
+                }
+
+                DownloadedFilePath = result.DownloadedFilePath;
+                VerifiedSha256 = result.VerifiedSha256 ?? string.Empty;
+                HasDownloadedUpdate = true;
+                DownloadProgressPercent = 100d;
+                DownloadSpeedText = string.Empty;
+                DownloadStageText = "Sẵn sàng cài đặt & khởi động lại.";
+                var hashSummary = string.IsNullOrWhiteSpace(VerifiedSha256)
+                    ? string.Empty
+                    : $" (SHA-256: {VerifiedSha256[..Math.Min(12, VerifiedSha256.Length)]}…)";
+                UpdateActionFeedback = $"Đã tải xong '{Path.GetFileName(DownloadedFilePath)}'{hashSummary}.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                HasDownloadedUpdate = false;
+                DownloadSpeedText = string.Empty;
+                UpdateActionFeedback = $"Lỗi tải bản cập nhật: {ex.Message}";
+            });
+        }
+        finally
+        {
+            if (ReferenceEquals(_downloadCts, cts))
+            {
+                _downloadCts = null;
+            }
+
+            cts.Dispose();
+            _dispatchToUi(() => IsDownloadingUpdate = false);
+        }
+    }
+
+    [RelayCommand]
+    public void CancelDownloadUpdate()
+    {
+        try
+        {
+            _downloadCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    [RelayCommand]
+    public async Task ApplyUpdateAndRestartAsync()
+    {
+        var info = _availableUpdateInfo;
+        if (_updateService is null || info is null || string.IsNullOrWhiteSpace(DownloadedFilePath))
+        {
+            return;
+        }
+
+        var (runningProfiles, runningPhones) = _runningWorkloadCountProvider?.Invoke() ?? (0, 0);
+        if ((runningProfiles > 0 || runningPhones > 0) && !IsPendingRestartConfirm)
+        {
+            var parts = new List<string>(2);
+            if (runningProfiles > 0) parts.Add($"{runningProfiles} hồ sơ trình duyệt");
+            if (runningPhones > 0) parts.Add($"{runningPhones} Cloud Phone");
+            var workloadText = string.Join(" và ", parts);
+
+            _dispatchToUi(() =>
+            {
+                RestartWarningText = $"Hiện đang có {workloadText} đang chạy. Khi cài đặt & khởi động lại, toàn bộ phiên này sẽ được dừng sạch để bảo vệ dữ liệu. Bấm 'Xác nhận dừng & Cập nhật' để tiếp tục.";
+                IsPendingRestartConfirm = true;
+            });
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsPendingRestartConfirm = false;
+            RestartWarningText = string.Empty;
+            UpdateActionFeedback = "Đang chuẩn bị áp dụng bản cập nhật...";
+        });
+
+        try
+        {
+            var applyResult = await _updateService.PrepareAndLaunchUpdateAsync(info, DownloadedFilePath).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                UpdateActionFeedback = applyResult.Succeeded
+                    ? applyResult.ActionSummary
+                    : (applyResult.ErrorMessage ?? "Không thể áp dụng bản cập nhật.");
+            });
+
+            if (applyResult.Succeeded && applyResult.RequiresAppShutdown)
+            {
+                _requestAppShutdownAction?.Invoke();
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => UpdateActionFeedback = $"Lỗi áp dụng cập nhật: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public void CancelRestartConfirm()
+    {
+        IsPendingRestartConfirm = false;
+        RestartWarningText = string.Empty;
+    }
+
+    [RelayCommand]
+    public void OpenUpdateDownloadFolder()
+    {
+        if (string.IsNullOrWhiteSpace(DownloadedFilePath))
+        {
+            return;
+        }
+
+        var folder = Path.GetDirectoryName(DownloadedFilePath);
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            _openFolderAction?.Invoke(folder);
+        }
+    }
+
+    [RelayCommand]
+    public async Task SkipUpdateVersionAsync()
+    {
+        var version = _availableUpdateInfo?.LatestVersion;
+        if (_updateService is null || string.IsNullOrWhiteSpace(version))
+        {
+            return;
+        }
+
+        try
+        {
+            await _updateService.SkipVersionAsync(version).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => UpdateActionFeedback = $"Không thể lưu phiên bản bỏ qua: {ex.Message}");
+            return;
+        }
+
+        var skippedResult = new AppUpdateCheckResult(
+            Succeeded: true,
+            UpdateInfo: _availableUpdateInfo,
+            IsSkipped: true,
+            ErrorMessage: null,
+            CheckedAtUtc: DateTimeOffset.UtcNow);
+        ClearSkippedUpdate(version);
+        _onUpdateCheckCompleted?.Invoke(skippedResult);
+    }
+
+    [RelayCommand]
     public void OpenUpdateDownload()
     {
         if (!string.IsNullOrWhiteSpace(UpdateReleaseUrl))
         {
             _openUrlAction?.Invoke(UpdateReleaseUrl);
         }
+    }
+
+    private static string FormatCheckedTimestamp(DateTimeOffset checkedAtUtc) =>
+        checkedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static string FormatSpeed(double bytesPerSecond)
+    {
+        const double Mb = 1024d * 1024d;
+        const double Kb = 1024d;
+        if (bytesPerSecond >= Mb) return $"{bytesPerSecond / Mb:0.00} MB/s";
+        if (bytesPerSecond >= Kb) return $"{bytesPerSecond / Kb:0.0} KB/s";
+        return $"{bytesPerSecond:0} B/s";
+    }
+
+    private sealed class InlineProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
     }
 
     [RelayCommand]
@@ -499,6 +943,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         !HasApiKeyError &&
         !HasProfilesDirectoryError &&
         !HasCoresDirectoryError &&
+        !HasUpdateFeedUrlError &&
         !HasS3EndpointError &&
         !HasSftpPortError &&
         !HasCloudEncryptionPassphraseError;
@@ -688,7 +1133,23 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var killSwitchRaw = await _settingsRepository.GetAsync(ProxyKillSwitchEnabledKey, cancellationToken).ConfigureAwait(false);
         var trashRetentionRaw = await _settingsRepository.GetAsync(TrashRetentionDaysKey, cancellationToken).ConfigureAwait(false);
         var updateAutoCheckRaw = await _settingsRepository.GetAsync(UpdateAutoCheckEnabledKey, cancellationToken).ConfigureAwait(false);
-        var updateRepoRaw = await _settingsRepository.GetAsync(UpdateGitHubRepoKey, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(updateAutoCheckRaw))
+        {
+            updateAutoCheckRaw = await _settingsRepository.GetAsync(UpdateSettings.LegacyAutoCheckEnabledSettingKey, cancellationToken).ConfigureAwait(false);
+        }
+
+        var updateIncludePrereleaseRaw = await _settingsRepository.GetAsync(UpdateIncludePrereleaseKey, cancellationToken).ConfigureAwait(false);
+        var updateFeedUrlRaw = await _settingsRepository.GetAsync(UpdateFeedUrlKey, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(updateFeedUrlRaw))
+        {
+            var legacyRepoRaw = await _settingsRepository.GetAsync(UpdateSettings.LegacyGitHubRepoSettingKey, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(legacyRepoRaw))
+            {
+                updateFeedUrlRaw = $"https://api.github.com/repos/{legacyRepoRaw.Trim()}/releases/latest";
+            }
+        }
+
+        var lastCheckedRaw = await _settingsRepository.GetAsync(UpdateSettings.LastCheckedUtcSettingKey, cancellationToken).ConfigureAwait(false);
         var themeRaw = await _settingsRepository.GetAsync(ThemeKey, cancellationToken).ConfigureAwait(false);
         var profilesRaw = await _settingsRepository.GetAsync(ProfilesDirKey, cancellationToken).ConfigureAwait(false);
         var coresRaw = await _settingsRepository.GetAsync(CoresDirKey, cancellationToken).ConfigureAwait(false);
@@ -709,7 +1170,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ProxyKillSwitchEnabled = !string.Equals(killSwitchRaw, "false", StringComparison.OrdinalIgnoreCase);
             TrashRetentionDays = TrashSettings.ParseRetentionDays(trashRetentionRaw);
             AutoCheckUpdatesEnabled = !string.Equals(updateAutoCheckRaw, "false", StringComparison.OrdinalIgnoreCase);
-            UpdateGitHubRepo = string.IsNullOrWhiteSpace(updateRepoRaw) ? UpdateSettings.DefaultGitHubRepo : updateRepoRaw.Trim();
+            IncludePrereleaseUpdates = string.Equals(updateIncludePrereleaseRaw, "true", StringComparison.OrdinalIgnoreCase);
+            UpdateFeedUrl = string.IsNullOrWhiteSpace(updateFeedUrlRaw) ? UpdateSettings.DefaultFeedUrl : updateFeedUrlRaw.Trim();
+            if (!string.IsNullOrWhiteSpace(lastCheckedRaw) &&
+                DateTimeOffset.TryParse(lastCheckedRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedLastChecked))
+            {
+                LastCheckedDisplayText = FormatCheckedTimestamp(parsedLastChecked.ToUniversalTime());
+            }
             // Light is the default; only an explicitly saved "Dark" selects dark mode.
             SelectedThemeOption = string.Equals(themeRaw, "Dark", StringComparison.OrdinalIgnoreCase)
                 ? ThemeOptions[1]
@@ -818,6 +1285,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return;
         }
 
+        if (!string.IsNullOrEmpty(UpdateFeedUrlError))
+        {
+            ValidationError = UpdateFeedUrlError;
+            return;
+        }
+
         CloudSyncSettings? cloudSettingsToSave = null;
         if (_cloudSyncService is not null)
         {
@@ -846,7 +1319,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         await _settingsRepository.SetAsync(ProxyKillSwitchEnabledKey, ProxyKillSwitchEnabled ? "true" : "false").ConfigureAwait(false);
         await _settingsRepository.SetAsync(TrashRetentionDaysKey, clampedRetention.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await _settingsRepository.SetAsync(UpdateAutoCheckEnabledKey, AutoCheckUpdatesEnabled ? "true" : "false").ConfigureAwait(false);
-        await _settingsRepository.SetAsync(UpdateGitHubRepoKey, string.IsNullOrWhiteSpace(UpdateGitHubRepo) ? UpdateSettings.DefaultGitHubRepo : UpdateGitHubRepo.Trim()).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(UpdateIncludePrereleaseKey, IncludePrereleaseUpdates ? "true" : "false").ConfigureAwait(false);
+        await _settingsRepository.SetAsync(UpdateFeedUrlKey, string.IsNullOrWhiteSpace(UpdateFeedUrl) ? UpdateSettings.DefaultFeedUrl : UpdateFeedUrl.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CoresDirKey, trimmedCoresDir).ConfigureAwait(false);

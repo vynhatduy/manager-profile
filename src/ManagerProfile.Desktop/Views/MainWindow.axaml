@@ -329,7 +329,7 @@
         </Grid>
 
         <!-- Main Workspace Column -->
-        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Background="{DynamicResource AppBgBrush}">
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource AppBgBrush}">
             <!-- Minimal Header shown on secondary pages (Profiles view uses its own clean card header) -->
             <Border Grid.Row="0"
                     IsVisible="{Binding ShowPageHeader}"
@@ -351,11 +351,69 @@
                 </Grid>
             </Border>
 
+            <!-- Non-intrusive Auto-Update Banner -->
+            <Border Grid.Row="1"
+                    IsVisible="{Binding IsUpdateBannerVisible}"
+                    Background="{DynamicResource SuccessBgBrush}"
+                    BorderBrush="{DynamicResource SuccessBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <controls:AppIcon Grid.Column="0"
+                                      Width="15"
+                                      Height="15"
+                                      VerticalAlignment="Center"
+                                      Data="{x:Static vm:AppIconCatalog.Download}"
+                                      Foreground="{DynamicResource SuccessBrush}" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding UpdateBannerMessage}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Content="Tải &amp; Cập nhật"
+                                Command="{Binding OpenAndDownloadUpdateCommand}"
+                                MinHeight="30"
+                                Padding="12,4"
+                                CornerRadius="8"
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Background="{DynamicResource AccentButtonBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}" />
+                        <Button Content="Bỏ qua bản này"
+                                Command="{Binding SkipAvailableUpdateCommand}"
+                                MinHeight="30"
+                                Padding="10,4"
+                                CornerRadius="8"
+                                FontSize="11"
+                                Background="{DynamicResource CardBrush}"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1" />
+                        <Button Command="{Binding DismissUpdateBannerCommand}"
+                                MinHeight="30"
+                                MinWidth="30"
+                                Padding="6,4"
+                                CornerRadius="8"
+                                Background="Transparent"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                ToolTip.Tip="Đóng">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <controls:AppIcon Width="12" Height="12" Data="{x:Static vm:AppIconCatalog.CloseX}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Đóng" FontSize="11" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- Active Content -->
-            <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" />
+            <ContentControl Grid.Row="2" Content="{Binding CurrentPage}" />
 
             <!-- Slim Bottom Status Strip -->
-            <Border Grid.Row="2"
+            <Border Grid.Row="3"
                     Background="{DynamicResource SidebarBgBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="0,1,0,0"

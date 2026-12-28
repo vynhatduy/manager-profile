@@ -35,12 +35,3 @@ public interface IDiagnosticsService
         int maxLogLines = 150,
         CancellationToken cancellationToken = default);
 }
-
-public interface IAppUpdateService
-{
-    string CurrentVersion { get; }
-
-    Task<AppUpdateCheckResult> CheckForUpdatesAsync(
-        string? githubRepoOverride = null,
-        CancellationToken cancellationToken = default);
-}

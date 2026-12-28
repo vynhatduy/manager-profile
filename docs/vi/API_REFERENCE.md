@@ -395,6 +395,17 @@ Mọi phản hồi từ `/api/v1/vpns/*` và `/api/v1/vpns/providers*` **chỉ t
 
 ---
 
+## 2C. Nhóm API Cập nhật Hệ thống (`/api/v1/system/update/*`)
+
+Tự động tuân thủ middleware xác thực `X-API-Key` (khi bật `api.require_auth`).
+
+| Method | Path | Query Params | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/system/update/check` | `ignore_skipped=true\|false` | Kiểm tra phiên bản mới từ `update.feed_url` (GitHub Releases API), tự chọn gói phù hợp HĐH hiện tại, trích mã `expected_sha256` từ `SHA256SUMS.txt` và trả về `current_version`, `latest_version`, `is_update_available`, `is_skipped`, `release_notes`, `asset_name`, `asset_size_bytes`, `package_kind`, `checked_at_utc`. Trả `502` nếu lỗi mạng/rate-limit, `503` nếu dịch vụ cập nhật chưa cấu hình. |
+| `POST` | `/api/v1/system/update/download` | — | Tải gói cập nhật mới nhất về `<LocalApplicationData>/ManagerProfile/updates/<version>/` kèm xác minh **`SHA-256`** streaming; trả về `version`, `asset_name`, `downloaded_file_path`, `verified_sha256`, `asset_size_bytes`, `package_kind`. Trả `404` (`no_update_available` / `update_asset_not_found`) nếu đang mới nhất hoặc thiếu gói phù hợp, `502` (`update_download_failed`) nếu lỗi tải hoặc sai mã SHA-256. |
+
+---
+
 ## 3. Nhóm API Box Cloud Phone (`/api/v1/phones/*`)
 
 ### 3.1 Bảng tổng hợp Endpoint
