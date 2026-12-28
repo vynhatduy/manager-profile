@@ -391,12 +391,12 @@ body.view-docs .docs-view{display:block}
 .md img{border-radius:10px}
 .md strong{font-weight:700}
 </style>
-<meta property="og:type" content="website" />
-<meta property="og:title" content="ManagerProfile — Antidetect Browser, Local-First" />
-<meta property="og:description" content="Open-source, local-first antidetect browser profile manager. Native desktop app for Windows and Linux, Apache License 2.0. Docs in English and Vietnamese." />
-<meta property="og:url" content="https://vynhatduy.github.io/manager-profile/" />
-<meta property="og:image" content="https://raw.githubusercontent.com/vynhatduy/manager-profile/main/access/app-icon/preview.png" />
-<meta name="twitter:card" content="summary_large_image" />
+<meta property="og:type" content="website">
+<meta property="og:title" content="ManagerProfile — Antidetect Browser, Local-First">
+<meta property="og:description" content="Open-source, local-first antidetect browser profile manager for Windows &amp; Linux. Native desktop app built with .NET 8 + Avalonia — isolated profiles, deterministic fingerprints, proxy &amp; VPN vault, local REST API. Apache 2.0.">
+<meta property="og:url" content="https://vynhatduy.github.io/manager-profile/">
+<meta property="og:image" content="https://raw.githubusercontent.com/vynhatduy/manager-profile/main/access/app-icon/preview.png">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <header class="nav">
@@ -429,7 +429,7 @@ body.view-docs .docs-view{display:block}
       <div>
         <div class="badges">
           <span class="badge"><span class="dot"></span><span data-i18n="badgeOss"></span></span>
-          <a class="badge blue" href="https://github.com/vynhatduy/manager-profile/releases/tag/v1.1.0" target="_blank" rel="noopener" data-i18n="badgeRelease"></a>
+          <a class="badge blue" href="https://github.com/vynhatduy/manager-profile/releases/tag/v1.1.1" target="_blank" rel="noopener" data-i18n="badgeRelease" data-release-link></a>
           <span class="badge" data-i18n="badgePlatforms"></span>
         </div>
         <h1 data-i18n-html="heroTitle"></h1>
@@ -652,7 +652,7 @@ body.view-docs .docs-view{display:block}
         <a href="#download" data-i18n="navDownload"></a>
         <a href="#docs/user-guide" data-i18n="navDocs"></a>
         <a href="https://github.com/vynhatduy/manager-profile" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/vynhatduy/manager-profile/releases/tag/v1.1.0" target="_blank" rel="noopener" data-i18n="footReleases"></a>
+        <a href="https://github.com/vynhatduy/manager-profile/releases/tag/v1.1.1" target="_blank" rel="noopener" data-i18n="footReleases" data-release-link></a>
         <a href="https://github.com/vynhatduy/manager-profile/blob/main/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a>
       </nav>
     </div>
@@ -670,8 +670,11 @@ body.view-docs .docs-view{display:block}
    + one docs folder in DOCS_MD. Nothing else changes.
    ============================================================ */
 var REPO = "https://github.com/vynhatduy/manager-profile";
-var RELEASE_TAG = "v1.1.0";
-var DL_BASE = REPO + "/releases/download/" + RELEASE_TAG + "/";
+/* Release info is dynamic: fetched from the GitHub API at load time
+   (see FALLBACK_RELEASE / fetchLatestRelease in the app script below).
+   Strings below use {version} / {date} placeholders filled from that
+   state, and download files are matched to release assets by suffix,
+   so a new GitHub release updates this page with no manual edit. */
 
 var DOC_META = [
   { slug:"user-guide",        file:"USER_GUIDE.md" },
@@ -687,11 +690,11 @@ en: {
   brandTag: "Open source · Local-first",
   navFeatures: "Features", navDownload: "Download", navDocs: "Docs",
   badgeOss: "Open source · Apache License 2.0",
-  badgeRelease: "Latest release v1.1.0 · Dec 28, 2026",
+  badgeRelease: "Latest release {version} · {date}",
   badgePlatforms: "Windows · Linux · Native desktop",
   heroTitle: 'Antidetect browser profiles, <span class="hl">fully under your control</span>',
   heroSub: "ManagerProfile is a cross-platform, local-first native desktop app for managing Antidetect Browser profiles. Built with C# / .NET 8 and Avalonia UI — 0% Web/WebView, rendered natively with Skia so your machine's memory stays free for browser sessions.",
-  ctaDownload: "Download v1.1.0", ctaGithub: "View on GitHub", ctaDocs: "Read the docs",
+  ctaDownload: "Download {version}", ctaGithub: "View on GitHub", ctaDocs: "Read the docs",
   statChips: ["<b>5</b> browser engines", "<b>Local-first</b> · your data stays on your machine", "<b>0%</b> WebView", "<b>&lt; 80 MB</b> idle RAM target"],
   artNote: "Each profile is an isolated layer: its own storage, fingerprint, proxy or VPN.",
   layerCards: [
@@ -699,25 +702,25 @@ en: {
     { init:"A2", cls:"av2", name:"Ads Manager 02", meta:"Chrome · isolated user-data-dir", chips:["VPN vault","GeoIP"], status:"Running" },
     { init:"S3", cls:"av3", name:"Storefront 03", meta:"Brave · Balanced RAM preset", chips:["RAM purge","WARP"], status:"Ready" }
   ],
-  dlKicker: "Download", dlTitle: "Get ManagerProfile v1.1.0",
+  dlKicker: "Download", dlTitle: "Get ManagerProfile {version}",
   dlSub: "Free and open source under the Apache License 2.0. Pick the build for your OS — no account, no sign-up. Browser cores download lazily on first use, so the installer stays lean.",
   dlCards: [
     { os:"Windows", icon:"windows", sub:"Windows 10/11 x64. The setup wizard installs per-user; the portable zip runs from any folder.",
       files:[
-        { name:"Setup installer", file:"ManagerProfile-v1.1.0-win-x64-setup.exe", size:"94.9 MB" },
-        { name:"Portable (.zip)", file:"ManagerProfile-v1.1.0-win-x64-portable.zip", size:"132.7 MB" }
+        { name:"Setup installer", suffix:"-win-x64-setup.exe" },
+        { name:"Portable (.zip)", suffix:"-win-x64-portable.zip" }
       ]},
     { os:"Linux", icon:"linux", sub:"Linux x64 (Ubuntu / Mint / Debian, X11 or Wayland). AppImage is a single executable; the tarball suits servers and the headless Node.",
       files:[
-        { name:"AppImage", file:"ManagerProfile-v1.1.0-linux-x64.AppImage", size:"64.6 MB" },
-        { name:"Tarball (.tar.gz)", file:"ManagerProfile-v1.1.0-linux-x64.tar.gz", size:"123.8 MB" }
+        { name:"AppImage", suffix:"-linux-x64.AppImage" },
+        { name:"Tarball (.tar.gz)", suffix:"-linux-x64.tar.gz" }
       ]}
   ],
   dlBtn: "Download",
   dlMeta: [
-    { text:"SHA256SUMS.txt — verify your download", href:DL_BASE + "SHA256SUMS.txt" },
-    { text:"Release notes for v1.1.0", href:REPO + "/releases/tag/v1.1.0" },
-    { text:"All releases on GitHub", href:REPO + "/releases" }
+    { text:"SHA256SUMS.txt — verify your download", kind:"sha" },
+    { text:"Release notes for {version}", kind:"notes" },
+    { text:"All releases on GitHub", kind:"all" }
   ],
   dlMacNote: "macOS: a packaging script exists in the repo, but there is no automated macOS release yet — build from source below.",
   pilKicker: "Core workspace", pilTitle: "One native window for every profile",
@@ -804,7 +807,7 @@ en: {
   faqs: [
     { q:"Is ManagerProfile really free?", a:"Yes. It is open source under the Apache License 2.0 — download it, use it commercially, fork it, or build it from source. There is no account, no subscription and no paid tier in the app." },
     { q:"Where does my data live?", a:"On your machine. Profiles, cookies and settings are stored locally (SQLite plus per-profile folders). The only way data leaves is cloud sync you configure yourself to your own S3 / Cloudflare R2 / MinIO or SFTP storage." },
-    { q:"Which operating systems are supported?", a:"Windows 10/11 x64 and Linux x64 have official v1.1.0 builds (setup/portable for Windows; AppImage/tarball for Linux). A macOS packaging script exists in the repo, but there is no automated macOS release yet." },
+    { q:"Which operating systems are supported?", a:"Windows 10/11 x64 and Linux x64 have official {version} builds (setup/portable for Windows; AppImage/tarball for Linux). A macOS packaging script exists in the repo, but there is no automated macOS release yet." },
     { q:"Can I automate it?", a:"Yes — three ways: the built-in 5-field Cron Scheduler, the Local REST API at http://127.0.0.1:19995 (with Python/Node recipes for Playwright and Puppeteer), and the headless ManagerProfile.Node for Linux VPS deployments." },
     { q:"Do I need Docker to use ManagerProfile?", a:"No. Download the Windows or Linux build above and run it — Docker is only for building and testing from source, where the whole workflow runs in containers so your machine needs nothing but Git and Docker." }
   ],
@@ -826,11 +829,11 @@ vi: {
   brandTag: "Mã nguồn mở · Local-first",
   navFeatures: "Tính năng", navDownload: "Tải xuống", navDocs: "Tài liệu",
   badgeOss: "Mã nguồn mở · Apache License 2.0",
-  badgeRelease: "Bản mới nhất v1.1.0 · 28/12/2026",
+  badgeRelease: "Bản mới nhất {version} · {date}",
   badgePlatforms: "Windows · Linux · Desktop native",
   heroTitle: 'Hồ sơ trình duyệt antidetect, <span class="hl">toàn quyền trong tay bạn</span>',
   heroSub: "ManagerProfile là ứng dụng desktop native đa nền tảng, chạy cục bộ (local-first), để quản lý hồ sơ Antidetect Browser. Xây dựng bằng C# / .NET 8 và Avalonia UI — 0% Web/WebView, render native bằng Skia để RAM máy dành trọn cho các phiên trình duyệt.",
-  ctaDownload: "Tải v1.1.0", ctaGithub: "Xem trên GitHub", ctaDocs: "Đọc tài liệu",
+  ctaDownload: "Tải {version}", ctaGithub: "Xem trên GitHub", ctaDocs: "Đọc tài liệu",
   statChips: ["<b>5</b> nhân trình duyệt", "<b>Local-first</b> · dữ liệu ở máy của bạn", "<b>0%</b> WebView", "Mục tiêu RAM nhàn rỗi <b>&lt; 80 MB</b>"],
   artNote: "Mỗi hồ sơ là một lớp cô lập: lưu trữ, fingerprint, proxy hoặc VPN riêng.",
   layerCards: [
@@ -838,25 +841,25 @@ vi: {
     { init:"A2", cls:"av2", name:"Ads Manager 02", meta:"Chrome · user-data-dir cô lập", chips:["VPN vault","GeoIP"], status:"Đang chạy" },
     { init:"S3", cls:"av3", name:"Gian hàng 03", meta:"Brave · preset RAM Balanced", chips:["Xả RAM","WARP"], status:"Sẵn sàng" }
   ],
-  dlKicker: "Tải xuống", dlTitle: "Tải ManagerProfile v1.1.0",
+  dlKicker: "Tải xuống", dlTitle: "Tải ManagerProfile {version}",
   dlSub: "Miễn phí và mã nguồn mở theo Apache License 2.0. Chọn bản cho hệ điều hành của bạn — không tài khoản, không đăng ký. Nhân trình duyệt tự tải khi dùng lần đầu nên bộ cài gọn nhẹ.",
   dlCards: [
     { os:"Windows", icon:"windows", sub:"Windows 10/11 x64. Bản setup cài cho người dùng hiện tại; bản portable chạy từ bất kỳ thư mục nào.",
       files:[
-        { name:"Bộ cài đặt (setup)", file:"ManagerProfile-v1.1.0-win-x64-setup.exe", size:"94.9 MB" },
-        { name:"Portable (.zip)", file:"ManagerProfile-v1.1.0-win-x64-portable.zip", size:"132.7 MB" }
+        { name:"Bộ cài đặt (setup)", suffix:"-win-x64-setup.exe" },
+        { name:"Portable (.zip)", suffix:"-win-x64-portable.zip" }
       ]},
     { os:"Linux", icon:"linux", sub:"Linux x64 (Ubuntu / Mint / Debian, X11 hoặc Wayland). AppImage là một file chạy duy nhất; bản tarball hợp cho máy chủ và Node headless.",
       files:[
-        { name:"AppImage", file:"ManagerProfile-v1.1.0-linux-x64.AppImage", size:"64.6 MB" },
-        { name:"Tarball (.tar.gz)", file:"ManagerProfile-v1.1.0-linux-x64.tar.gz", size:"123.8 MB" }
+        { name:"AppImage", suffix:"-linux-x64.AppImage" },
+        { name:"Tarball (.tar.gz)", suffix:"-linux-x64.tar.gz" }
       ]}
   ],
   dlBtn: "Tải xuống",
   dlMeta: [
-    { text:"SHA256SUMS.txt — kiểm chứng file đã tải", href:DL_BASE + "SHA256SUMS.txt" },
-    { text:"Ghi chú phát hành v1.1.0", href:REPO + "/releases/tag/v1.1.0" },
-    { text:"Tất cả bản phát hành trên GitHub", href:REPO + "/releases" }
+    { text:"SHA256SUMS.txt — kiểm chứng file đã tải", kind:"sha" },
+    { text:"Ghi chú phát hành {version}", kind:"notes" },
+    { text:"Tất cả bản phát hành trên GitHub", kind:"all" }
   ],
   dlMacNote: "macOS: repo đã có script đóng gói, nhưng chưa có bản phát hành tự động cho macOS — hãy build từ mã nguồn ở mục bên dưới.",
   pilKicker: "Không gian cốt lõi", pilTitle: "Một cửa sổ native cho mọi hồ sơ",
@@ -943,7 +946,7 @@ vi: {
   faqs: [
     { q:"ManagerProfile có thật sự miễn phí?", a:"Có. Phần mềm mã nguồn mở theo Apache License 2.0 — tải về, dùng thương mại, fork, hoặc build từ mã nguồn đều được. Không tài khoản, không gói thuê bao, không tầng trả phí trong ứng dụng." },
     { q:"Dữ liệu của tôi nằm ở đâu?", a:"Trên máy của bạn. Hồ sơ, cookie và cài đặt lưu cục bộ (SQLite cùng thư mục riêng từng hồ sơ). Dữ liệu chỉ rời máy khi bạn tự cấu hình đồng bộ lên kho S3 / Cloudflare R2 / MinIO hoặc SFTP của mình." },
-    { q:"Hỗ trợ hệ điều hành nào?", a:"Windows 10/11 x64 và Linux x64 có bản chính thức v1.1.0 (setup/portable cho Windows; AppImage/tarball cho Linux). Repo đã có script đóng gói macOS nhưng chưa có bản phát hành tự động cho macOS." },
+    { q:"Hỗ trợ hệ điều hành nào?", a:"Windows 10/11 x64 và Linux x64 có bản chính thức {version} (setup/portable cho Windows; AppImage/tarball cho Linux). Repo đã có script đóng gói macOS nhưng chưa có bản phát hành tự động cho macOS." },
     { q:"Tôi có tự động hoá được không?", a:"Được — ba cách: bộ lập lịch Cron 5 trường tích hợp sẵn, Local REST API tại http://127.0.0.1:19995 (kèm code mẫu Python/Node cho Playwright, Puppeteer), và ManagerProfile.Node headless cho VPS Linux." },
     { q:"Dùng ManagerProfile có cần Docker không?", a:"Không. Tải bản Windows hoặc Linux ở trên rồi chạy — Docker chỉ dùng khi build và kiểm thử từ mã nguồn, nơi toàn bộ quy trình chạy trong container nên máy của bạn chỉ cần Git và Docker." }
   ],
@@ -1232,7 +1235,146 @@ var DOCS_MD = {"en": {"user-guide": "# Installation & User Guide (`ManagerProfil
 </script>
 <script>
 "use strict";
-var state = { lang:"en", view:"landing", doc:"user-guide", searchIndex:{} };
+var state = { lang:"en", view:"landing", doc:"user-guide", searchIndex:{}, release:null };
+
+/* ---------- Latest release (dynamic) ----------
+   On load the page asks the GitHub API for the newest release and
+   re-renders every version mention / download link from it, so
+   publishing a release on GitHub updates this page by itself.
+   FALLBACK_RELEASE (the latest known release when this page was
+   built) is shown immediately and kept if the API is unreachable,
+   offline, or rate-limited. A successful API response is cached in
+   localStorage for 1 hour to stay well under GitHub's unauthenticated
+   limit of 60 requests/hour/IP; a stale or corrupt cache is ignored
+   and the API is tried again. */
+var RELEASE_API = "https://api.github.com/repos/vynhatduy/manager-profile/releases/latest";
+var RELEASE_CACHE_KEY = "mp-latest-release";
+var RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
+var FALLBACK_RELEASE = {
+  tag: "v1.1.1",
+  publishedAt: "2026-12-28T08:43:55Z",
+  htmlUrl: REPO + "/releases/tag/v1.1.1",
+  assets: [
+    { name:"ManagerProfile-v1.1.1-win-x64-setup.exe", size:99662613,
+      url:REPO + "/releases/download/v1.1.1/ManagerProfile-v1.1.1-win-x64-setup.exe" },
+    { name:"ManagerProfile-v1.1.1-win-x64-portable.zip", size:139447351,
+      url:REPO + "/releases/download/v1.1.1/ManagerProfile-v1.1.1-win-x64-portable.zip" },
+    { name:"ManagerProfile-v1.1.1-linux-x64.AppImage", size:67901944,
+      url:REPO + "/releases/download/v1.1.1/ManagerProfile-v1.1.1-linux-x64.AppImage" },
+    { name:"ManagerProfile-v1.1.1-linux-x64.tar.gz", size:130017229,
+      url:REPO + "/releases/download/v1.1.1/ManagerProfile-v1.1.1-linux-x64.tar.gz" },
+    { name:"SHA256SUMS.txt", size:427,
+      url:REPO + "/releases/download/v1.1.1/SHA256SUMS.txt" }
+  ]
+};
+state.release = FALLBACK_RELEASE;
+
+/* Accepts both the GitHub API shape (tag_name / published_at /
+   html_url / assets[].browser_download_url) and the cached shape.
+   Returns null for anything that does not look like a release. */
+function normalizeRelease(data){
+  if (!data || typeof data !== "object") return null;
+  var tag = data.tag_name || data.tag;
+  if (typeof tag !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(tag)) return null;
+  if (!Array.isArray(data.assets)) return null;
+  var assets = [];
+  data.assets.forEach(function(a){
+    if (!a || typeof a.name !== "string" || !a.name) return;
+    var url = a.browser_download_url || a.url;
+    if (typeof url !== "string" || url.indexOf(REPO + "/releases/download/") !== 0){
+      url = REPO + "/releases/download/" + tag + "/" + a.name;
+    }
+    assets.push({ name:a.name, size:(typeof a.size === "number" && a.size > 0) ? a.size : null, url:url });
+  });
+  if (!assets.length) return null;
+  var htmlUrl = data.html_url || data.htmlUrl;
+  if (typeof htmlUrl !== "string" || htmlUrl.indexOf(REPO + "/releases/") !== 0){
+    htmlUrl = REPO + "/releases/tag/" + tag;
+  }
+  var publishedAt = data.published_at || data.publishedAt;
+  return {
+    tag: tag,
+    publishedAt: (typeof publishedAt === "string" && !isNaN(Date.parse(publishedAt)))
+      ? publishedAt : FALLBACK_RELEASE.publishedAt,
+    htmlUrl: htmlUrl,
+    assets: assets
+  };
+}
+function formatReleaseDate(iso, lang){
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) d = new Date(FALLBACK_RELEASE.publishedAt);
+  var day = d.getUTCDate(), month = d.getUTCMonth(), year = d.getUTCFullYear();
+  if (lang === "vi"){
+    return (day < 10 ? "0" : "") + day + "/" + (month + 1 < 10 ? "0" : "") + (month + 1) + "/" + year;
+  }
+  var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return months[month] + " " + day + ", " + year;
+}
+/* Fill {version} / {date} placeholders from the current release state.
+   renderLanding() runs on every language switch, so the dynamic
+   version survives EN <-> VI changes. */
+function fillRelease(str){
+  if (typeof str !== "string") return str;
+  return str
+    .replace(/\{version\}/g, state.release.tag)
+    .replace(/\{date\}/g, formatReleaseDate(state.release.publishedAt, state.lang));
+}
+/* Download files are matched to release assets by name suffix, never
+   by a hardcoded versioned file name. If a future release renames an
+   asset, the conventional name/URL for the current tag is used. */
+function assetForSuffix(suffix){
+  var found = null;
+  state.release.assets.forEach(function(a){
+    if (!found && a.name.slice(-suffix.length) === suffix) found = a;
+  });
+  if (found) return found;
+  var name = suffix === "SHA256SUMS.txt" ? suffix : "ManagerProfile-" + state.release.tag + suffix;
+  return { name:name, size:null,
+           url:REPO + "/releases/download/" + state.release.tag + "/" + name };
+}
+function formatSize(bytes){
+  if (!bytes) return "—";
+  return (bytes / 1048576).toFixed(1) + " MB";
+}
+function releaseMetaHref(kind){
+  if (kind === "sha") return assetForSuffix("SHA256SUMS.txt").url;
+  if (kind === "notes") return state.release.htmlUrl;
+  return REPO + "/releases";
+}
+/* Returns true when a fresh (< 1h) cached release was applied. */
+function loadCachedRelease(){
+  var raw = store(RELEASE_CACHE_KEY);
+  if (!raw) return false;
+  try{
+    var cached = JSON.parse(raw);
+    var age = Date.now() - cached.fetchedAt;
+    var rel = (age >= 0 && age < RELEASE_CACHE_TTL_MS) ? normalizeRelease(cached.release) : null;
+    if (!rel) throw new Error("stale or invalid cache");
+    state.release = rel;
+    return true;
+  }catch(e){
+    try{ localStorage.removeItem(RELEASE_CACHE_KEY); }catch(e2){}
+    return false;
+  }
+}
+function fetchLatestRelease(){
+  if (!window.fetch) return;
+  fetch(RELEASE_API, { headers:{ "Accept":"application/vnd.github+json" } })
+    .then(function(res){
+      if (!res.ok) throw new Error("GitHub API " + res.status);
+      return res.json();
+    })
+    .then(function(data){
+      var rel = normalizeRelease(data);
+      if (!rel) return;
+      state.release = rel;
+      store(RELEASE_CACHE_KEY, JSON.stringify({ fetchedAt:Date.now(), release:rel }));
+      var title = document.title;
+      renderLanding();
+      if (state.view === "docs") document.title = title;
+    })
+    .catch(function(){ /* offline / rate-limited: keep the fallback */ });
+}
 var LANDING_SECTIONS = ["features","download","pillars","how","api","architecture","docs-index","build","faq"];
 var tocObserver = null;
 
@@ -1254,8 +1396,9 @@ function setCodePanel(id, raw){
 
 function renderLanding(){
   var d = t();
-  $$("[data-i18n]").forEach(function(el){ el.textContent = d[el.getAttribute("data-i18n")] || ""; });
-  $$("[data-i18n-html]").forEach(function(el){ el.innerHTML = d[el.getAttribute("data-i18n-html")] || ""; });
+  $$("[data-i18n]").forEach(function(el){ el.textContent = fillRelease(d[el.getAttribute("data-i18n")] || ""); });
+  $$("[data-i18n-html]").forEach(function(el){ el.innerHTML = fillRelease(d[el.getAttribute("data-i18n-html")] || ""); });
+  $$("[data-release-link]").forEach(function(el){ el.href = state.release.htmlUrl; });
   document.title = d.htmlTitle;
   $("#themeBtn").setAttribute("aria-label", d.themeLabel);
 
@@ -1270,13 +1413,14 @@ function renderLanding(){
   $("#dlGrid").innerHTML = d.dlCards.map(function(card){
     return '<div class="dl-card"><h3>' + ICONS[card.icon] + card.os + '</h3><p class="dl-sub">' + card.sub + "</p>" +
       card.files.map(function(f){
+        var asset = assetForSuffix(f.suffix);
         return '<div class="dl-file"><div class="f-main"><div class="f-name">' + f.name + '</div>' +
-          '<div class="f-file">' + f.file + '</div></div><span class="f-size">' + f.size + "</span>" +
-          '<a class="dl-btn" href="' + DL_BASE + f.file + '">' + ICONS.download + d.dlBtn + "</a></div>";
+          '<div class="f-file">' + escHtml(asset.name) + '</div></div><span class="f-size">' + formatSize(asset.size) + "</span>" +
+          '<a class="dl-btn" href="' + escHtml(asset.url) + '">' + ICONS.download + d.dlBtn + "</a></div>";
       }).join("") + "</div>";
   }).join("");
   $("#dlMeta").innerHTML = d.dlMeta.map(function(m){
-    return '<a href="' + m.href + '" target="_blank" rel="noopener">' + m.text + "</a>";
+    return '<a href="' + escHtml(releaseMetaHref(m.kind)) + '" target="_blank" rel="noopener">' + fillRelease(m.text) + "</a>";
   }).join("") + "<span>" + d.dlMacNote + "</span>";
 
   $("#pillarGrid").innerHTML = d.pillars.map(function(p){
@@ -1321,9 +1465,9 @@ function renderLanding(){
   }).join("");
 
   $("#faqList").innerHTML = d.faqs.map(function(f, i){
-    return "<details" + (i === 0 ? " open" : "") + "><summary>" + f.q +
+    return "<details" + (i === 0 ? " open" : "") + "><summary>" + fillRelease(f.q) +
       '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>' +
-      '</summary><div class="a"><p>' + f.a + "</p></div></details>";
+      '</summary><div class="a"><p>' + fillRelease(f.a) + "</p></div></details>";
   }).join("");
 }
 
@@ -1542,9 +1686,11 @@ window.addEventListener("hashchange", router);
   $$("[data-lang-btn]").forEach(function(b){
     b.setAttribute("aria-pressed", b.getAttribute("data-lang-btn") === lang ? "true" : "false");
   });
+  var cacheFresh = loadCachedRelease();
   renderLanding();
   renderSideNav();
   router();
+  if (!cacheFresh) fetchLatestRelease();
 })();
 </script>
 </body>
