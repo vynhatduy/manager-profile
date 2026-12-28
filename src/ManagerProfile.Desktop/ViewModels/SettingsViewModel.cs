@@ -1,14 +1,46 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManagerProfile.Api;
+using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Desktop.Services;
+using ManagerProfile.Infrastructure.Browsers;
 
 namespace ManagerProfile.Desktop.ViewModels;
+
+public sealed partial class BrowserPathItemViewModel : ViewModelBase
+{
+    public BrowserPathItemViewModel(BrowserEngineType engineType, string displayName)
+    {
+        EngineType = engineType;
+        DisplayName = displayName;
+    }
+
+    public BrowserEngineType EngineType { get; }
+    public string DisplayName { get; }
+
+    [ObservableProperty]
+    private string _executablePath = string.Empty;
+
+    [ObservableProperty]
+    private bool _isFound;
+
+    [ObservableProperty]
+    private bool _isManual;
+
+    [ObservableProperty]
+    private string _statusText = "Chưa phát hiện";
+
+    public string DisplayPathText =>
+        string.IsNullOrWhiteSpace(ExecutablePath) ? "Chưa tìm thấy trên máy" : ExecutablePath;
+
+    partial void OnExecutablePathChanged(string value) => OnPropertyChanged(nameof(DisplayPathText));
+}
 
 public sealed partial class SettingsViewModel : ViewModelBase
 {
@@ -41,6 +73,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly Action<string>? _onCoresDirectoryChanged;
     private readonly Action<bool, string?>? _onApiAuthChanged;
     private readonly Func<string, Task<bool>>? _clipboardWriter;
+    private readonly Action<string>? _openFolderAction;
+    private readonly IBrowserDetector? _browserDetector;
+    private readonly Func<BrowserEngineType, Task<string?>>? _browserExecutablePicker;
 
     public SettingsViewModel(
         IAppSettingsRepository settingsRepository,
@@ -63,7 +98,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Action<string>? openFolderAction = null,
         Action? requestAppShutdownAction = null,
         Func<(int RunningProfiles, int RunningPhones)>? runningWorkloadCountProvider = null,
-        AppUpdateStateViewModel? updateState = null)
+        AppUpdateStateViewModel? updateState = null,
+        IBrowserDetector? browserDetector = null,
+        Func<BrowserEngineType, Task<string?>>? browserExecutablePicker = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
@@ -83,6 +120,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _onCoresDirectoryChanged = onCoresDirectoryChanged;
         _onApiAuthChanged = onApiAuthChanged;
         _clipboardWriter = clipboardWriter;
+        _openFolderAction = openFolderAction;
+        _browserDetector = browserDetector;
+        _browserExecutablePicker = browserExecutablePicker;
+        BrowserPaths = new ObservableCollection<BrowserPathItemViewModel>(
+            BrowserDetector.SystemEngines.Select(engine =>
+                new BrowserPathItemViewModel(engine, BrowserCoreAvailabilityMessages.GetEngineDisplayName(engine))));
         UpdateState = updateState ?? new AppUpdateStateViewModel(
             updateService,
             _dispatchToUi,
@@ -115,7 +158,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public IReadOnlyList<FilterOption<string>> ThemeOptions { get; }
     public IReadOnlyList<FilterOption<CloudStorageProviderKind>> CloudProviderOptions { get; }
+    public ObservableCollection<BrowserPathItemViewModel> BrowserPaths { get; }
     public bool HasCloudSync => _cloudSyncService is not null;
+    public bool HasBrowserDetector => _browserDetector is not null;
+    public bool HasOpenFolderAction => _openFolderAction is not null;
+
+    [ObservableProperty]
+    private bool _isScanningBrowsers;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralSelected))]
@@ -622,6 +671,142 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    public void OpenCoresDirectory()
+    {
+        if (_openFolderAction is null || string.IsNullOrWhiteSpace(CoresDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            _openFolderAction(CoresDirectory.Trim());
+        }
+        catch (Exception ex)
+        {
+            ValidationError = $"Không thể mở thư mục lõi: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    public async Task RefreshBrowserDetectionAsync()
+    {
+        if (_browserDetector is null || IsScanningBrowsers)
+        {
+            return;
+        }
+
+        _dispatchToUi(() => IsScanningBrowsers = true);
+        try
+        {
+            await _browserDetector.SyncSystemBrowsersAsync().ConfigureAwait(false);
+            var detections = await _browserDetector.DetectAllAsync().ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                ApplyBrowserDetections(detections);
+                var foundCount = detections.Count(d => d.IsFound);
+                FeedbackMessage = $"Đã quét lại trình duyệt: tìm thấy {foundCount}/{detections.Count}.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ValidationError = $"Không thể quét lại trình duyệt: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsScanningBrowsers = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task BrowseBrowserExecutableAsync(BrowserEngineType engineType)
+    {
+        if (_browserDetector is null || _browserExecutablePicker is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var picked = await _browserExecutablePicker(engineType).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(picked))
+            {
+                return;
+            }
+
+            await _browserDetector.SetManualPathAsync(engineType, picked).ConfigureAwait(false);
+            await _browserDetector.SyncSystemBrowsersAsync().ConfigureAwait(false);
+            var detections = await _browserDetector.DetectAllAsync().ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                ValidationError = string.Empty;
+                ApplyBrowserDetections(detections);
+                FeedbackMessage = $"Đã đặt đường dẫn thủ công cho {BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType)}: {picked}";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ValidationError = $"Không thể cập nhật đường dẫn trình duyệt: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ClearBrowserManualPathAsync(BrowserEngineType engineType)
+    {
+        if (_browserDetector is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _browserDetector.ClearManualPathAsync(engineType).ConfigureAwait(false);
+            await _browserDetector.SyncSystemBrowsersAsync().ConfigureAwait(false);
+            var detections = await _browserDetector.DetectAllAsync().ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                ValidationError = string.Empty;
+                ApplyBrowserDetections(detections);
+                FeedbackMessage = $"Đã chuyển {BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType)} về tự động nhận diện.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => ValidationError = $"Không thể xóa đường dẫn thủ công: {ex.Message}");
+        }
+    }
+
+    private void ApplyBrowserDetections(IReadOnlyList<BrowserDetectionResult> detections)
+    {
+        foreach (var detection in detections)
+        {
+            var item = BrowserPaths.FirstOrDefault(b => b.EngineType == detection.EngineType);
+            if (item is null)
+            {
+                continue;
+            }
+
+            item.IsFound = detection.IsFound;
+            item.IsManual = detection.IsCustomPath;
+            item.ExecutablePath = detection.ExecutablePath ?? string.Empty;
+            if (detection.IsFound)
+            {
+                var sourceLabel = detection.IsCustomPath
+                    ? "Thủ công"
+                    : string.Equals(detection.Source, "CoresDir", StringComparison.Ordinal)
+                        ? "Thư mục lõi"
+                        : "Tự động";
+                var verSuffix = string.IsNullOrWhiteSpace(detection.Version) ? string.Empty : $" · v{detection.Version}";
+                item.StatusText = $"{sourceLabel}{verSuffix}";
+            }
+            else
+            {
+                item.StatusText = detection.IsCustomPath ? "Đường dẫn không tồn tại" : "Chưa phát hiện";
+            }
+        }
+    }
+
+    [RelayCommand]
     public async Task BrowseCoresDirectoryAsync()
     {
         if (_coresFolderPicker is null)
@@ -807,6 +992,19 @@ public sealed partial class SettingsViewModel : ViewModelBase
             cloudSettings = await _cloudSyncService.LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        IReadOnlyList<BrowserDetectionResult>? browserDetections = null;
+        if (_browserDetector is not null)
+        {
+            try
+            {
+                browserDetections = await _browserDetector.DetectAllAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Non-fatal in Settings view load.
+            }
+        }
+
         _dispatchToUi(() =>
         {
             ApiPort = int.TryParse(apiPortRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
@@ -836,6 +1034,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (cloudSettings is not null)
             {
                 ApplyCloudSettings(cloudSettings);
+            }
+
+            if (browserDetections is not null)
+            {
+                ApplyBrowserDetections(browserDetections);
             }
 
             ValidationError = string.Empty;

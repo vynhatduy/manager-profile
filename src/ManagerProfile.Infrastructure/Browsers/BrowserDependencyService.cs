@@ -12,6 +12,14 @@ namespace ManagerProfile.Infrastructure.Browsers;
 
 public sealed class BrowserDependencyService : IBrowserDependencyService
 {
+    private static readonly TimeSpan DefaultInstallerTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan[] DefaultWindowsPostInstallRetryDelays =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(3),
+    ];
+
     private readonly IBrowserDependencyCatalog _catalog;
     private readonly ICoreManager _coreManager;
     private readonly IBrowserDetector _browserDetector;
@@ -19,7 +27,12 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
     private readonly IProfileStorageService _profileStorage;
     private readonly HttpClient _httpClient;
     private readonly IFileSystemProbe _fileSystemProbe;
-    private readonly string _downloadsDirectory;
+    private readonly string? _explicitDownloadsDirectory;
+    private readonly CoreManagerOptions? _coreManagerOptions;
+    private readonly IBrowserInstallerRunner _installerRunner;
+    private readonly IReadOnlyList<string>? _legacyDownloadsDirectories;
+    private readonly TimeSpan _installerTimeout;
+    private readonly IReadOnlyList<TimeSpan> _postInstallRetryDelays;
 
     public BrowserDependencyService(
         IBrowserDependencyCatalog catalog,
@@ -29,7 +42,12 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         IProfileStorageService profileStorage,
         HttpClient httpClient,
         IFileSystemProbe? fileSystemProbe = null,
-        string? downloadsDirectory = null)
+        string? downloadsDirectory = null,
+        CoreManagerOptions? coreManagerOptions = null,
+        IBrowserInstallerRunner? installerRunner = null,
+        IReadOnlyList<string>? legacyDownloadsDirectories = null,
+        TimeSpan? installerTimeout = null,
+        IReadOnlyList<TimeSpan>? postInstallRetryDelays = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(coreManager);
@@ -45,20 +63,51 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         _profileStorage = profileStorage;
         _httpClient = httpClient;
         _fileSystemProbe = fileSystemProbe ?? new SystemFileSystemProbe();
+        _explicitDownloadsDirectory = string.IsNullOrWhiteSpace(downloadsDirectory)
+            ? null
+            : Path.GetFullPath(downloadsDirectory);
+        _coreManagerOptions = coreManagerOptions;
+        _installerRunner = installerRunner ?? SystemBrowserInstallerRunner.Instance;
+        _legacyDownloadsDirectories = legacyDownloadsDirectories;
+        _installerTimeout = installerTimeout ?? DefaultInstallerTimeout;
+        _postInstallRetryDelays = postInstallRetryDelays
+            ?? (OperatingSystem.IsWindows() ? DefaultWindowsPostInstallRetryDelays : []);
+    }
 
-        var baseDir = downloadsDirectory;
-        if (string.IsNullOrWhiteSpace(baseDir))
+    public string ResolveDownloadsDirectory()
+    {
+        if (!string.IsNullOrWhiteSpace(_explicitDownloadsDirectory))
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrWhiteSpace(localAppData))
-            {
-                localAppData = AppContext.BaseDirectory;
-            }
-
-            baseDir = Path.Combine(localAppData, "ManagerProfile", "downloads", "browsers");
+            return _explicitDownloadsDirectory;
         }
 
-        _downloadsDirectory = Path.GetFullPath(baseDir);
+        var coresDir = _coreManagerOptions?.CoresDirectory;
+        if (string.IsNullOrWhiteSpace(coresDir))
+        {
+            coresDir = _coreManager.CoresDirectory;
+        }
+
+        if (string.IsNullOrWhiteSpace(coresDir))
+        {
+            coresDir = CoreManagerOptions.GetDefaultCoresDirectory();
+        }
+
+        return BrowserDownloadCacheHelper.GetActiveDownloadsDirectory(coresDir);
+    }
+
+    private IReadOnlyList<string> ResolveLegacyDownloadsDirectories(string activeDownloadsDirectory)
+    {
+        if (_legacyDownloadsDirectories is not null)
+        {
+            return _legacyDownloadsDirectories;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_explicitDownloadsDirectory))
+        {
+            return [];
+        }
+
+        return BrowserDownloadCacheHelper.GetLegacyDownloadDirectories(activeDownloadsDirectory);
     }
 
     public async Task<BrowserDependencyStatus> IsReadyAsync(Profile profile, CancellationToken cancellationToken = default)
@@ -77,6 +126,13 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         {
             var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
             var core = ResolveUsableCore(cores, engineType, preferredCoreId);
+            if (core is null)
+            {
+                // Auto-recover valid extracted binaries already sitting inside storage.cores_dir
+                // even when BrowserCores SQLite is empty or out of sync.
+                core = await TryRecoverOrphanCoreForEngineAsync(cores, engineType, cancellationToken).ConfigureAwait(false);
+            }
+
             if (core is not null)
             {
                 return new BrowserDependencyStatus(
@@ -327,95 +383,188 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         IProgress<BrowserDependencyProgress>? progress,
         CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(_downloadsDirectory);
-        var fileName = InferInstallerFileName(entry);
-        var finalPath = Path.Combine(_downloadsDirectory, fileName);
-        var partPath = $"{finalPath}.part-{Guid.NewGuid():N}";
+        var downloadsDir = ResolveDownloadsDirectory();
+        var legacyDirs = ResolveLegacyDownloadsDirectories(downloadsDir);
+        Directory.CreateDirectory(downloadsDir);
+
+        var fileName = BrowserDownloadCacheHelper.InferInstallerFileName(entry);
+        var legacyFileNames = BrowserDownloadCacheHelper.GetLegacyInstallerFileNames(entry);
+        var allCandidateNames = new List<string>(1 + legacyFileNames.Count) { fileName };
+        foreach (var legacyName in legacyFileNames)
+        {
+            if (!allCandidateNames.Contains(legacyName, StringComparer.OrdinalIgnoreCase))
+            {
+                allCandidateNames.Add(legacyName);
+            }
+        }
+
+        var finalPath = Path.Combine(downloadsDir, fileName);
+        var partPath = $"{finalPath}.part";
+        string installerPath = finalPath;
+        var deleteInstallerOnSuccess = true;
+        var reusedFromCache = false;
+        long fileSize = 0;
+        long? totalBytes = null;
 
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Reuse previously downloaded installer when present (and valid against ExpectedSha256 if pinned)
-            // instead of re-downloading 100+ MB on every click.
-            if (await IsReusableInstallerAsync(finalPath, entry.ExpectedSha256, cancellationToken).ConfigureAwait(false))
-            {
-                var cachedSize = new FileInfo(finalPath).Length;
-                await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
-                var cachedStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
-                if (cachedStatus.IsReady && cachedStatus.Core is not null)
-                {
-                    await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
-                    return new BrowserDependencyResult(true, cachedStatus, cachedStatus.Core, finalPath, Message: cachedStatus.Message);
-                }
+            // Reuse previously downloaded installer from <cores_dir>/.downloads/ or legacy download folders
+            // (downloads/browsers, downloads, dowload/browsers, dowload) instead of re-downloading 100+ MB.
+            var cached = await BrowserDownloadCacheHelper.FindExistingCachedFileAsync(
+                downloadsDir,
+                legacyDirs,
+                allCandidateNames,
+                entry.ExpectedSha256,
+                cancellationToken).ConfigureAwait(false);
 
-                var reuseMsg = $"Bộ cài {entry.DisplayName} đã có sẵn tại '{finalPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Mở lại; app sẽ tự nhận diện trình duyệt đã cài.";
-                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, cachedSize, cachedSize, 100, reuseMsg));
-                return new BrowserDependencyResult(false, cachedStatus, DownloadedFilePath: finalPath, RequiresManualInstall: true, Message: reuseMsg);
+            if (cached is not null)
+            {
+                installerPath = cached.FilePath;
+                deleteInstallerOnSuccess = cached.IsInActiveDirectory;
+                reusedFromCache = true;
+                fileSize = new FileInfo(installerPath).Length;
+                totalBytes = fileSize;
             }
-
-            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Downloading, 0, null, 0, $"Đang tải bộ cài {entry.DisplayName}..."));
-
-            using var response = await _httpClient.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var totalBytes = response.Content.Headers.ContentLength;
-            long received = 0;
-
-            await using (var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-            await using (var file = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            else
             {
-                var buffer = new byte[81920];
-                while (true)
+                progress?.Report(new BrowserDependencyProgress(
+                    entry.EngineType,
+                    BrowserDependencyStage.Downloading,
+                    0, null, 0,
+                    $"Đang tải bộ cài {entry.DisplayName}..."));
+
+                using var response = await _httpClient.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+
+                totalBytes = response.Content.Headers.ContentLength;
+                long received = 0;
+
+                await using (var remote = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+                await using (var file = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
                 {
-                    var read = await remote.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-                    if (read == 0)
+                    var buffer = new byte[81920];
+                    while (true)
                     {
-                        break;
+                        var read = await remote.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                        received += read;
+                        double? percent = totalBytes.HasValue && totalBytes.Value > 0
+                            ? Math.Clamp(received * 100d / totalBytes.Value, 0d, 100d)
+                            : null;
+                        progress?.Report(new BrowserDependencyProgress(
+                            entry.EngineType,
+                            BrowserDependencyStage.Downloading,
+                            received,
+                            totalBytes,
+                            percent,
+                            $"Đang tải xuống {entry.DisplayName}..."));
                     }
 
-                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                    received += read;
-                    double? percent = totalBytes.HasValue && totalBytes.Value > 0
-                        ? Math.Clamp(received * 100d / totalBytes.Value, 0d, 100d)
-                        : null;
+                    await file.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                if (totalBytes.HasValue && totalBytes.Value > 0 && received != totalBytes.Value)
+                {
+                    throw new IOException($"Tải xuống chưa đầy đủ: kỳ vọng {totalBytes.Value} bytes, nhận được {received} bytes.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(entry.ExpectedSha256))
+                {
                     progress?.Report(new BrowserDependencyProgress(
                         entry.EngineType,
-                        BrowserDependencyStage.Downloading,
-                        received,
-                        totalBytes,
-                        percent,
-                        $"Đang tải {entry.DisplayName}..."));
+                        BrowserDependencyStage.VerifyingChecksum,
+                        received, totalBytes, 100,
+                        "Đang xác minh mã kiểm tra SHA-256..."));
+                    var expected = CorePathSafety.NormalizeSha256(entry.ExpectedSha256);
+                    await using var verifyStream = File.OpenRead(partPath);
+                    var actual = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
+                    if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"Mã SHA-256 không khớp (kỳ vọng {expected[..12]}..., thực tế {actual[..12]}...).");
+                    }
                 }
+
+                File.Move(partPath, finalPath, overwrite: true);
+                installerPath = finalPath;
+                deleteInstallerOnSuccess = true;
+                fileSize = received;
             }
 
-            if (!string.IsNullOrWhiteSpace(entry.ExpectedSha256))
-            {
-                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.VerifyingChecksum, received, totalBytes, 100, "Đang xác minh mã kiểm tra SHA-256..."));
-                var expected = CorePathSafety.NormalizeSha256(entry.ExpectedSha256);
-                await using var verifyStream = File.OpenRead(partPath);
-                var actual = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
-                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidDataException($"Mã SHA-256 không khớp (kỳ vọng {expected[..12]}..., thực tế {actual[..12]}...).");
-                }
-            }
-
-            File.Move(partPath, finalPath, overwrite: true);
-
-            // Re-scan once in case system already has it; otherwise instruct user to finish installing manually (never silent sudo).
+            // Re-scan once before launching installer in case the browser is already present.
             await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
-            var afterStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+            var preInstallStatus = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+            if (preInstallStatus.IsReady && preInstallStatus.Core is not null)
+            {
+                if (deleteInstallerOnSuccess)
+                {
+                    TryDeleteFile(installerPath);
+                }
+
+                await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
+                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Completed, 0, null, 100, $"Đã sẵn sàng {entry.DisplayName}."));
+                return new BrowserDependencyResult(true, preInstallStatus, preInstallStatus.Core, Message: preInstallStatus.Message);
+            }
+
+            // Execute the downloaded installer automatically when supported (Windows .exe/.msi).
+            // Never run silent sudo on Linux/macOS.
+            progress?.Report(new BrowserDependencyProgress(
+                entry.EngineType,
+                BrowserDependencyStage.Installing,
+                0, null, null,
+                $"Đang cài đặt {entry.DisplayName}... (vui lòng xác nhận hộp thoại UAC nếu Windows hỏi)"));
+
+            BrowserInstallerRunResult runResult;
+            try
+            {
+                runResult = await _installerRunner
+                    .RunInstallerAsync(installerPath, entry.EngineType, _installerTimeout, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return BuildCancelled(entry.EngineType, entry.DisplayName, progress);
+            }
+
+            if (runResult.Status == BrowserInstallerStatus.UnsupportedPlatform)
+            {
+                var manualMsg = reusedFromCache
+                    ? $"Bộ cài {entry.DisplayName} đã có sẵn tại '{installerPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Mở lại; app sẽ tự nhận diện trình duyệt đã cài."
+                    : $"Đã tải bộ cài {entry.DisplayName} tại '{installerPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Mở lại; app sẽ tự nhận diện trình duyệt đã cài.";
+                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, fileSize, totalBytes, 100, manualMsg));
+                return new BrowserDependencyResult(false, preInstallStatus, DownloadedFilePath: installerPath, RequiresManualInstall: true, Message: manualMsg);
+            }
+
+            progress?.Report(new BrowserDependencyProgress(
+                entry.EngineType,
+                BrowserDependencyStage.Checking,
+                0, null, null,
+                $"Đang kiểm tra {entry.DisplayName} sau khi cài đặt..."));
+
+            var afterStatus = await RescanAfterInstallerAsync(profile, runResult.Status == BrowserInstallerStatus.Succeeded, cancellationToken)
+                .ConfigureAwait(false);
             if (afterStatus.IsReady && afterStatus.Core is not null)
             {
+                if (deleteInstallerOnSuccess)
+                {
+                    TryDeleteFile(installerPath);
+                }
+
                 await EnsureUserDataDirAsync(profile, cancellationToken).ConfigureAwait(false);
-                return new BrowserDependencyResult(true, afterStatus, afterStatus.Core, finalPath, Message: afterStatus.Message);
+                progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.Completed, 0, null, 100, $"Đã cài đặt và sẵn sàng {entry.DisplayName}."));
+                return new BrowserDependencyResult(true, afterStatus, afterStatus.Core, Message: $"Đã cài đặt và sẵn sàng {entry.DisplayName}.");
             }
 
-            var manualMsg = $"Đã tải bộ cài {entry.DisplayName} tại '{finalPath}'. Vui lòng hoàn tất cài đặt trên máy rồi bấm Mở lại; app sẽ tự nhận diện trình duyệt đã cài.";
-            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, received, totalBytes, 100, manualMsg));
-            return new BrowserDependencyResult(false, afterStatus, DownloadedFilePath: finalPath, RequiresManualInstall: true, Message: manualMsg);
+            var failureMsg = BuildPostInstallFailureMessage(entry.DisplayName, installerPath, runResult);
+            progress?.Report(new BrowserDependencyProgress(entry.EngineType, BrowserDependencyStage.RequiresManualInstall, fileSize, totalBytes, 100, failureMsg));
+            return new BrowserDependencyResult(false, afterStatus, DownloadedFilePath: installerPath, RequiresManualInstall: true, Message: failureMsg);
         }
         catch (OperationCanceledException)
         {
@@ -430,6 +579,143 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             var failedStatus = new BrowserDependencyStatus(false, entry.EngineType, null, true, msg);
             return new BrowserDependencyResult(false, failedStatus, Message: msg);
         }
+    }
+
+    private async Task<BrowserDependencyStatus> RescanAfterInstallerAsync(
+        Profile profile,
+        bool allowShortPolling,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Continue to readiness check.
+        }
+
+        var status = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+        if (status.IsReady || !allowShortPolling || _postInstallRetryDelays.Count == 0)
+        {
+            return status;
+        }
+
+        foreach (var delay in _postInstallRetryDelays)
+        {
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                await _browserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Ignore transient scan error while installer finishes settling.
+            }
+
+            status = await IsReadyAsync(profile, cancellationToken).ConfigureAwait(false);
+            if (status.IsReady)
+            {
+                return status;
+            }
+        }
+
+        return status;
+    }
+
+    private static string BuildPostInstallFailureMessage(
+        string displayName,
+        string installerPath,
+        BrowserInstallerRunResult runResult) => runResult.Status switch
+    {
+        BrowserInstallerStatus.UserCancelledUac =>
+            $"Bạn đã hủy hộp thoại cấp quyền (UAC) khi cài {displayName}. File bộ cài vẫn được giữ tại '{installerPath}' (không cần tải lại). Bạn có thể bấm 'Chạy lại bộ cài', mở thư mục để cài thủ công, hoặc chọn file .exe trong Cài đặt.",
+        BrowserInstallerStatus.TimedOut =>
+            $"Quá thời gian chờ bộ cài {displayName} hoàn tất. File bộ cài vẫn được giữ tại '{installerPath}'. Nếu bộ cài đã chạy xong, hãy bấm 'Chạy lại bộ cài' để app quét lại, hoặc chọn file .exe thủ công trong Cài đặt.",
+        BrowserInstallerStatus.Failed =>
+            $"Bộ cài {displayName} không thể hoàn tất tự động{(string.IsNullOrWhiteSpace(runResult.ErrorMessage) ? string.Empty : $" ({runResult.ErrorMessage})")}. File bộ cài vẫn được giữ tại '{installerPath}' (không cần tải lại). Hãy bấm 'Mở thư mục chứa bộ cài' để cài thủ công, 'Chạy lại bộ cài', hoặc chọn file .exe trong Cài đặt.",
+        _ =>
+            $"Bộ cài {displayName} đã chạy xong nhưng app chưa tự tìm thấy file thực thi. File bộ cài vẫn được giữ tại '{installerPath}'. Hãy bấm 'Mở thư mục chứa bộ cài' để kiểm tra hoặc chọn file .exe thủ công trong Cài đặt.",
+    };
+
+    private async Task<BrowserCore?> TryRecoverOrphanCoreForEngineAsync(
+        IReadOnlyList<BrowserCore> existingCores,
+        BrowserEngineType engineType,
+        CancellationToken cancellationToken)
+    {
+        var coresDir = _coreManagerOptions?.CoresDirectory;
+        if (string.IsNullOrWhiteSpace(coresDir))
+        {
+            coresDir = _coreManager.CoresDirectory;
+        }
+
+        if (string.IsNullOrWhiteSpace(coresDir))
+        {
+            return null;
+        }
+
+        var matches = BrowserDownloadCacheHelper.FindCoreDirectoryMatches(coresDir, engineType, _fileSystemProbe);
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var best = matches[0];
+        _fileSystemProbe.EnsureExecutable(best.ExecutablePath);
+        EnsureSiblingHelpersExecutable(best.ExecutablePath);
+
+        if (!_fileSystemProbe.FileExists(best.ExecutablePath) || !_fileSystemProbe.IsExecutable(best.ExecutablePath))
+        {
+            return null;
+        }
+
+        var existing = existingCores.FirstOrDefault(c =>
+            !c.IsSystemBrowser &&
+            c.EngineType == engineType &&
+            ((!string.IsNullOrWhiteSpace(c.InstallDirectory) &&
+              string.Equals(Path.GetFullPath(c.InstallDirectory), best.InstallDirectory, pathComparison)) ||
+             string.Equals(Path.GetFullPath(c.ExecutablePath), best.ExecutablePath, pathComparison)));
+
+        if (existing is not null)
+        {
+            existing.ExecutablePath = best.ExecutablePath;
+            existing.InstallDirectory = best.InstallDirectory;
+            existing.IsInstalled = true;
+            await _coreRepository.UpdateAsync(existing, cancellationToken).ConfigureAwait(false);
+            return existing;
+        }
+
+        var hasDefault = existingCores.Any(c =>
+            c.EngineType == engineType &&
+            c.IsInstalled &&
+            c.IsDefault &&
+            !string.IsNullOrWhiteSpace(c.ExecutablePath) &&
+            _fileSystemProbe.FileExists(c.ExecutablePath));
+
+        return await _coreRepository.CreateAsync(new BrowserCore
+        {
+            Name = BrowserCoreAvailabilityMessages.GetEngineDisplayName(engineType),
+            EngineType = engineType,
+            Version = best.Version,
+            ExecutablePath = best.ExecutablePath,
+            InstallDirectory = best.InstallDirectory,
+            IsSystemBrowser = false,
+            IsDefault = !hasDefault,
+            IsInstalled = true,
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private BrowserCore? ResolveUsableCore(
@@ -473,24 +759,6 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
         return new BrowserDependencyResult(false, status, WasCancelled: true, Message: msg);
     }
 
-    private static string InferInstallerFileName(BrowserDependencyEntry entry)
-    {
-        var uriPath = Uri.TryCreate(entry.DownloadUrl, UriKind.Absolute, out var uri)
-            ? uri.AbsolutePath
-            : string.Empty;
-        var ext = Path.GetExtension(uriPath);
-        if (string.IsNullOrWhiteSpace(ext) || ext.Length > 10)
-        {
-            ext = entry.RuntimeId.StartsWith("win", StringComparison.OrdinalIgnoreCase)
-                ? ".exe"
-                : entry.RuntimeId.StartsWith("osx", StringComparison.OrdinalIgnoreCase)
-                    ? ".dmg"
-                    : ".deb";
-        }
-
-        return $"{entry.EngineType.ToString().ToLowerInvariant()}-{entry.RuntimeId}{ext}";
-    }
-
     private static void TryDeleteFile(string path)
     {
         try
@@ -530,44 +798,6 @@ public sealed class BrowserDependencyService : IBrowserDependencyService
             {
                 _fileSystemProbe.EnsureExecutable(helperPath);
             }
-        }
-    }
-
-    private static async Task<bool> IsReusableInstallerAsync(
-        string filePath,
-        string? expectedSha256,
-        CancellationToken cancellationToken)
-    {
-        if (!File.Exists(filePath))
-        {
-            return false;
-        }
-
-        var info = new FileInfo(filePath);
-        if (info.Length == 0)
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(expectedSha256))
-        {
-            return true;
-        }
-
-        try
-        {
-            var expected = CorePathSafety.NormalizeSha256(expectedSha256);
-            await using var stream = File.OpenRead(filePath);
-            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
-            return string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            return false;
         }
     }
 

@@ -739,13 +739,36 @@ public sealed class Task48UiRedesignTests : IDisposable
 
         vm.ReportProgress(new BrowserDependencyProgress(
             BrowserEngineType.CocCoc,
+            BrowserDependencyStage.Installing,
+            BytesReceived: 0,
+            TotalBytes: null,
+            Percent: null,
+            Message: "Đang cài đặt Cốc Cốc... (vui lòng xác nhận hộp thoại UAC nếu Windows hỏi)"));
+        Assert.True(vm.IsIndeterminate);
+        Assert.True(vm.IsStepInstalling);
+        Assert.Contains("UAC", vm.StepText, StringComparison.Ordinal);
+        Assert.Equal("Đang cài đặt trình duyệt...", vm.HeaderTitle);
+
+        vm.ReportProgress(new BrowserDependencyProgress(
+            BrowserEngineType.CocCoc,
+            BrowserDependencyStage.Checking,
+            BytesReceived: 0,
+            TotalBytes: null,
+            Percent: null,
+            Message: "Đang kiểm tra trình duyệt..."));
+        Assert.True(vm.IsIndeterminate);
+        Assert.True(vm.IsStepChecking);
+        Assert.Equal("Đang kiểm tra trình duyệt...", vm.StepText);
+
+        vm.ReportProgress(new BrowserDependencyProgress(
+            BrowserEngineType.CocCoc,
             BrowserDependencyStage.Launching,
             BytesReceived: 0,
             TotalBytes: null,
             Percent: null,
-            Message: "Đang khởi chạy trình duyệt..."));
+            Message: "Đang mở trình duyệt..."));
         Assert.True(vm.IsIndeterminate);
-        Assert.Equal("Đang khởi chạy trình duyệt...", vm.StepText);
+        Assert.Equal("Đang mở trình duyệt...", vm.StepText);
         Assert.Equal(string.Empty, vm.BytesSummary);
 
         vm.Close();

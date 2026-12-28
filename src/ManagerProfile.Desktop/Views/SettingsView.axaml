@@ -3,6 +3,7 @@
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
              xmlns:controls="using:ManagerProfile.Desktop.Controls"
              x:Class="ManagerProfile.Desktop.Views.SettingsView"
+             x:Name="RootSettingsView"
              x:DataType="vm:SettingsViewModel"
              HorizontalAlignment="Stretch"
              VerticalAlignment="Stretch">
@@ -342,7 +343,7 @@
                                 </StackPanel>
                                 <StackPanel Spacing="4" HorizontalAlignment="Stretch">
                                     <TextBlock Text="Thư mục gói tài nguyên trình duyệt" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                         <TextBox Grid.Column="0"
                                                  Text="{Binding CoresDirectory}"
                                                  IsReadOnly="True"
@@ -356,6 +357,18 @@
                                                 CornerRadius="10"
                                                 MinHeight="36"
                                                 FontSize="12" />
+                                        <Button Grid.Column="2"
+                                                IsVisible="{Binding HasOpenFolderAction}"
+                                                Command="{Binding OpenCoresDirectoryCommand}"
+                                                Padding="10,6"
+                                                CornerRadius="10"
+                                                MinHeight="36"
+                                                FontSize="12"
+                                                ToolTip.Tip="Mở thư mục gói tài nguyên">
+                                            <controls:AppIcon Width="14" Height="14"
+                                                              Data="{x:Static vm:AppIconCatalog.Folder}"
+                                                              Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Button>
                                     </Grid>
                                     <TextBlock Text="{Binding CoresDirectoryError}"
                                                IsVisible="{Binding HasCoresDirectoryError}"
@@ -363,10 +376,96 @@
                                                FontSize="11"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Text="Thư mục gói tài nguyên trình duyệt có hiệu lực ngay sau khi Lưu (nếu đang có phiên tải hãy khởi động lại); đổi thư mục hồ sơ có hiệu lực sau khi khởi động lại ManagerProfile."
+                                <TextBlock Text="Thư mục gói tài nguyên trình duyệt (và bộ nhớ đệm tải gói tại &lt;thư mục lõi&gt;/.downloads/) có hiệu lực ngay sau khi Lưu; đổi thư mục hồ sơ có hiệu lực sau khi khởi động lại ManagerProfile."
                                            FontSize="11"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- System Browser Executable Paths -->
+                        <Border IsVisible="{Binding HasBrowserDetector}"
+                                Background="{DynamicResource CardBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="16"
+                                HorizontalAlignment="Stretch">
+                            <StackPanel Spacing="12" HorizontalAlignment="Stretch">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Đường dẫn trình duyệt hệ thống (tùy chọn)"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="Tự động quét Program Files, %LOCALAPPDATA%, Windows Registry (App Paths) và thư mục lõi; bạn có thể trỏ tay file thực thi (.exe) nếu cài ở vị trí khác."
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Command="{Binding RefreshBrowserDetectionCommand}"
+                                            IsEnabled="{Binding !IsScanningBrowsers}"
+                                            MinHeight="34"
+                                            Padding="12,6"
+                                            CornerRadius="8"
+                                            FontSize="12">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:AppIcon Width="13" Height="13"
+                                                              VerticalAlignment="Center"
+                                                              Data="{x:Static vm:AppIconCatalog.Refresh}"
+                                                              Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="Quét lại" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding BrowserPaths}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:BrowserPathItemViewModel">
+                                            <Border BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="0,1,0,0"
+                                                    Padding="0,10,0,6">
+                                                <Grid ColumnDefinitions="130,*,Auto,Auto" ColumnSpacing="10">
+                                                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding DisplayName}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                        <TextBlock Text="{Binding StatusText}"
+                                                                   FontSize="10"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                    <TextBox Grid.Column="1"
+                                                             Text="{Binding DisplayPathText, Mode=OneWay}"
+                                                             IsReadOnly="True"
+                                                             CornerRadius="8"
+                                                             MinHeight="34"
+                                                             FontSize="11"
+                                                             VerticalContentAlignment="Center" />
+                                                    <Button Grid.Column="2"
+                                                            Content="Chọn file..."
+                                                            Command="{Binding #RootSettingsView.((vm:SettingsViewModel)DataContext).BrowseBrowserExecutableCommand}"
+                                                            CommandParameter="{Binding EngineType}"
+                                                            MinHeight="34"
+                                                            Padding="10,5"
+                                                            CornerRadius="8"
+                                                            FontSize="12" />
+                                                    <Button Grid.Column="3"
+                                                            Content="Tự động"
+                                                            IsVisible="{Binding IsManual}"
+                                                            Command="{Binding #RootSettingsView.((vm:SettingsViewModel)DataContext).ClearBrowserManualPathCommand}"
+                                                            CommandParameter="{Binding EngineType}"
+                                                            MinHeight="34"
+                                                            Padding="10,5"
+                                                            CornerRadius="8"
+                                                            FontSize="12" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
                     </StackPanel>

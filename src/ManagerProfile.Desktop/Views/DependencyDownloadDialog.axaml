@@ -1,8 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:controls="using:ManagerProfile.Desktop.Controls"
+             xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
-             xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.DependencyDownloadDialog"
              x:DataType="vm:DependencyDownloadViewModel">
     <Border IsVisible="{Binding IsOpen}"
@@ -12,71 +11,165 @@
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
                 CornerRadius="14"
-                Width="420"
+                Width="480"
+                MaxWidth="560"
                 Padding="22,18"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
             <StackPanel Spacing="14">
-                <!-- Header: Title + compact X cancel -->
-                <Grid ColumnDefinitions="*,Auto">
+                <!-- Header: Title + compact X cancel/close -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                     <TextBlock Grid.Column="0"
-                               Text="Đang mở trình duyệt..."
+                               Text="{Binding HeaderTitle}"
                                FontSize="16"
                                FontWeight="Bold"
+                               TextWrapping="Wrap"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <Button Grid.Column="1"
                             Command="{Binding CancelCommand}"
-                            IsEnabled="{Binding CanCancel}"
                             Width="28" Height="28"
                             Padding="0"
                             CornerRadius="8"
                             Background="Transparent"
-                            ToolTip.Tip="Hủy tải và đóng">
+                            ToolTip.Tip="Đóng">
                         <controls:AppIcon Width="13" Height="13"
-                                  Data="{x:Static vm:AppIconCatalog.CloseX}"
-                                  Foreground="{DynamicResource TextSecondaryBrush}" />
+                                          Data="{x:Static vm:AppIconCatalog.CloseX}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Button>
                 </Grid>
 
-                <!-- Rounded Pill Progress Bar with centered % -->
-                <Grid Height="22">
-                    <ProgressBar Minimum="0"
-                                 Maximum="100"
-                                 Value="{Binding ProgressPercent}"
-                                 IsIndeterminate="{Binding IsIndeterminate}"
-                                 Height="22"
-                                 CornerRadius="11"
-                                 Background="{DynamicResource ProgressTrackBrush}"
-                                 Foreground="{DynamicResource AccentBrush}" />
-                    <TextBlock Text="{Binding PercentDisplay}"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                </Grid>
-
-                <!-- Concise Description & Live Detail -->
-                <StackPanel Spacing="5">
-                    <TextBlock Text="{Binding DescriptionText}"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               TextWrapping="Wrap"
-                               LineHeight="18" />
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding StepText}"
+                <!-- Standard Progress Content -->
+                <StackPanel IsVisible="{Binding ShowProgressContent}" Spacing="14">
+                    <Grid Height="22">
+                        <ProgressBar Minimum="0"
+                                     Maximum="100"
+                                     Value="{Binding ProgressPercent}"
+                                     IsIndeterminate="{Binding IsIndeterminate}"
+                                     Height="22"
+                                     CornerRadius="11"
+                                     Background="{DynamicResource ProgressTrackBrush}"
+                                     Foreground="{DynamicResource AccentBrush}" />
+                        <TextBlock Text="{Binding PercentDisplay}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Opacity="0.85"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1"
-                                   Text="{Binding BytesSummary}"
-                                   FontSize="11"
-                                   FontWeight="Medium"
-                                   Foreground="{DynamicResource AccentBrush}" />
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
                     </Grid>
+
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="{Binding DescriptionText}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   LineHeight="18" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding StepText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Opacity="0.9"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding BytesSummary}"
+                                       FontSize="11"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Top"
+                                       Foreground="{DynamicResource AccentBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Manual Install / UAC Retry Prompt -->
+                <StackPanel IsVisible="{Binding HasManualInstallPrompt}" Spacing="12">
+                    <Border Background="{DynamicResource WarningBgBrush}"
+                            BorderBrush="{DynamicResource WarningBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <controls:AppIcon Width="16" Height="16"
+                                              VerticalAlignment="Top"
+                                              Margin="0,2,0,0"
+                                              Data="{x:Static vm:AppIconCatalog.Warning}"
+                                              Foreground="{DynamicResource WarningBrush}" />
+                            <TextBlock Text="{Binding ErrorMessage}"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource InputBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,8"
+                            IsVisible="{Binding InstallerFilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Đường dẫn bộ cài đã lưu (không tải lại):"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="{Binding InstallerFilePath}"
+                                       FontSize="11"
+                                       FontFamily="Consolas,Menlo,Monaco,monospace"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Command="{Binding OpenInstallerFolderCommand}"
+                                IsVisible="{Binding CanOpenInstallerFolder}"
+                                MinHeight="34"
+                                Padding="12,6"
+                                Margin="0,4,8,0"
+                                CornerRadius="8"
+                                FontSize="12">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="13" Height="13"
+                                                  VerticalAlignment="Center"
+                                                  Data="{x:Static vm:AppIconCatalog.Folder}"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Mở thư mục chứa bộ cài" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding OpenSettingsCommand}"
+                                IsVisible="{Binding CanOpenSettings}"
+                                Content="Chọn .exe trong Cài đặt"
+                                MinHeight="34"
+                                Padding="12,6"
+                                Margin="0,4,8,0"
+                                CornerRadius="8"
+                                FontSize="12" />
+                        <Button Command="{Binding RetryInstallerCommand}"
+                                IsVisible="{Binding CanRetryInstaller}"
+                                MinHeight="34"
+                                Padding="14,6"
+                                Margin="0,4,8,0"
+                                CornerRadius="8"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Background="{DynamicResource AccentButtonBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="13" Height="13"
+                                                  VerticalAlignment="Center"
+                                                  Data="{x:Static vm:AppIconCatalog.Refresh}"
+                                                  Foreground="{DynamicResource AccentForegroundBrush}" />
+                                <TextBlock Text="Chạy lại bộ cài" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Content="Đóng"
+                                Command="{Binding DismissManualInstallCommand}"
+                                MinHeight="34"
+                                Padding="12,6"
+                                Margin="0,4,0,0"
+                                CornerRadius="8"
+                                FontSize="12" />
+                    </WrapPanel>
                 </StackPanel>
             </StackPanel>
         </Border>
