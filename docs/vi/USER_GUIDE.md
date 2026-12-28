@@ -75,7 +75,7 @@ Từ thanh trên cùng của trang **`Hồ sơ`**, nhấn nút **`Tạo hồ sơ
 1. **`Tạo hồ sơ tùy chỉnh`**: mở **Right Slide-over Drawer** có thanh neo dọc 5 biểu tượng bên trái:
    - **1. `Cơ bản`:** Tên hồ sơ *(bắt buộc, tối đa 100 ký tự kèm bộ đếm)*, Nhóm (`Group`), Thẻ (`Tags`), Ghi chú (`Remark`), **URL mở sẵn (`Open URL`)** — nhập mỗi dòng 1 URL bắt đầu bằng `http://` hoặc `https://` và nút `+` để chuẩn hóa.
    - **2. `Cookie`:** Dán trực tiếp hoặc **`Nhập file`** / **`Xuất file`** định dạng `JSON (EditThisCookie / Playwright)` hoặc `Netscape (cookies.txt)`; nút **`Dán`** và **`Xóa`**.
-   - **3. `Proxy`:** Chọn 1 trong 3 chế độ: `Trực tiếp (Không Proxy)`, `Chọn từ Kho Proxy`, hoặc `Nhập nhanh Proxy` (HTTP/HTTPS/SOCKS5, Host, Port, Tài khoản/Mật khẩu).
+   - **3. `Mạng (Direct / Proxy / VPN)`:** Chọn 1 trong 3 chế độ mạng độc lập: `Trực tiếp (Không Proxy/VPN)`, `Proxy` (`Chọn từ Kho Proxy` hoặc `Nhập nhanh Proxy`), hoặc **`VPN (Tùy chọn)`** (chọn cấu hình từ **Kho VPN**, nút **`Kiểm tra kết nối`**, và shortcut **`Mở Kho VPN`** khi kho trống).
    - **4. `Tùy chọn & Tài nguyên`:**
      - `Chặn ảnh`, (riêng Brave có `Tắt Brave Shields & Rewards`).
      - Mở rộng **`Cài đặt thêm`**: `Chặn Video / Audio (Media)`, `Chặn Font chữ nặng`, `Tắt tăng tốc GPU`, **`Chế độ tối ưu RAM`**, `Tự động giải phóng RAM định kỳ`, `Chu kỳ xả RAM (giây, 0 = tắt)`, `Mức ưu tiên CPU`, `Giới hạn RAM MB (0 = không giới hạn)`, `URL pattern chặn thêm` (mỗi dòng 1 mẫu, ví dụ `*doubleclick.net*`), và danh sách `Tiện ích mở rộng (Extensions)` đã thêm vào kho.
@@ -120,7 +120,18 @@ Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở 
 - **Giải phóng RAM thủ công:** khi profile đang chạy, bấm menu **`⋮`** → **`Giải phóng RAM ngay`** (hoặc tick nhiều dòng và bấm nút **`Giải phóng RAM ngay`** trên thanh thao tác hàng loạt phía dưới).
 - Trên bảng hồ sơ, cột **`Hệ thống`** hiển thị RAM realtime (trên Linux đo bằng `Pss:` từ `smaps_rollup` để không cộng trùng bộ nhớ chia sẻ). Nếu vượt `Giới hạn RAM MB`, biểu tượng cảnh báo vàng sẽ xuất hiện.
 
-### 2.4 Quản lý Kho Proxy (`Kho Proxy`)
+### 2.4 Quản lý Kho Proxy & Kho VPN (`Kho Proxy & VPN`)
+
+Màn hình gồm 2 tab gọn gàng: **`Kho Proxy`** và **`Kho VPN`**.
+
+#### Tab `Kho VPN` (tùy chọn theo từng Profile — lõi `sing-box` userspace)
+- **Không dùng TUN toàn hệ thống, không cần quyền Root/Admin:** Mỗi profile dùng VPN khởi chạy 1 tiến trình `sing-box` riêng (`v1.11.15`), mở inbound `mixed` cục bộ `127.0.0.1:<port>` và truyền vào Chromium qua `--proxy-server`. Nhiều profile có thể chạy song song nhiều IP VPN/Proxy/Direct khác nhau.
+- **Nhập cấu hình:** Bấm **`+ Thêm VPN`** để chọn file **WireGuard `.conf`** (**`Chọn file .conf...`**) hoặc dán trực tiếp nội dung `.conf` / nhiều dòng link **`vless://`** (TLS & Reality), **`vmess://`** (Base64 JSON), **`trojan://`**, **`ss://`** (SIP002 & legacy).
+- **Bảo mật:** `RawConfigOrUri` được mã hóa qua `ISecretProtector` (`enc:v1:`) trong SQLite; file JSON cấu hình tạm của `sing-box` đặt quyền `chmod 600` (POSIX) và tự xóa ngay khi dừng tunnel hoặc thoát app.
+- **Kiểm tra & Kill-Switch:** Hỗ trợ **`Check Live`** từng dòng hoặc **`Check Live hàng loạt`**. Khi `proxy.kill_switch_enabled` đang bật, nếu VPN không khả dụng lúc mở hồ sơ, app tự chặn mở trình duyệt để bảo vệ IP thật.
+- **Tải lười `sing-box`:** Lần đầu mở hồ sơ dùng VPN mà máy chưa có binary `sing-box` (kiểm tra theo `vpn.singbox_binary_path` → `<cores_dir>/vpn/sing-box/` → `$PATH`), app tự hiện hộp thoại tiến độ tải và giải nén an toàn.
+
+#### Tab `Kho Proxy`
 
 - **Định dạng nhập hàng loạt** (mỗi dòng 1 proxy; bỏ qua dòng trống và dòng bắt đầu bằng `#`):
   - `IP:Port` *(mặc định HTTP)*

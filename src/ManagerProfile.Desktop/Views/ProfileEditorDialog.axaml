@@ -504,23 +504,39 @@
                                 </Border>
                             </StackPanel>
 
-                            <!-- 3. PROXY SECTION -->
+                            <!-- 3. NETWORK (DIRECT / PROXY / VPN) SECTION -->
                             <StackPanel x:Name="SectionProxy" Spacing="10">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Border Width="3" Height="16" CornerRadius="2" Background="{DynamicResource DrawerProxyAccentBrush}" />
-                                    <TextBlock Text="Proxy" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Mạng (Direct / Proxy / VPN)" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
 
                                 <Border Classes="section-card">
                                     <StackPanel Spacing="12">
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="Phương thức kết nối" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="Chế độ mạng" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
                                             <WrapPanel Orientation="Horizontal">
-                                                <RadioButton Content="Trực tiếp (Không Proxy)"
-                                                             GroupName="ProxyModeGroup"
-                                                             IsChecked="{Binding IsProxyDirect, Mode=TwoWay}"
+                                                <RadioButton Content="Trực tiếp (Không Proxy/VPN)"
+                                                             GroupName="NetworkModeGroup"
+                                                             IsChecked="{Binding IsNetworkDirect, Mode=TwoWay}"
                                                              Margin="0,0,18,4"
                                                              FontSize="12" />
+                                                <RadioButton Content="Proxy"
+                                                             GroupName="NetworkModeGroup"
+                                                             IsChecked="{Binding IsNetworkProxy, Mode=TwoWay}"
+                                                             Margin="0,0,18,4"
+                                                             FontSize="12" />
+                                                <RadioButton Content="VPN (Tùy chọn)"
+                                                             GroupName="NetworkModeGroup"
+                                                             IsChecked="{Binding IsNetworkVpn, Mode=TwoWay}"
+                                                             Margin="0,0,0,4"
+                                                             FontSize="12" />
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <!-- Proxy Sub-options -->
+                                        <StackPanel IsVisible="{Binding IsNetworkProxy}" Spacing="10">
+                                            <WrapPanel Orientation="Horizontal">
                                                 <RadioButton Content="Chọn từ Kho Proxy"
                                                              GroupName="ProxyModeGroup"
                                                              IsChecked="{Binding IsProxyFromPool, Mode=TwoWay}"
@@ -532,63 +548,117 @@
                                                              Margin="0,0,0,4"
                                                              FontSize="12" />
                                             </WrapPanel>
-                                        </StackPanel>
 
-                                        <!-- From Pool -->
-                                        <StackPanel IsVisible="{Binding IsProxyFromPool}" Spacing="5">
-                                            <TextBlock Text="Chọn Proxy trong kho" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <ComboBox ItemsSource="{Binding ProxyOptions}"
-                                                      SelectedItem="{Binding SelectedProxyOption}"
-                                                      HorizontalAlignment="Stretch"
-                                                      FontSize="13" />
-                                        </StackPanel>
-
-                                        <!-- Quick Manual Proxy -->
-                                        <Grid IsVisible="{Binding IsProxyQuickManual}"
-                                              ColumnDefinitions="*,*"
-                                              ColumnSpacing="14"
-                                              RowDefinitions="Auto,Auto,Auto"
-                                              RowSpacing="10">
-                                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                                                <TextBlock Text="Loại Proxy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <ComboBox ItemsSource="{Binding QuickProxyTypeOptions}"
-                                                          SelectedItem="{Binding SelectedQuickProxyTypeOption}"
+                                            <!-- From Pool -->
+                                            <StackPanel IsVisible="{Binding IsProxyFromPool}" Spacing="5">
+                                                <TextBlock Text="Chọn Proxy trong kho" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <ComboBox ItemsSource="{Binding ProxyOptions}"
+                                                          SelectedItem="{Binding SelectedProxyOption}"
                                                           HorizontalAlignment="Stretch"
-                                                          FontSize="12" />
+                                                          FontSize="13" />
                                             </StackPanel>
-                                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
-                                                <TextBlock Text="Cổng (Port) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding QuickProxyPortText}"
-                                                         behaviors:InputValidationBehaviors.NumericMode="IntegerOnly"
-                                                         MaxLength="5"
-                                                         Watermark="VD: 8080"
-                                                         FontSize="12" />
-                                                <TextBlock Text="{Binding QuickProxyPortError}"
-                                                           IsVisible="{Binding HasQuickProxyPortError}"
-                                                           Foreground="{DynamicResource DangerBrush}"
-                                                           FontSize="11"
-                                                           TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
-                                                <TextBlock Text="Máy chủ (Host / IP) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding QuickProxyHost}" Watermark="VD: 123.45.67.89 hoặc proxy.domain.com" FontSize="12" />
-                                                <TextBlock Text="{Binding QuickProxyHostError}"
-                                                           IsVisible="{Binding HasQuickProxyHostError}"
-                                                           Foreground="{DynamicResource DangerBrush}"
-                                                           FontSize="11"
-                                                           TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
-                                                <TextBlock Text="Tài khoản (tùy chọn)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding QuickProxyUsername}" FontSize="12" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
-                                                <TextBlock Text="Mật khẩu (tùy chọn)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBox Text="{Binding QuickProxyPassword}" PasswordChar="•" FontSize="12" />
-                                            </StackPanel>
-                                        </Grid>
 
-                                        <TextBlock IsVisible="{Binding IsProxyDirect}"
+                                            <!-- Quick Manual Proxy -->
+                                            <Grid IsVisible="{Binding IsProxyQuickManual}"
+                                                  ColumnDefinitions="*,*"
+                                                  ColumnSpacing="14"
+                                                  RowDefinitions="Auto,Auto,Auto"
+                                                  RowSpacing="10">
+                                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                                                    <TextBlock Text="Loại Proxy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <ComboBox ItemsSource="{Binding QuickProxyTypeOptions}"
+                                                              SelectedItem="{Binding SelectedQuickProxyTypeOption}"
+                                                              HorizontalAlignment="Stretch"
+                                                              FontSize="12" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                                                    <TextBlock Text="Cổng (Port) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBox Text="{Binding QuickProxyPortText}"
+                                                             behaviors:InputValidationBehaviors.NumericMode="IntegerOnly"
+                                                             MaxLength="5"
+                                                             Watermark="VD: 8080"
+                                                             FontSize="12" />
+                                                    <TextBlock Text="{Binding QuickProxyPortError}"
+                                                               IsVisible="{Binding HasQuickProxyPortError}"
+                                                               Foreground="{DynamicResource DangerBrush}"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
+                                                    <TextBlock Text="Máy chủ (Host / IP) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBox Text="{Binding QuickProxyHost}" Watermark="VD: 123.45.67.89 hoặc proxy.domain.com" FontSize="12" />
+                                                    <TextBlock Text="{Binding QuickProxyHostError}"
+                                                               IsVisible="{Binding HasQuickProxyHostError}"
+                                                               Foreground="{DynamicResource DangerBrush}"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                                                    <TextBlock Text="Tài khoản (tùy chọn)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBox Text="{Binding QuickProxyUsername}" FontSize="12" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
+                                                    <TextBlock Text="Mật khẩu (tùy chọn)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBox Text="{Binding QuickProxyPassword}" PasswordChar="•" FontSize="12" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- VPN Sub-options -->
+                                        <StackPanel IsVisible="{Binding IsNetworkVpn}" Spacing="8">
+                                            <TextBlock Text="Chọn cấu hình VPN từ Kho VPN (chạy userspace sing-box cô lập riêng, không cần quyền Root/Admin)"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <ComboBox Grid.Column="0"
+                                                          ItemsSource="{Binding VpnOptions}"
+                                                          SelectedItem="{Binding SelectedVpnOption}"
+                                                          HorizontalAlignment="Stretch"
+                                                          FontSize="13" />
+                                                <Button Grid.Column="1"
+                                                        Content="Kiểm tra kết nối"
+                                                        Command="{Binding CheckSelectedVpnCommand}"
+                                                        IsEnabled="{Binding CanCheckSelectedVpn}"
+                                                        MinHeight="36"
+                                                        Padding="14,6"
+                                                        CornerRadius="10"
+                                                        FontSize="12"
+                                                        Background="{DynamicResource TealBgBrush}"
+                                                        Foreground="{DynamicResource TealBrush}"
+                                                        FontWeight="SemiBold" />
+                                            </Grid>
+                                            <Border IsVisible="{Binding HasNoVpns}"
+                                                    Background="{DynamicResource WarningBgBrush}"
+                                                    BorderBrush="{DynamicResource SoftNoticeBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="10,8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="Kho VPN đang trống. Hãy thêm cấu hình WireGuard (.conf) hoặc VLESS / VMess / Trojan / SS trước."
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource WarningBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextWrapping="Wrap" />
+                                                    <Button Grid.Column="1"
+                                                            Content="Mở Kho VPN"
+                                                            Command="{Binding OpenVpnVaultCommand}"
+                                                            MinHeight="30"
+                                                            Padding="10,4"
+                                                            CornerRadius="8"
+                                                            FontSize="11"
+                                                            FontWeight="SemiBold" />
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Text="{Binding VpnCheckMessage}"
+                                                       IsVisible="{Binding VpnCheckMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <TextBlock IsVisible="{Binding IsNetworkDirect}"
                                                    Text="Trình duyệt sẽ kết nối trực tiếp bằng mạng của máy hiện tại."
                                                    FontSize="11"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />

@@ -56,7 +56,7 @@ Operational runbook for DevOps engineers and power users, derived directly from 
             └── *.apk|*.xapk|*.apkm # Shared local APK store auto-detected across profiles
 ```
 
-### 1.3 SQLite Migration History (`V001`–`V009`)
+### 1.3 SQLite Migration History (`V001`–`V010`)
 
 All migrations live under `src/ManagerProfile.Infrastructure/Data/Migrations/` and execute transactionally via `DatabaseMigrator.InitializeAsync()`, recorded in `SchemaMigrations`:
 
@@ -71,8 +71,9 @@ All migrations live under `src/ManagerProfile.Infrastructure/Data/Migrations/` a
 | `7` | `V007AddPhoneRamModeAndBootstrapApps` | `AddPhoneRamModeAndBootstrapApps` | Adds `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, and `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'` to `PhoneProfiles`. |
 | `8` | `V008AddProxyRotateUrl` | `AddProxyRotateUrl` | Adds `RotateIpUrl TEXT NULL` and `LastRotatedAtUtc TEXT NULL` to `Proxies`. |
 | `9` | `V009AddProfileSoftDelete` | `AddProfileSoftDelete` | Adds `DeletedAtUtc TEXT NULL` and index `IX_Profiles_DeletedAtUtc` to `Profiles`; seeds `trash.retention_days='30'`. |
+| `10` | `V010AddVpnProfilesAndNetworkMode` | `AddVpnProfilesAndNetworkMode` | Creates `VpnProfiles` table (+ indexes); adds `NetworkMode INTEGER NOT NULL DEFAULT 0` and `VpnProfileId TEXT NULL` to `Profiles`; backfills `NetworkMode = 1 WHERE ProxyId IS NOT NULL`. |
 
-*(Current schema version: **`9`**.)*
+*(Current schema version: **`10`**.)*
 
 ### 1.4 Safe Backup & Restore Procedure
 
@@ -100,7 +101,10 @@ Complete inventory of keys referenced in the codebase:
 
 | `AppSettings` Key | Default / Type | Purpose & Code Notes |
 | :--- | :--- | :--- |
-| `app.schema_version` | `'9'` | Current SQLite schema version (updated by migrations). |
+| `app.schema_version` | `'10'` | Current SQLite schema version (updated by migrations). |
+| `vpn.singbox_binary_path` | *(optional)* | Custom `sing-box` executable path (checked before `<cores_dir>/vpn/sing-box/` and `$PATH`). |
+| `vpn.singbox_download_url` | *(optional)* | Override download URL for the pinned `sing-box` (`v1.11.15`) archive. |
+| `vpn.singbox_sha256` | *(optional)* | Optional SHA-256 digest verified when downloading `sing-box`. |
 | `trash.retention_days` | `'30'` | Number of days soft-deleted profiles are retained in Trash before automatic startup purge (`0` = disabled). |
 | `updates.auto_check_enabled` | `'true'` | Enables/disables background GitHub Releases update check on startup (`UpdateSettings.AutoCheckEnabledSettingKey`). |
 | `updates.github_repo` | `'vynhatduy/manager-profile'` | GitHub repository (`owner/repo`) queried for latest releases (`UpdateSettings.GitHubRepoSettingKey`). |
@@ -129,7 +133,7 @@ Complete inventory of keys referenced in the codebase:
 | `brave.disable_shields.<profileId>` | `'true'` | Per-profile Brave Shields & Rewards toggle. |
 | `cloud.profile_optin.<profileId>` | `'false'` | Per-profile Cloud Sync preference flag stored from the editor UI. |
 
-> **Local Secret Encryption (`ISecretProtector`):** Sensitive fields (`api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey`, and `ProxyServer.Password`) are automatically encrypted at rest using prefix `enc:v1:` (**Windows DPAPI** `CurrentUser` on Windows; **AES-256-GCM** with a `chmod 600` `.secret.key` file on Linux/macOS). Legacy plaintext values remain readable and are transparently re-encrypted on the next write. Back up `.secret.key` alongside `manager_profile.db` on Linux/macOS.
+> **Local Secret Encryption (`ISecretProtector`):** Sensitive fields (`api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey`, `ProxyServer.Password`, and `VpnProfile.RawConfigOrUri`) are automatically encrypted at rest using prefix `enc:v1:` (**Windows DPAPI** `CurrentUser` on Windows; **AES-256-GCM** with a `chmod 600` `.secret.key` file on Linux/macOS). Temporary `sing-box` JSON configs under `<app_data>/vpn-runtime/` are also written with `chmod 600` (POSIX) and deleted immediately on stop. Legacy plaintext values remain readable and are transparently re-encrypted on the next write. Back up `.secret.key` alongside `manager_profile.db` on Linux/macOS.
 
 ---
 

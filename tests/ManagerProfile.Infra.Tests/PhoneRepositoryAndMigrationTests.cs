@@ -54,7 +54,7 @@ public sealed class PhoneRepositoryAndMigrationTests : IAsyncLifetime
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(9, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(10, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             // Browser profile preserved intact.
             var loadedBrowser = await legacyProfileRepo.GetByIdAsync(existingProfileId);

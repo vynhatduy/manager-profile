@@ -56,7 +56,7 @@ Tài liệu dành cho kỹ sư vận hành/DevOps và người dùng nâng cao, 
             └── *.apk|*.xapk|*.apkm # Kho APK chung — tự quét & tái sử dụng cho mọi máy tạo sau
 ```
 
-### 1.3 Lịch sử SQLite Migrations hiện tại (`V001`–`V009`)
+### 1.3 Lịch sử SQLite Migrations hiện tại (`V001`–`V010`)
 
 Mọi migration nằm trong `src/ManagerProfile.Infrastructure/Data/Migrations/` và được chạy tự động qua `DatabaseMigrator.InitializeAsync()` bên trong transaction, ghi nhận vào bảng `SchemaMigrations`:
 
@@ -71,8 +71,9 @@ Mọi migration nằm trong `src/ManagerProfile.Infrastructure/Data/Migrations/`
 | `7` | `V007AddPhoneRamModeAndBootstrapApps` | `AddPhoneRamModeAndBootstrapApps` | Thêm 3 cột vào `PhoneProfiles`: `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`. |
 | `8` | `V008AddProxyRotateUrl` | `AddProxyRotateUrl` | Thêm 2 cột vào `Proxies`: `RotateIpUrl TEXT NULL` và `LastRotatedAtUtc TEXT NULL`. |
 | `9` | `V009AddProfileSoftDelete` | `AddProfileSoftDelete` | Thêm cột `DeletedAtUtc TEXT NULL` và index `IX_Profiles_DeletedAtUtc` vào bảng `Profiles`; seed `trash.retention_days='30'`. |
+| `10` | `V010AddVpnProfilesAndNetworkMode` | `AddVpnProfilesAndNetworkMode` | Tạo bảng `VpnProfiles` (+ indexes); thêm `NetworkMode INTEGER NOT NULL DEFAULT 0` và `VpnProfileId TEXT NULL` vào `Profiles`; tự động backfill `NetworkMode = 1 WHERE ProxyId IS NOT NULL`. |
 
-*(Schema version hiện tại: **`9`**.)*
+*(Schema version hiện tại: **`10`**.)*
 
 ### 1.4 Quy trình Sao lưu & Khôi phục an toàn (trước khi nâng cấp)
 
@@ -100,7 +101,10 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 
 | Khóa `AppSettings` | Giá trị mặc định / Kiểu | Nơi đọc/ghi & Ý nghĩa |
 | :--- | :--- | :--- |
-| `app.schema_version` | `'9'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
+| `app.schema_version` | `'10'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
+| `vpn.singbox_binary_path` | *(tùy chọn)* | Đường dẫn binary `sing-box` tùy chỉnh (ưu tiên cao nhất trước `<cores_dir>/vpn/sing-box/` và `$PATH`). |
+| `vpn.singbox_download_url` | *(tùy chọn)* | Ghi đè URL tải gói `sing-box` (`v1.11.15`). |
+| `vpn.singbox_sha256` | *(tùy chọn)* | Mã SHA-256 kiểm tra khi tải `sing-box`. |
 | `trash.retention_days` | `'30'` | Số ngày giữ profile trong Thùng rác trước khi tự động dọn vĩnh viễn khi khởi động app (`0` = tắt tự động dọn). |
 | `updates.auto_check_enabled` | `'true'` | Bật/tắt tự động kiểm tra bản phát hành mới từ GitHub Releases khi khởi động (`UpdateSettings.AutoCheckEnabledSettingKey`). |
 | `updates.github_repo` | `'vynhatduy/manager-profile'` | Kho GitHub (`owner/repo`) dùng để kiểm tra cập nhật (`UpdateSettings.GitHubRepoSettingKey`). |
@@ -129,7 +133,7 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 | `brave.disable_shields.<profileId>` | `'true'` | Tùy chọn tắt Brave Shields & Rewards theo từng hồ sơ. |
 | `cloud.profile_optin.<profileId>` | `'false'` | Cờ ghi nhớ ưu tiên đồng bộ Cloud trên UI. |
 
-> **Bảo mật lưu trữ cục bộ (`ISecretProtector`):** Toàn bộ trường nhạy cảm (`api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey`, và `ProxyServer.Password`) được tự động mã hóa với tiền tố `enc:v1:`: dùng **Windows DPAPI** (`CurrentUser`) trên Windows và **AES-256-GCM** kèm file khóa `.secret.key` (`chmod 600`) trên Linux/macOS. Dữ liệu plaintext cũ vẫn đọc tương thích ngược và tự mã hóa lại ở lần ghi kế tiếp. Khi sao lưu máy Linux/macOS, hãy giữ an toàn cả `.secret.key` cùng với `manager_profile.db`.
+> **Bảo mật lưu trữ cục bộ (`ISecretProtector`):** Toàn bộ trường nhạy cảm (`api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey`, `ProxyServer.Password`, và `VpnProfile.RawConfigOrUri`) được tự động mã hóa với tiền tố `enc:v1:`: dùng **Windows DPAPI** (`CurrentUser`) trên Windows và **AES-256-GCM** kèm file khóa `.secret.key` (`chmod 600`) trên Linux/macOS. File JSON cấu hình tạm của `sing-box` cũng được đặt `chmod 600` (POSIX) tại `<app_data>/vpn-runtime/` và xóa ngay khi dừng tunnel. Dữ liệu plaintext cũ vẫn đọc tương thích ngược và tự mã hóa lại ở lần ghi kế tiếp. Khi sao lưu máy Linux/macOS, hãy giữ an toàn cả `.secret.key` cùng với `manager_profile.db`.
 
 ---
 

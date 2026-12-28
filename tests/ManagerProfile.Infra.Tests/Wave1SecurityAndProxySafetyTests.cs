@@ -65,7 +65,7 @@ public sealed class Wave1SecurityAndProxySafetyTests
 
             var latest = new DatabaseMigrator(factory);
             await latest.InitializeAsync();
-            Assert.Equal(9, await latest.GetCurrentSchemaVersionAsync());
+            Assert.Equal(10, await latest.GetCurrentSchemaVersionAsync());
 
             var protector = new AesGcmSecretProtector(Path.Combine(tempDir, ".secret.key"));
             var repo = new SqliteProxyRepository(factory, protector);

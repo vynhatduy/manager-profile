@@ -55,8 +55,8 @@ All error responses return `Content-Type: application/json; charset=utf-8` match
 | `409 Conflict` | State conflict (deleting a running item without `?force=true`, changing `browser_engine` while running, starting an already running session, calling apps/input/screenshot while stopped, or APK installation failure). | `profile_running`, `profile_already_running`, `phone_running`, `phone_already_running`, `phone_not_running`, `phone_not_started`, `install_failed` |
 | `500 Internal Server Error` | Unhandled server error or browser early exit / launch failure. | `internal_error`, `browser_launch_failed` |
 | `501 Not Implemented` | Operation unsupported by the selected provider (e.g., Stage 2 stub providers or launching iOS on `RedroidDocker`). | `provider_not_supported` |
-| `502 Bad Gateway` | Proxy Kill-Switch blocked browser launch (dead/timeout/auth failure), or rotating proxy IP failed. | `proxy_unreachable`, `proxy_rotate_failed` |
-| `503 Service Unavailable` | Cloud Phone dependencies (`PhoneManager` or `PhoneAppCatalog`) or `ProxyChecker` are not wired on this API host. | `phone_service_unavailable`, `service_unavailable` |
+| `502 Bad Gateway` | Proxy/VPN Kill-Switch blocked browser launch (dead/timeout/auth failure), or rotating proxy IP failed. | `proxy_unreachable`, `proxy_rotate_failed`, `vpn_unreachable` |
+| `503 Service Unavailable` | Cloud Phone dependencies (`PhoneManager` or `PhoneAppCatalog`), `ProxyChecker`/`VpnProfiles`/`VpnChecker` are not wired, or the `sing-box` binary is missing. | `phone_service_unavailable`, `service_unavailable`, `vpn_binary_missing` |
 | `504 Gateway Timeout` | Browser failed to expose its CDP endpoint before timeout (`TimeoutException`). | `browser_launch_timeout` |
 
 ### 1.4 Health Check (`GET /api/v1/health`)
@@ -355,11 +355,33 @@ Host: 127.0.0.1:19995
   "proxy_local_port": 51234,
   "started_at": "2026-12-28T02:10:00+00:00",
   "last_stopped_at": null,
-  "over_memory_limit": false
+  "over_memory_limit": false,
+  "network_mode": "direct",
+  "vpn_local_port": null
 }
 ```
 
-- When stopped: `status = "Stopped"`, `pid = null`, `ram_bytes = 0`, `process_count = 0`, `remote_debugging_port = null`, `ws_endpoint = null`, `proxy_local_port = null`, `over_memory_limit = false`.
+- When stopped: `status = "Stopped"`, `pid = null`, `ram_bytes = 0`, `process_count = 0`, `remote_debugging_port = null`, `ws_endpoint = null`, `proxy_local_port = null`, `vpn_local_port = null`, `over_memory_limit = false`.
+- `POST /api/v1/profiles`, `PUT /api/v1/profiles/{id}`, `GET /api/v1/profiles*`, `POST /api/v1/profiles/{id}/start`, and `GET /api/v1/profiles/{id}/status` additionally support:
+  - `network_mode`: `"direct"` | `"proxy"` | `"vpn"` (auto-inferred from `proxy_id`/`vpn_profile_id` when omitted, otherwise `"direct"`).
+  - `vpn_profile_id`: GUID referencing `/api/v1/vpns` (required when `network_mode = "vpn"`).
+  - `vpn_local_port`: local `127.0.0.1:<port>` mixed inbound opened by `sing-box` while running in VPN mode.
+  - When blocked by the VPN Kill-Switch, `POST /api/v1/profiles/{id}/start` returns HTTP **`502 Bad Gateway`** with `{ "error": "vpn_unreachable", "error_code": "vpn_unreachable", "message": "..." }`.
+
+---
+
+## 2B. VPN Vault API (`/api/v1/vpns/*`)
+
+All `/api/v1/vpns/*` responses expose **metadata only** and intentionally omit `raw_config_or_uri` (private keys, UUIDs, and passwords are never returned). Secrets are encrypted at rest in SQLite via `ISecretProtector` (`enc:v1:`).
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/vpns` | List VPN vault entries (`id`, `name`, `protocol`, `server_address`, `server_port`, `country_code`, `timezone`, `locale`, `last_checked_ip`, `latency_ms`, `status`, `notes`, `usage_count`) |
+| `POST` | `/api/v1/vpns` | Create one VPN from `{ "name"?, "raw_config_or_uri", "notes"? }` (WireGuard `.conf`, `vless://`, `vmess://`, `trojan://`, `ss://`) |
+| `POST` | `/api/v1/vpns/import` | Bulk import multiple URI lines or `.conf` content via `{ "content", "fallback_name"?, "notes"? }`, returning `{ "imported": [...], "errors": [...] }` |
+| `PUT` | `/api/v1/vpns/{id}` | Update `name`, `notes`, and/or `raw_config_or_uri` |
+| `DELETE` | `/api/v1/vpns/{id}` | Delete a VPN entry (`409` `vpn_in_use` if actively used by a running profile; otherwise resets referencing profiles to `direct` and `vpn_profile_id = null`) |
+| `POST` | `/api/v1/vpns/{id}/check` | Launch a temporary userspace `sing-box` tunnel to verify live connectivity, latency, and GeoIP, then clean up automatically |
 
 ---
 

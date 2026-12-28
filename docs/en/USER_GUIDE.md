@@ -75,7 +75,7 @@ Click **Create Profile (`Tạo hồ sơ`)** in the top toolbar to open 3 creatio
 1. **Custom Profile (`Tạo hồ sơ tùy chỉnh`):** opens the **Right Slide-over Drawer** with a 5-icon anchor rail:
    - **1. Basic (`Cơ bản`):** Required Profile Name *(up to 100 chars with live counter)*, Group (`Nhóm`), Tags (`Thẻ`), Remark (`Ghi chú`), and **Open URL (`URL mở sẵn`)** — enter one `http://` or `https://` URL per line and click `+` to normalize.
    - **2. Cookie (`Cookie`):** Paste directly or **Import/Export file (`Nhập file` / `Xuất file`)** in `JSON (EditThisCookie / Playwright)` or `Netscape (cookies.txt)` format; **Paste (`Dán`)** and **Clear (`Xóa`)** buttons.
-   - **3. Proxy (`Proxy`):** Choose `Direct (Trực tiếp / Không Proxy)`, `From Pool (Chọn từ Kho Proxy)`, or `Quick Manual (Nhập nhanh Proxy)` (HTTP/HTTPS/SOCKS5, Host, Port, Username/Password).
+   - **3. Network (`Mạng (Direct / Proxy / VPN)`):** Choose one of 3 isolated network modes: `Direct (Trực tiếp)`, `Proxy` (`From Pool` or `Quick Manual`), or **`VPN (VPN (Tùy chọn))`** (pick an entry from **VPN Vault**, click **`Kiểm tra kết nối`**, or jump straight via **`Mở Kho VPN`** when empty).
    - **4. Preferences & Resources (`Tùy chọn & Tài nguyên`):**
      - **Block images (`Chặn ảnh`)**, and for Brave: **Disable Brave Shields & Rewards (`Tắt Brave Shields & Rewards`)**.
      - Expand **More settings (`Cài đặt thêm`)**: `Chặn Video / Audio (Media)`, `Chặn Font chữ nặng`, `Tắt tăng tốc GPU`, **RAM optimization mode (`Chế độ tối ưu RAM`)**, **Auto memory purge (`Tự động giải phóng RAM định kỳ`)**, purge interval (`Chu kỳ xả RAM`), CPU priority (`Mức ưu tiên CPU`), memory limit in MB (`Giới hạn RAM MB`, `0` = unlimited), extra blocked URL patterns (`URL pattern chặn thêm`, e.g., `*doubleclick.net*`), and unpacked Extensions checklist.
@@ -120,7 +120,18 @@ Under `ProfileEditorDialog` → **Preferences & Resources (`Tùy chọn & Tài n
 - **Manual Purge:** on a running row, open **`⋮`** → **Free RAM now (`Giải phóng RAM ngay`)**, or multi-select rows and click **`Giải phóng RAM ngay`** in the bulk footer bar.
 - The **System (`Hệ thống`)** column reports live RAM (measured on Linux via `Pss:` from `/proc/<pid>/smaps_rollup` to avoid double-counting shared pages) and displays a warning icon when exceeding `MaxMemoryMb`.
 
-### 2.4 Proxy Pool (`Kho Proxy`)
+### 2.4 Proxy Pool & Optional VPN Vault (`Kho Proxy & VPN`)
+
+The page is organized into two tabs: **Proxy Pool (`Kho Proxy`)** and **VPN Vault (`Kho VPN`)**.
+
+#### `Kho VPN` Tab (Per-Profile Userspace `sing-box` Tunnel)
+- **No system-wide TUN, no Root/Admin required:** Each VPN-enabled profile spawns an isolated `sing-box` (`v1.11.15`) process bound to `127.0.0.1:<port>` (mixed HTTP/SOCKS5) and passes `--proxy-server` to Chromium, so multiple profiles run distinct VPN/Proxy/Direct IPs concurrently.
+- **Importing configs:** Click **Add VPN (`+ Thêm VPN`)** to load a **WireGuard `.conf`** file (**`Chọn file .conf...`**) or paste `.conf` content / multiple URI lines: **`vless://`** (TLS & Reality), **`vmess://`** (Base64 JSON), **`trojan://`**, and **`ss://`** (SIP002 & legacy).
+- **Security:** `RawConfigOrUri` is encrypted in SQLite via `ISecretProtector` (`enc:v1:`); temporary `sing-box` JSON configs are created with `chmod 600` (POSIX) and deleted immediately when the tunnel stops or the app exits.
+- **Live check & Kill-Switch:** Supports single **`Check Live`** and batch **`Check Live hàng loạt`**. With `proxy.kill_switch_enabled` enabled, unreachable VPN tunnels block browser launch to prevent real IP leaks.
+- **Lazy `sing-box` download:** Binary lookup checks `vpn.singbox_binary_path` → `<cores_dir>/vpn/sing-box/` → `$PATH`; if missing, launching a VPN profile opens the progress dialog to download and extract the pinned release safely.
+
+#### `Kho Proxy` Tab
 
 - **Accepted bulk import formats** (one per line; blank lines and `#` comments are skipped):
   - `IP:Port` *(defaults to HTTP)*

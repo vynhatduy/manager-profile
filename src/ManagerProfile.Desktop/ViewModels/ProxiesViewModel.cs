@@ -6,6 +6,7 @@ using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Core.Proxies;
+using ManagerProfile.Core.Vpn;
 using ManagerProfile.Desktop.Services;
 
 namespace ManagerProfile.Desktop.ViewModels;
@@ -153,6 +154,10 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     private readonly IProfileRepository _profileRepository;
     private readonly IProxyCheckerService _proxyChecker;
     private readonly IProxyAutoAssignService? _proxyAutoAssign;
+    private readonly IVpnProfileRepository? _vpnRepository;
+    private readonly IVpnCheckerService? _vpnChecker;
+    private readonly IVpnConfigParser _vpnParser;
+    private readonly Func<Task<string?>>? _vpnConfigFilePicker;
     private readonly int _maxConcurrency;
     private readonly Action<Action> _dispatchToUi;
 
@@ -163,7 +168,11 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         IProxyCheckerService proxyChecker,
         int maxConcurrency = 5,
         Action<Action>? dispatchToUi = null,
-        IProxyAutoAssignService? proxyAutoAssign = null)
+        IProxyAutoAssignService? proxyAutoAssign = null,
+        IVpnProfileRepository? vpnRepository = null,
+        IVpnCheckerService? vpnChecker = null,
+        IVpnConfigParser? vpnParser = null,
+        Func<Task<string?>>? vpnConfigFilePicker = null)
     {
         ArgumentNullException.ThrowIfNull(proxyRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -175,6 +184,10 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         _profileRepository = profileRepository;
         _proxyChecker = proxyChecker;
         _proxyAutoAssign = proxyAutoAssign;
+        _vpnRepository = vpnRepository;
+        _vpnChecker = vpnChecker;
+        _vpnParser = vpnParser ?? VpnConfigParser.Instance;
+        _vpnConfigFilePicker = vpnConfigFilePicker;
         _maxConcurrency = Math.Max(1, maxConcurrency);
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -194,10 +207,74 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     }
 
     public ObservableCollection<ProxyRowViewModel> Proxies { get; } = [];
+    public ObservableCollection<VpnRowViewModel> Vpns { get; } = [];
     public ObservableCollection<FilterOption<Guid>> TargetGroups { get; } = [];
     public IReadOnlyList<FilterOption<ProxyAssignMode>> AssignModes { get; }
     public IReadOnlyList<FilterOption<ProxyAssignStrategy>> AutoAssignStrategies { get; }
     public bool HasAutoAssignService => _proxyAutoAssign is not null;
+    public bool HasVpnService => _vpnRepository is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProxiesTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsVpnsTabActive))]
+    private ProxyVaultTab _activeTab = ProxyVaultTab.Proxies;
+
+    public bool IsProxiesTabActive => ActiveTab == ProxyVaultTab.Proxies;
+    public bool IsVpnsTabActive => ActiveTab == ProxyVaultTab.Vpns;
+
+    [RelayCommand]
+    public void SelectTab(ProxyVaultTab tab) => ActiveTab = tab;
+
+    // VPN Vault state
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoVpns))]
+    private int _vpnTotalCount;
+
+    public bool HasNoVpns => VpnTotalCount == 0;
+
+    [ObservableProperty]
+    private int _vpnLiveCount;
+
+    [ObservableProperty]
+    private int _vpnDeadCount;
+
+    [ObservableProperty]
+    private int _vpnUnknownCount;
+
+    [ObservableProperty]
+    private bool _isVpnEditorOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VpnEditorTitle))]
+    private Guid? _editingVpnId;
+
+    public string VpnEditorTitle => EditingVpnId.HasValue
+        ? "Sửa cấu hình VPN"
+        : "Thêm cấu hình VPN (WireGuard .conf hoặc VLESS / VMess / Trojan / SS)";
+
+    [ObservableProperty]
+    private string _vpnNameInput = string.Empty;
+
+    [ObservableProperty]
+    private string _vpnNotesInput = string.Empty;
+
+    [ObservableProperty]
+    private string _vpnRawInput = string.Empty;
+
+    [ObservableProperty]
+    private string _vpnImportErrorDetails = string.Empty;
+
+    [ObservableProperty]
+    private string _vpnFeedbackMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _isCheckingVpnBatch;
+
+    [ObservableProperty]
+    private double _vpnCheckProgressPercent;
+
+    [ObservableProperty]
+    private string _vpnCheckProgressText = string.Empty;
 
     [ObservableProperty]
     private string _bulkImportText = string.Empty;
@@ -308,10 +385,361 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                 SelectedTargetGroup = TargetGroups.FirstOrDefault(g => g.Value == prevGroupId) ?? TargetGroups.FirstOrDefault();
                 RecalculateCounts();
             });
+
+            if (_vpnRepository is not null)
+            {
+                await LoadVpnsAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {
             _dispatchToUi(() => FeedbackMessage = $"Không tải được kho Proxy: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task LoadVpnsAsync()
+    {
+        if (_vpnRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var vpns = await _vpnRepository.GetAllAsync().ConfigureAwait(false);
+            var usage = await _vpnRepository.GetUsageCountsAsync().ConfigureAwait(false);
+
+            _dispatchToUi(() =>
+            {
+                var prevSelected = Vpns.Where(r => r.IsSelected).Select(r => r.Id).ToHashSet();
+                Vpns.Clear();
+                foreach (var v in vpns)
+                {
+                    Vpns.Add(new VpnRowViewModel(
+                        v,
+                        usage.GetValueOrDefault(v.Id),
+                        checkAction: CheckSingleVpnAsync,
+                        editAction: OpenEditVpn,
+                        deleteAction: DeleteVpnAsync)
+                    {
+                        IsSelected = prevSelected.Contains(v.Id),
+                    });
+                }
+
+                RecalculateVpnCounts();
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnFeedbackMessage = $"Không tải được Kho VPN: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public void OpenAddVpn()
+    {
+        EditingVpnId = null;
+        VpnNameInput = string.Empty;
+        VpnNotesInput = string.Empty;
+        VpnRawInput = string.Empty;
+        VpnImportErrorDetails = string.Empty;
+        IsVpnEditorOpen = true;
+    }
+
+    public void OpenEditVpn(VpnRowViewModel row)
+    {
+        EditingVpnId = row.Id;
+        VpnNameInput = row.Entity.Name;
+        VpnNotesInput = row.Entity.Notes ?? string.Empty;
+        VpnRawInput = row.Entity.RawConfigOrUri;
+        VpnImportErrorDetails = string.Empty;
+        IsVpnEditorOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelVpnEditor()
+    {
+        IsVpnEditorOpen = false;
+        EditingVpnId = null;
+        VpnImportErrorDetails = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task PickWireGuardConfFileAsync()
+    {
+        if (_vpnConfigFilePicker is null)
+        {
+            VpnFeedbackMessage = "Hộp thoại chọn file .conf chưa khả dụng.";
+            return;
+        }
+
+        try
+        {
+            var path = await _vpnConfigFilePicker().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            await LoadWireGuardConfFromFileAsync(path).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnFeedbackMessage = $"Không đọc được file .conf: {ex.Message}");
+        }
+    }
+
+    public async Task LoadWireGuardConfFromFileAsync(string filePath)
+    {
+        var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+        var fileBaseName = Path.GetFileNameWithoutExtension(filePath);
+        _dispatchToUi(() =>
+        {
+            VpnRawInput = content;
+            if (string.IsNullOrWhiteSpace(VpnNameInput) && !string.IsNullOrWhiteSpace(fileBaseName))
+            {
+                VpnNameInput = fileBaseName;
+            }
+
+            VpnImportErrorDetails = string.Empty;
+            VpnFeedbackMessage = $"Đã nạp nội dung từ '{Path.GetFileName(filePath)}'. Bấm Lưu / Nhập VPN để hoàn tất.";
+        });
+    }
+
+    [RelayCommand]
+    public async Task SaveOrImportVpnAsync()
+    {
+        if (_vpnRepository is null)
+        {
+            VpnFeedbackMessage = "Kho VPN chưa được cấu hình.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(VpnRawInput))
+        {
+            VpnImportErrorDetails = "Vui lòng chọn file .conf hoặc dán nội dung cấu hình / liên kết VPN.";
+            return;
+        }
+
+        try
+        {
+            if (EditingVpnId.HasValue)
+            {
+                var existing = await _vpnRepository.GetByIdAsync(EditingVpnId.Value).ConfigureAwait(false);
+                if (existing is null)
+                {
+                    VpnImportErrorDetails = "Cấu hình VPN không còn tồn tại.";
+                    return;
+                }
+
+                var parsed = _vpnParser.ParseSingle(VpnRawInput, string.IsNullOrWhiteSpace(VpnNameInput) ? existing.Name : VpnNameInput);
+                if (!parsed.Success || parsed.Config is null)
+                {
+                    VpnImportErrorDetails = parsed.ErrorMessage ?? "Cấu hình VPN không hợp lệ.";
+                    return;
+                }
+
+                existing.Name = string.IsNullOrWhiteSpace(VpnNameInput) ? parsed.Config.Name : VpnNameInput.Trim();
+                existing.Protocol = parsed.Config.Protocol;
+                existing.RawConfigOrUri = parsed.Config.RawConfigOrUri;
+                existing.ServerAddress = parsed.Config.ServerAddress;
+                existing.ServerPort = parsed.Config.ServerPort;
+                existing.Notes = string.IsNullOrWhiteSpace(VpnNotesInput) ? null : VpnNotesInput.Trim();
+
+                await _vpnRepository.UpdateAsync(existing).ConfigureAwait(false);
+                _dispatchToUi(() =>
+                {
+                    IsVpnEditorOpen = false;
+                    EditingVpnId = null;
+                    VpnImportErrorDetails = string.Empty;
+                    VpnFeedbackMessage = $"Đã cập nhật cấu hình VPN '{existing.Name}'.";
+                });
+                await LoadVpnsAsync().ConfigureAwait(false);
+                return;
+            }
+
+            var fallbackName = string.IsNullOrWhiteSpace(VpnNameInput) ? null : VpnNameInput.Trim();
+            var bulk = _vpnParser.ParseBulk(VpnRawInput, fallbackName);
+            if (bulk.ValidConfigs.Count == 0 && bulk.Errors.Count == 0)
+            {
+                VpnImportErrorDetails = "Không tìm thấy cấu hình VPN hợp lệ nào.";
+                return;
+            }
+
+            var notes = string.IsNullOrWhiteSpace(VpnNotesInput) ? null : VpnNotesInput.Trim();
+            foreach (var cfg in bulk.ValidConfigs)
+            {
+                var nameOverride = bulk.ValidConfigs.Count == 1 ? fallbackName : null;
+                var entity = VpnConfigParser.ToVpnProfile(cfg, nameOverride, notes);
+                await _vpnRepository.CreateAsync(entity).ConfigureAwait(false);
+            }
+
+            _dispatchToUi(() =>
+            {
+                VpnImportErrorDetails = bulk.Errors.Count == 0
+                    ? string.Empty
+                    : string.Join(Environment.NewLine, bulk.Errors.Take(8).Select(e => $"Dòng {e.LineNumber}: {e.Reason}"));
+                VpnFeedbackMessage = $"Đã nhập {bulk.ValidConfigs.Count} cấu hình VPN. {bulk.Errors.Count} dòng lỗi.";
+                if (bulk.Errors.Count == 0)
+                {
+                    IsVpnEditorOpen = false;
+                    VpnNameInput = string.Empty;
+                    VpnNotesInput = string.Empty;
+                    VpnRawInput = string.Empty;
+                }
+            });
+
+            await LoadVpnsAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnImportErrorDetails = $"Lưu cấu hình VPN thất bại: {ex.Message}");
+        }
+    }
+
+    public async Task CheckSingleVpnAsync(VpnRowViewModel row)
+    {
+        if (_vpnChecker is null || row.IsChecking)
+        {
+            if (_vpnChecker is null)
+            {
+                _dispatchToUi(() => VpnFeedbackMessage = "Dịch vụ kiểm tra VPN chưa được cấu hình.");
+            }
+
+            return;
+        }
+
+        _dispatchToUi(() => row.IsChecking = true);
+        try
+        {
+            var result = await _vpnChecker.CheckVpnAsync(row.Id).ConfigureAwait(false);
+            var refreshed = _vpnRepository is not null
+                ? await _vpnRepository.GetByIdAsync(row.Id).ConfigureAwait(false)
+                : null;
+            _dispatchToUi(() =>
+            {
+                if (refreshed is not null)
+                {
+                    CopyVpnState(refreshed, row.Entity);
+                    row.SyncFromEntity();
+                }
+
+                RecalculateVpnCounts();
+                VpnFeedbackMessage = result.IsOnline
+                    ? $"VPN '{row.Name}' Live: {result.ExitIp ?? "—"} ({result.CountryCode ?? "N/A"}, {result.LatencyMs ?? 0} ms)."
+                    : $"VPN '{row.Name}' Dead: {result.ErrorMessage ?? "không phản hồi"}.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnFeedbackMessage = $"Lỗi kiểm tra VPN '{row.Name}': {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsChecking = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CheckAllVpnsAsync()
+    {
+        if (_vpnChecker is null)
+        {
+            VpnFeedbackMessage = "Dịch vụ kiểm tra VPN chưa được cấu hình.";
+            return;
+        }
+
+        var targets = Vpns.ToArray();
+        if (targets.Length == 0 || IsCheckingVpnBatch)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsCheckingVpnBatch = true;
+            VpnCheckProgressPercent = 0;
+            VpnCheckProgressText = $"Đang kiểm tra 0/{targets.Length}...";
+        });
+
+        var doneCount = 0;
+        var liveCount = 0;
+        using var gate = new SemaphoreSlim(Math.Min(3, _maxConcurrency), Math.Min(3, _maxConcurrency));
+
+        var tasks = targets.Select(async row =>
+        {
+            await gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                _dispatchToUi(() => row.IsChecking = true);
+                var result = await _vpnChecker.CheckVpnAsync(row.Id).ConfigureAwait(false);
+                if (result.IsOnline)
+                {
+                    Interlocked.Increment(ref liveCount);
+                }
+
+                var refreshed = _vpnRepository is not null
+                    ? await _vpnRepository.GetByIdAsync(row.Id).ConfigureAwait(false)
+                    : null;
+                var done = Interlocked.Increment(ref doneCount);
+                _dispatchToUi(() =>
+                {
+                    if (refreshed is not null)
+                    {
+                        CopyVpnState(refreshed, row.Entity);
+                        row.SyncFromEntity();
+                    }
+
+                    row.IsChecking = false;
+                    VpnCheckProgressPercent = done * 100.0 / targets.Length;
+                    VpnCheckProgressText = $"Đã kiểm tra {done}/{targets.Length} ({Volatile.Read(ref liveCount)} Live)";
+                    RecalculateVpnCounts();
+                });
+            }
+            catch
+            {
+                var done = Interlocked.Increment(ref doneCount);
+                _dispatchToUi(() =>
+                {
+                    row.IsChecking = false;
+                    VpnCheckProgressPercent = done * 100.0 / targets.Length;
+                    VpnCheckProgressText = $"Đã kiểm tra {done}/{targets.Length}";
+                });
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToArray();
+
+        try
+        {
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            _dispatchToUi(() => VpnFeedbackMessage = $"Kiểm tra xong: {liveCount}/{targets.Length} VPN đang Live.");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCheckingVpnBatch = false);
+        }
+    }
+
+    public async Task DeleteVpnAsync(VpnRowViewModel row)
+    {
+        if (_vpnRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _vpnRepository.DeleteAsync(row.Id).ConfigureAwait(false);
+            await LoadVpnsAsync().ConfigureAwait(false);
+            _dispatchToUi(() => VpnFeedbackMessage = $"Đã xóa cấu hình VPN '{row.Name}'.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnFeedbackMessage = $"Không thể xóa VPN '{row.Name}': {ex.Message}");
         }
     }
 
@@ -458,6 +886,8 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                 : selectedProxies[0];
 
             profiles[i].ProxyId = chosen.Id;
+            profiles[i].NetworkMode = ProfileNetworkMode.Proxy;
+            profiles[i].VpnProfileId = null;
             await _profileRepository.UpdateAsync(profiles[i]).ConfigureAwait(false);
         }
 
@@ -589,5 +1019,29 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         OnlineCount = Proxies.Count(p => p.Status == ProxyStatus.Online);
         OfflineCount = Proxies.Count(p => p.Status == ProxyStatus.Offline);
         UnknownCount = Proxies.Count(p => p.Status == ProxyStatus.Unknown);
+    }
+
+    private void RecalculateVpnCounts()
+    {
+        VpnTotalCount = Vpns.Count;
+        VpnLiveCount = Vpns.Count(v => v.Status == VpnStatus.Live);
+        VpnDeadCount = Vpns.Count(v => v.Status == VpnStatus.Dead);
+        VpnUnknownCount = Vpns.Count(v => v.Status == VpnStatus.Unknown);
+    }
+
+    private static void CopyVpnState(VpnProfile src, VpnProfile dest)
+    {
+        dest.Name = src.Name;
+        dest.Protocol = src.Protocol;
+        dest.ServerAddress = src.ServerAddress;
+        dest.ServerPort = src.ServerPort;
+        dest.CountryCode = src.CountryCode;
+        dest.Timezone = src.Timezone;
+        dest.Locale = src.Locale;
+        dest.LastCheckedIp = src.LastCheckedIp;
+        dest.LatencyMs = src.LatencyMs;
+        dest.Status = src.Status;
+        dest.Notes = src.Notes;
+        dest.UpdatedAtUtc = src.UpdatedAtUtc;
     }
 }

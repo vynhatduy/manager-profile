@@ -32,6 +32,7 @@ public sealed class DatabaseMigrator : IDatabaseInitializer
         new V007AddPhoneRamModeAndBootstrapApps(),
         new V008AddProxyRotateUrl(),
         new V009AddProfileSoftDelete(),
+        new V010AddVpnProfilesAndNetworkMode(),
     ];
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

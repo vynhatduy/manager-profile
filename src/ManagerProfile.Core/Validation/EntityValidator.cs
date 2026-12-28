@@ -97,9 +97,42 @@ public static class EntityValidator
             throw new ArgumentOutOfRangeException(nameof(profile.BrowserEngine), profile.BrowserEngine, "Unsupported browser engine type.");
         }
 
+        if (!Enum.IsDefined(profile.NetworkMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(profile.NetworkMode), profile.NetworkMode, "Unsupported profile network mode.");
+        }
+
         if (!Enum.IsDefined(profile.Status))
         {
             throw new ArgumentOutOfRangeException(nameof(profile.Status), profile.Status, "Unsupported profile status.");
+        }
+    }
+
+    public static void ValidateVpnProfile(VpnProfile vpn)
+    {
+        ArgumentNullException.ThrowIfNull(vpn);
+        RequireNonEmpty(vpn.Name, nameof(vpn.Name));
+        RequireNonEmpty(vpn.RawConfigOrUri, nameof(vpn.RawConfigOrUri));
+        RequireNonEmpty(vpn.ServerAddress, nameof(vpn.ServerAddress));
+
+        if (!Enum.IsDefined(vpn.Protocol))
+        {
+            throw new ArgumentOutOfRangeException(nameof(vpn.Protocol), vpn.Protocol, "Unsupported VPN protocol type.");
+        }
+
+        if (!Enum.IsDefined(vpn.Status))
+        {
+            throw new ArgumentOutOfRangeException(nameof(vpn.Status), vpn.Status, "Unsupported VPN status.");
+        }
+
+        if (vpn.ServerPort < MinPort || vpn.ServerPort > MaxPort)
+        {
+            throw new ArgumentOutOfRangeException(nameof(vpn.ServerPort), vpn.ServerPort, $"VPN server port must be between {MinPort} and {MaxPort}.");
+        }
+
+        if (vpn.LatencyMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(vpn.LatencyMs), vpn.LatencyMs, "Latency cannot be negative.");
         }
     }
 

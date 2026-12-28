@@ -4,6 +4,7 @@ using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Phones;
+using ManagerProfile.Core.Vpn;
 using ManagerProfile.Infrastructure.Browsers;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
@@ -12,6 +13,7 @@ using ManagerProfile.Infrastructure.Launching;
 using ManagerProfile.Infrastructure.Phones;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
+using ManagerProfile.Infrastructure.Vpn;
 using ManagerProfile.Platform.Processes;
 using ManagerProfile.Platform.Security;
 
@@ -45,6 +47,7 @@ var profiles = new SqliteProfileRepository(connectionFactory);
 var groups = new SqliteGroupRepository(connectionFactory);
 var tags = new SqliteTagRepository(connectionFactory);
 var proxies = new SqliteProxyRepository(connectionFactory, secretProtector);
+var vpnProfiles = new SqliteVpnProfileRepository(connectionFactory, secretProtector);
 var cores = new SqliteBrowserCoreRepository(connectionFactory);
 var extensions = new SqliteExtensionRepository(connectionFactory);
 var settings = new SqliteAppSettingsRepository(connectionFactory, secretProtector);
@@ -104,6 +107,14 @@ var phoneManager = new PhoneManagerService(
     scrcpyLauncher,
     phoneAppPackageManager);
 await using var processManager = ProcessManagerFactory.Create();
+var vpnParser = new VpnConfigParser();
+var singBoxGenerator = new SingBoxConfigGenerator(vpnParser);
+var singBoxEngine = new SingBoxEngineManager(settings, coreManagerOptions, httpClient);
+await using var vpnTunnelManager = new SingBoxVpnTunnelManager(
+    singBoxEngine,
+    singBoxGenerator,
+    processManager: processManager);
+var vpnChecker = new VpnCheckerService(vpnTunnelManager, vpnProfiles);
 var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
     options: ChromiumLauncherOptions.FromEnvironment(),
@@ -111,7 +122,11 @@ var launcher = new ChromiumLauncher(
     profileRepository: profiles,
     proxyChecker: proxyChecker,
     settingsRepository: settings,
-    proxyRepository: proxies);
+    proxyRepository: proxies,
+    vpnProfileRepository: vpnProfiles,
+    vpnTunnelManager: vpnTunnelManager,
+    singBoxEngineManager: singBoxEngine,
+    vpnChecker: vpnChecker);
 await using var launcherScope = launcher;
 var cacheCleaner = new ProfileCacheCleanerService(profiles, storage, launcher);
 
@@ -140,6 +155,9 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     FingerprintGenerator = fingerprint,
     BrowserLauncher = launcher,
     ProxyChecker = proxyChecker,
+    VpnProfiles = vpnProfiles,
+    VpnConfigParser = vpnParser,
+    VpnChecker = vpnChecker,
     CacheCleaner = cacheCleaner,
     BrowserDependencyService = dependencyService,
     PhoneProviders = phoneProviders,
@@ -178,6 +196,7 @@ Console.WriteLine("[ManagerProfile.Node] Shutting down...");
 await apiServer.StopAsync(CancellationToken.None).ConfigureAwait(false);
 await phoneManager.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
 await launcher.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
+await vpnTunnelManager.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
 await processManager.StopAllAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false);
 connectionFactory.ClearPools();
 return 0;
