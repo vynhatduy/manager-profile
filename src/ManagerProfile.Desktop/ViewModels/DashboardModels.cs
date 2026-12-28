@@ -48,6 +48,15 @@ public enum ProxyVaultTab
     Vpns = 1,
 }
 
+public enum SettingsSection
+{
+    General = 0,
+    CloudSync = 1,
+    Maintenance = 2,
+    Updates = 3,
+    Diagnostics = 4,
+}
+
 public sealed record FilterOption<T>(string Label, T Value)
 {
     public override string ToString() => Label;

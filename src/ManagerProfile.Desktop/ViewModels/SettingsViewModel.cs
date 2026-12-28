@@ -118,6 +118,23 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public bool HasCloudSync => _cloudSyncService is not null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneralSelected))]
+    [NotifyPropertyChangedFor(nameof(IsCloudSyncSelected))]
+    [NotifyPropertyChangedFor(nameof(IsMaintenanceSelected))]
+    [NotifyPropertyChangedFor(nameof(IsUpdatesSelected))]
+    [NotifyPropertyChangedFor(nameof(IsDiagnosticsSelected))]
+    private SettingsSection _selectedSection = SettingsSection.General;
+
+    public bool IsGeneralSelected => SelectedSection == SettingsSection.General;
+    public bool IsCloudSyncSelected => SelectedSection == SettingsSection.CloudSync;
+    public bool IsMaintenanceSelected => SelectedSection == SettingsSection.Maintenance;
+    public bool IsUpdatesSelected => SelectedSection == SettingsSection.Updates;
+    public bool IsDiagnosticsSelected => SelectedSection == SettingsSection.Diagnostics;
+
+    [RelayCommand]
+    public void SelectSection(SettingsSection section) => SelectedSection = section;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ApiPortError))]
     [NotifyPropertyChangedFor(nameof(HasApiPortError))]
     [NotifyPropertyChangedFor(nameof(CanSave))]

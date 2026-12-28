@@ -156,6 +156,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             return UpdateState.ApplyUpdateAndRestartAsync();
         }
 
+        SettingsPage?.SelectSection(SettingsSection.Updates);
         NavigateTo(NavigationSection.Settings);
         return Task.CompletedTask;
     }
@@ -203,7 +204,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsExtensionsSelected => SelectedSection == NavigationSection.Extensions;
     public bool IsAutomationSelected => SelectedSection == NavigationSection.Automation;
     public bool IsSettingsSelected => SelectedSection == NavigationSection.Settings;
-    public bool ShowPageHeader => SelectedSection is not NavigationSection.Profiles and not NavigationSection.CloudPhones;
+    public bool ShowPageHeader =>
+        SelectedSection is not NavigationSection.Profiles
+            and not NavigationSection.CloudPhones
+            and not NavigationSection.Settings;
     public bool HasCloudPhonesPage => CloudPhonesPage is not null;
     public int RunningPhoneCount => CloudPhonesPage?.RunningCount ?? 0;
     public int TotalPhoneCount => CloudPhonesPage?.TotalCount ?? 0;
