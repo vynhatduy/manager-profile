@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Desktop.ViewModels;
@@ -312,7 +313,93 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
     }
 
     [Fact]
-    public void MainWindow_AndSettingsView_Enforce2ColumnLayout_ZeroHardcodedColors_AndZeroPathIcons()
+    public async Task SettingsViewModel_SectionNavigation_IsMutuallyExclusive_AndOpenUpdatesRoutesToUpdatesTab()
+    {
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(_tempRoot, "subnav.db")));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var profiles = new SqliteProfileRepository(factory);
+            var groups = new SqliteGroupRepository(factory);
+            var tags = new SqliteTagRepository(factory);
+            var proxies = new SqliteProxyRepository(factory);
+            var cores = new SqliteBrowserCoreRepository(factory);
+            var extensions = new SqliteExtensionRepository(factory);
+            var settingsRepo = new SqliteAppSettingsRepository(factory);
+            var storage = new ProfileStorageService(new ProfileStoragePathProvider(Path.Combine(_tempRoot, "profiles")), profiles, extensions);
+
+            var updateInfo = CreateUpdateInfo("1.1.0", "1.5.0", 4 * 1024 * 1024, AppUpdatePackageKind.LinuxTarGz);
+            var downloadedPath = Path.Combine(_tempRoot, "updates", "1.5.0", "pkg.tar.gz");
+            var fakeUpdater = new FakeUpdateService(
+                new AppUpdateCheckResult(true, updateInfo, false, null, DateTimeOffset.UtcNow),
+                downloadedPath);
+            var shutdownCount = 0;
+            var updateState = new AppUpdateStateViewModel(
+                fakeUpdater,
+                requestAppShutdownAction: () => shutdownCount++)
+            {
+                AutoApplyAfterDownload = false,
+            };
+
+            using var dashboard = new ProfilesDashboardViewModel(
+                profiles, groups, tags, proxies, cores, extensions, storage, new StubLauncher());
+            var settingsVm = new SettingsViewModel(
+                settingsRepo,
+                storage.ProfilesRootDirectory,
+                Path.Combine(_tempRoot, "cores"),
+                updateService: fakeUpdater,
+                updateState: updateState);
+            using var mainVm = new MainWindowViewModel(
+                "/tmp/subnav.db",
+                "Linux",
+                settingsRepo,
+                dashboard,
+                settingsViewModel: settingsVm,
+                updateState: updateState);
+
+            // Default tab is General.
+            Assert.Equal(SettingsSection.General, settingsVm.SelectedSection);
+            AssertOnlySectionActive(settingsVm, SettingsSection.General);
+
+            // Every section is reachable and boolean flags are strictly mutually exclusive.
+            foreach (var section in Enum.GetValues<SettingsSection>())
+            {
+                settingsVm.SelectSectionCommand.Execute(section);
+                Assert.Equal(section, settingsVm.SelectedSection);
+                AssertOnlySectionActive(settingsVm, section);
+            }
+
+            // Reset to General, then navigate via MainWindowViewModel.OpenUpdatesCommand -> opens Updates directly.
+            settingsVm.SelectSectionCommand.Execute(SettingsSection.General);
+            mainVm.ApplyUpdateCheckResult(fakeUpdater.CheckResult);
+            await mainVm.OpenUpdatesCommand.ExecuteAsync(null);
+            Assert.Equal(NavigationSection.Settings, mainVm.SelectedSection);
+            Assert.False(mainVm.ShowPageHeader);
+            Assert.Same(settingsVm, mainVm.CurrentPage);
+            Assert.Equal(SettingsSection.Updates, settingsVm.SelectedSection);
+            AssertOnlySectionActive(settingsVm, SettingsSection.Updates);
+
+            // Reloading settings must preserve the currently selected section.
+            await settingsVm.LoadAsync();
+            Assert.Equal(SettingsSection.Updates, settingsVm.SelectedSection);
+
+            // When update is ready to restart, OpenUpdatesCommand still triggers ApplyUpdateAndRestartAsync directly.
+            await updateState.DownloadUpdateAsync();
+            Assert.True(updateState.IsReadyToRestart);
+            mainVm.NavigateProfilesCommand.Execute(null);
+            await mainVm.OpenUpdatesCommand.ExecuteAsync(null);
+            Assert.Equal(NavigationSection.Profiles, mainVm.SelectedSection);
+            Assert.Equal(1, fakeUpdater.ApplyCallCount);
+            Assert.Equal(1, shutdownCount);
+        }
+        finally
+        {
+            factory.ClearPools();
+        }
+    }
+
+    [Fact]
+    public void MainWindow_AndSettingsView_EnforceSingleColumnSubNav_ZeroHardcodedColors_AndZeroPathIcons()
     {
         var viewsDir = FindDesktopViewsDirectory();
         var regex = HardcodedColorAttributeRegex();
@@ -333,10 +420,78 @@ public sealed partial class Task58AppAutoUpdaterUiTests : IDisposable
         Assert.Contains("UpdateState.OpenDownloadFolderCommand", mainXml, StringComparison.Ordinal);
 
         var settingsXml = File.ReadAllText(Path.Combine(viewsDir, "SettingsView.axaml"));
-        Assert.Contains("ColumnDefinitions=\"*,*\"", settingsXml, StringComparison.Ordinal);
-        Assert.Contains("Grid.Row=\"1\"", settingsXml, StringComparison.Ordinal);
         Assert.Contains("AutoApplyAfterDownload", settingsXml, StringComparison.Ordinal);
-        Assert.DoesNotContain("MaxWidth=\"780\"", settingsXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaxWidth=", settingsXml, StringComparison.Ordinal);
+
+        var doc = XDocument.Parse(settingsXml);
+        var rootGrid = doc.Root!.Elements().Single(e => e.Name.LocalName == "Grid");
+        Assert.Equal("Auto,Auto,*,Auto", rootGrid.Attribute("RowDefinitions")?.Value);
+        Assert.Null(rootGrid.Attribute("ColumnDefinitions"));
+        Assert.Equal("Stretch", rootGrid.Attribute("HorizontalAlignment")?.Value);
+
+        // Horizontal sub-navigation bar in Row 1 with all 5 SettingsSection tabs.
+        var subNavBorder = rootGrid.Elements()
+            .Single(e => e.Name.LocalName == "Border" && e.Attribute("Grid.Row")?.Value == "1");
+        var wrapPanel = subNavBorder.Elements().Single(e => e.Name.LocalName == "WrapPanel");
+        var tabParams = wrapPanel.Elements()
+            .Where(e => e.Name.LocalName == "Button")
+            .Select(b => b.Attribute("CommandParameter")?.Value)
+            .ToList();
+        Assert.Equal(5, tabParams.Count);
+        foreach (var sectionName in Enum.GetNames<SettingsSection>())
+        {
+            Assert.Contains($"{{x:Static vm:SettingsSection.{sectionName}}}", tabParams);
+        }
+
+        // Row 2 ScrollViewer stretches full-width with single-column direct child (no outer *,* card grid).
+        var contentGrid = rootGrid.Elements()
+            .Single(e => e.Name.LocalName == "Grid" && e.Attribute("Grid.Row")?.Value == "2");
+        var scrollViewer = contentGrid.Elements().Single(e => e.Name.LocalName == "ScrollViewer");
+        Assert.Equal("Disabled", scrollViewer.Attribute("HorizontalScrollBarVisibility")?.Value);
+        Assert.Equal("Auto", scrollViewer.Attribute("VerticalScrollBarVisibility")?.Value);
+        Assert.Equal("Stretch", scrollViewer.Attribute("HorizontalAlignment")?.Value);
+        Assert.Equal("Stretch", scrollViewer.Attribute("VerticalAlignment")?.Value);
+
+        var sectionHost = scrollViewer.Elements().Single();
+        Assert.Equal("StackPanel", sectionHost.Name.LocalName);
+        Assert.Equal("Stretch", sectionHost.Attribute("HorizontalAlignment")?.Value);
+        Assert.DoesNotContain(sectionHost.Elements(), e => e.Name.LocalName == "Grid" && e.Attribute("ColumnDefinitions")?.Value == "*,*");
+
+        var sectionPanels = sectionHost.Elements().Where(e => e.Name.LocalName == "StackPanel").ToList();
+        Assert.Equal(5, sectionPanels.Count);
+        Assert.All(sectionPanels, panel => Assert.Equal("Stretch", panel.Attribute("HorizontalAlignment")?.Value));
+        foreach (var flag in new[] { "IsGeneralSelected", "IsCloudSyncSelected", "IsMaintenanceSelected", "IsUpdatesSelected", "IsDiagnosticsSelected" })
+        {
+            Assert.Contains(sectionPanels, p => p.Attribute("IsVisible")?.Value == $"{{Binding {flag}}}");
+        }
+
+        // Sticky Save footer in Row 3.
+        var footer = rootGrid.Elements()
+            .Single(e => e.Name.LocalName == "Border" && e.Attribute("Grid.Row")?.Value == "3");
+        Assert.Contains("SaveCommand", footer.ToString(), StringComparison.Ordinal);
+
+        // Multi-line Release Notes and Crash Log boxes have expanded vertical space.
+        var releaseNotesBox = doc.Descendants()
+            .Single(e => e.Name.LocalName == "TextBox" && e.Attribute("Text")?.Value == "{Binding UpdateReleaseNotes}");
+        Assert.True(int.Parse(releaseNotesBox.Attribute("MinHeight")!.Value) >= 200);
+
+        var crashLogBox = doc.Descendants()
+            .Single(e => e.Name.LocalName == "TextBox" && e.Attribute("Text")?.Value == "{Binding CrashLogText}");
+        Assert.True(int.Parse(crashLogBox.Attribute("MinHeight")!.Value) >= 280);
+    }
+
+    private static void AssertOnlySectionActive(SettingsViewModel vm, SettingsSection expected)
+    {
+        var flags = new (SettingsSection Section, bool IsActive)[]
+        {
+            (SettingsSection.General, vm.IsGeneralSelected),
+            (SettingsSection.CloudSync, vm.IsCloudSyncSelected),
+            (SettingsSection.Maintenance, vm.IsMaintenanceSelected),
+            (SettingsSection.Updates, vm.IsUpdatesSelected),
+            (SettingsSection.Diagnostics, vm.IsDiagnosticsSelected),
+        };
+        Assert.Single(flags, f => f.IsActive);
+        Assert.True(flags.Single(f => f.Section == expected).IsActive);
     }
 
     public void Dispose()
