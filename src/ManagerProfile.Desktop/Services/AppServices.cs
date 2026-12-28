@@ -61,8 +61,8 @@ public sealed class AppServices : IAsyncDisposable
         PhoneProfiles = new SqlitePhoneProfileRepository(ConnectionFactory);
 
         _httpClient = new HttpClient();
-        BrowserDetector = new BrowserDetector(AppSettings, BrowserCores);
         CoreManagerOptions = new CoreManagerOptions();
+        BrowserDetector = new BrowserDetector(AppSettings, BrowserCores, coreManagerOptions: CoreManagerOptions);
         CoreManager = new CoreManager(CoreManagerOptions, BrowserCores, _httpClient);
         ProfileStorageOptions = new ProfileStorageOptions();
         ProfileStoragePathProvider = new ProfileStoragePathProvider(ProfileStorageOptions.ProfilesRootDirectory);
@@ -74,7 +74,8 @@ public sealed class AppServices : IAsyncDisposable
             BrowserDetector,
             BrowserCores,
             ProfileStorage,
-            _httpClient);
+            _httpClient,
+            coreManagerOptions: CoreManagerOptions);
         FingerprintGenerator = new FingerprintGenerator();
         AutoProfileConfigurator = new AutoProfileConfigurator(
             Profiles,
@@ -343,11 +344,23 @@ public sealed class AppServices : IAsyncDisposable
             // Non-fatal on startup; expired trash cleanup retries on next launch.
         }
 
-        // Ensure system browser entries exist in SQLite before first profile creation.
+        // Reconcile and auto-discover extracted portable cores inside storage.cores_dir on startup.
+        try
+        {
+            await CoreManager.ReconcileInstalledCoresAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Non-fatal on startup; cores are re-checked before first profile launch.
+        }
+
+        // Ensure system browser entries are synced in SQLite before first profile creation.
         try
         {
             var existingCores = await BrowserCores.GetAllAsync(cancellationToken).ConfigureAwait(false);
-            if (!existingCores.Any(c => c.IsSystemBrowser && c.IsInstalled))
+            var missingAnySystemEngine = ManagerProfile.Infrastructure.Browsers.BrowserDetector.SystemEngines.Any(engine =>
+                !existingCores.Any(c => c.EngineType == engine && c.IsInstalled));
+            if (missingAnySystemEngine || !existingCores.Any(c => c.IsSystemBrowser && c.IsInstalled))
             {
                 await BrowserDetector.SyncSystemBrowsersAsync(cancellationToken).ConfigureAwait(false);
             }

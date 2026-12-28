@@ -40,6 +40,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly Func<Task<string?>>? _folderPicker;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
+    private readonly Action<string>? _openFolderAction;
+    private readonly Action? _openSettingsAction;
 
     private readonly List<ProfileRowViewModel> _allRows = [];
     private readonly List<ProfileRowViewModel> _trashRows = [];
@@ -94,7 +96,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         IVpnAutoConfigurator? vpnAutoConfigurator = null,
         ICloudflareWarpProvisioner? warpProvisioner = null,
         IVpnConfigParser? vpnConfigParser = null,
-        Func<Task>? onVpnVaultChanged = null)
+        Func<Task>? onVpnVaultChanged = null,
+        Action<string>? openFolderAction = null,
+        Action? openSettingsAction = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -133,6 +137,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _folderPicker = folderPicker;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
+        _openFolderAction = openFolderAction;
+        _openSettingsAction = openSettingsAction;
 
         if (windowSynchronizer is not null)
         {
@@ -1286,6 +1292,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             BrowserCore? core;
             CancellationTokenSource? downloadCts = null;
             var downloadCompleted = 0;
+            var keepManualPromptOpen = false;
             try
             {
             if (_browserDependencyService is not null)
@@ -1323,6 +1330,30 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
                     if (!depResult.Success || depResult.Core is null)
                     {
+                        if (depResult.RequiresManualInstall && !string.IsNullOrWhiteSpace(depResult.DownloadedFilePath))
+                        {
+                            keepManualPromptOpen = true;
+                            var installerPath = depResult.DownloadedFilePath;
+                            var installerDir = Path.GetDirectoryName(installerPath);
+                            _dispatchToUi(() =>
+                            {
+                                row.Status = ProfileStatus.Error;
+                                row.RamBytes = 0L;
+                                FeedbackMessage = depResult.Message;
+                                DependencyDownload.ShowManualInstallPrompt(
+                                    row.EngineDisplayName,
+                                    installerPath,
+                                    depResult.Message,
+                                    onOpenInstallerFolder: !string.IsNullOrWhiteSpace(installerDir) && _openFolderAction is not null
+                                        ? () => _openFolderAction(installerDir)
+                                        : null,
+                                    onRetryInstaller: () => _ = StartProfileAsync(row),
+                                    onOpenSettings: _openSettingsAction);
+                                RecalculateCounts();
+                            });
+                            return;
+                        }
+
                         _dispatchToUi(() =>
                         {
                             row.Status = depResult.WasCancelled ? ProfileStatus.Stopped : ProfileStatus.Error;
@@ -1353,7 +1384,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                                 row.EngineType,
                                 BrowserDependencyStage.Launching,
                                 0, null, null,
-                                "Đang khởi chạy trình duyệt..."));
+                                "Đang mở trình duyệt..."));
                         }
                     });
                 }
@@ -1498,9 +1529,14 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 {
                     Interlocked.Exchange(ref downloadCompleted, 1);
                     var ctsToDispose = downloadCts;
+                    var shouldClose = !keepManualPromptOpen;
                     _dispatchToUi(() =>
                     {
-                        DependencyDownload.Close(ownsCts: false);
+                        if (shouldClose)
+                        {
+                            DependencyDownload.Close(ownsCts: false);
+                        }
+
                         ctsToDispose.Dispose();
                     });
                 }
