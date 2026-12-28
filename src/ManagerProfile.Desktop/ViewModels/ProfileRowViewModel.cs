@@ -57,7 +57,9 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         Action<ProfileRowViewModel>? permanentDeleteAction = null,
         Func<ProfileRowViewModel, Task>? cleanCacheAction = null,
         Func<ProfileRowViewModel, Task>? importCookieAction = null,
-        Func<ProfileRowViewModel, Task>? exportCookieAction = null)
+        Func<ProfileRowViewModel, Task>? exportCookieAction = null,
+        ProfileNetworkMode networkMode = ProfileNetworkMode.Direct,
+        string? vpnBadgeText = null)
     {
         Id = id;
         Name = name;
@@ -77,6 +79,8 @@ public sealed partial class ProfileRowViewModel : ObservableObject
         TagsSummary = tagNames.Count > 0 ? string.Join(", ", tagNames) : "—";
         ProxyDisplay = string.IsNullOrWhiteSpace(proxyDisplay) ? "Trực tiếp" : proxyDisplay;
         ProxyCountryCode = string.IsNullOrWhiteSpace(proxyCountryCode) ? string.Empty : proxyCountryCode.ToUpperInvariant();
+        NetworkMode = networkMode;
+        VpnBadgeText = string.IsNullOrWhiteSpace(vpnBadgeText) ? "VPN" : vpnBadgeText.Trim();
         UserDataDir = userDataDir;
         CreatedAt = createdAt ?? DateTimeOffset.UtcNow;
         CreatedAtDisplay = CreatedAt.ToLocalTime().ToString("dd/MM HH:mm");
@@ -155,6 +159,11 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public string ProxyDisplay { get; }
     public string ProxyCountryCode { get; }
     public bool HasCountryCode => !string.IsNullOrEmpty(ProxyCountryCode);
+    public ProfileNetworkMode NetworkMode { get; }
+    public string VpnBadgeText { get; }
+    public bool IsNetworkVpn => NetworkMode == ProfileNetworkMode.Vpn;
+    public bool IsNetworkProxy => NetworkMode == ProfileNetworkMode.Proxy;
+    public bool IsNetworkDirect => NetworkMode == ProfileNetworkMode.Direct;
     public string UserDataDir { get; }
     public DateTimeOffset CreatedAt { get; }
     public string CreatedAtDisplay { get; }

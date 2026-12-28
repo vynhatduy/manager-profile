@@ -89,7 +89,7 @@ public sealed class ProxyAutoAssignService : IProxyAutoAssignService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (profile.ProxyId.HasValue && !request.OverwriteExistingProxy)
+            if ((profile.ProxyId.HasValue || profile.NetworkMode == ProfileNetworkMode.Vpn) && !request.OverwriteExistingProxy)
             {
                 skippedAlreadyHasProxy++;
                 continue;
@@ -112,6 +112,8 @@ public sealed class ProxyAutoAssignService : IProxyAutoAssignService
             }
 
             profile.ProxyId = chosen.Id;
+            profile.NetworkMode = ProfileNetworkMode.Proxy;
+            profile.VpnProfileId = null;
             await _profileRepository.UpdateAsync(profile, cancellationToken).ConfigureAwait(false);
             usage[chosen.Id] = usage.TryGetValue(chosen.Id, out var newCount) ? newCount + 1 : 1;
             assignedCount++;

@@ -27,6 +27,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IBrowserDependencyService? _browserDependencyService;
     private readonly Func<string, Task<bool>>? _clipboardWriter;
     private readonly IProxyCheckerService? _proxyChecker;
+    private readonly IVpnProfileRepository? _vpnProfileRepository;
+    private readonly IVpnCheckerService? _vpnChecker;
+    private readonly ISingBoxEngineManager? _singBoxEngineManager;
     private readonly IProfileBulkTransferService? _bulkTransfer;
     private readonly IProfileCacheCleanerService? _cacheCleaner;
     private readonly IProxyAutoAssignService? _proxyAutoAssign;
@@ -42,6 +45,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly List<ProfileRowViewModel> _trashRows = [];
     private readonly Dictionary<Guid, Profile> _profilesById = [];
     private readonly Dictionary<Guid, ProxyServer> _proxiesById = [];
+    private readonly Dictionary<Guid, VpnProfile> _vpnsById = [];
     private WindowLayoutOptions _tilingOptions = new();
     private bool _updatingSelection;
     private bool _disposed;
@@ -82,7 +86,11 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         Func<string, string, Task<string?>>? bulkExportFilePicker = null,
         Func<Task<string?>>? cookieOpenFilePicker = null,
         Func<string, Task<string?>>? cookieSaveFilePicker = null,
-        Func<Task<string?>>? folderPicker = null)
+        Func<Task<string?>>? folderPicker = null,
+        IVpnProfileRepository? vpnProfileRepository = null,
+        IVpnCheckerService? vpnChecker = null,
+        ISingBoxEngineManager? singBoxEngineManager = null,
+        Action? navigateToVpnVaultAction = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -97,6 +105,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
         _proxyRepository = proxyRepository;
+        _vpnProfileRepository = vpnProfileRepository;
+        _vpnChecker = vpnChecker;
+        _singBoxEngineManager = singBoxEngineManager;
         _coreRepository = coreRepository;
         _extensionRepository = extensionRepository;
         _settingsRepository = settingsRepository;
@@ -151,7 +162,10 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 dispatchToUi: _dispatchToUi,
                 autoProfileConfigurator: autoProfileConfigurator,
                 browserDependencyService: browserDependencyService,
-                clipboardWriter: clipboardWriter);
+                clipboardWriter: clipboardWriter,
+                vpnProfileRepository: vpnProfileRepository,
+                vpnChecker: vpnChecker,
+                navigateToVpnVaultAction: navigateToVpnVaultAction);
         }
 
         if (autoProfileConfigurator is not null)
@@ -660,6 +674,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
             var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
             var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
+            var vpns = _vpnProfileRepository is not null
+                ? await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false)
+                : [];
             var extensions = await _extensionRepository.GetAllAsync().ConfigureAwait(false);
 
             var tagIdsByProfile = new Dictionary<Guid, IReadOnlyList<Guid>>();
@@ -704,6 +721,12 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 foreach (var pr in proxies)
                 {
                     _proxiesById[pr.Id] = pr;
+                }
+
+                _vpnsById.Clear();
+                foreach (var v in vpns)
+                {
+                    _vpnsById[v.Id] = v;
                 }
 
                 var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
@@ -1334,7 +1357,92 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             }
 
             ProxyServer? proxy = null;
-            if (profile.ProxyId.HasValue)
+            VpnProfile? vpnProfile = null;
+            if (profile.NetworkMode == ProfileNetworkMode.Vpn)
+            {
+                if (profile.VpnProfileId.HasValue && _vpnProfileRepository is not null)
+                {
+                    vpnProfile = await _vpnProfileRepository.GetByIdAsync(profile.VpnProfileId.Value).ConfigureAwait(false);
+                }
+
+                if (_singBoxEngineManager is not null)
+                {
+                    var sbStatus = await _singBoxEngineManager.GetStatusAsync().ConfigureAwait(false);
+                    if (!sbStatus.IsReady)
+                    {
+                        var sbCts = new CancellationTokenSource();
+                        var sbCompleted = 0;
+                        try
+                        {
+                            _dispatchToUi(() =>
+                            {
+                                if (Volatile.Read(ref sbCompleted) == 0)
+                                {
+                                    DependencyDownload.Begin("sing-box VPN Core", sbCts);
+                                }
+                            });
+
+                            var sbProgress = new Progress<VpnBinaryDownloadProgress>(p =>
+                                _dispatchToUi(() =>
+                                {
+                                    if (Volatile.Read(ref sbCompleted) != 0)
+                                    {
+                                        return;
+                                    }
+
+                                    var mappedStage = p.Stage switch
+                                    {
+                                        CoreDownloadStage.Downloading => BrowserDependencyStage.Downloading,
+                                        CoreDownloadStage.VerifyingChecksum => BrowserDependencyStage.VerifyingChecksum,
+                                        CoreDownloadStage.Extracting => BrowserDependencyStage.Extracting,
+                                        CoreDownloadStage.Completed => BrowserDependencyStage.Completed,
+                                        _ => BrowserDependencyStage.Downloading,
+                                    };
+                                    DependencyDownload.ReportProgress(new BrowserDependencyProgress(
+                                        row.EngineType,
+                                        mappedStage,
+                                        p.BytesReceived,
+                                        p.TotalBytes,
+                                        p.Percent,
+                                        p.Message));
+                                }));
+
+                            var sbInstall = await _singBoxEngineManager
+                                .EnsureInstalledAsync(sbProgress, sbCts.Token)
+                                .ConfigureAwait(false);
+                            if (!sbInstall.Success)
+                            {
+                                _dispatchToUi(() =>
+                                {
+                                    row.Status = sbInstall.WasCancelled ? ProfileStatus.Stopped : ProfileStatus.Error;
+                                    row.RamBytes = 0L;
+                                    if (sbInstall.WasCancelled)
+                                    {
+                                        FeedbackMessage = sbInstall.Message;
+                                    }
+                                    else
+                                    {
+                                        ShowLaunchError("Không tải được sing-box VPN Core", sbInstall.Message);
+                                    }
+
+                                    RecalculateCounts();
+                                });
+                                return;
+                            }
+                        }
+                        finally
+                        {
+                            Interlocked.Exchange(ref sbCompleted, 1);
+                            _dispatchToUi(() =>
+                            {
+                                DependencyDownload.Close(ownsCts: false);
+                                sbCts.Dispose();
+                            });
+                        }
+                    }
+                }
+            }
+            else if (profile.ProxyId.HasValue)
             {
                 proxy = await _proxyRepository.GetByIdAsync(profile.ProxyId.Value).ConfigureAwait(false);
             }
@@ -1353,6 +1461,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                 Profile = profile,
                 BrowserCore = core,
                 Proxy = proxy,
+                VpnProfile = vpnProfile,
                 DisableBraveShieldsAndRewards = disableBraveShields,
             }).ConfigureAwait(false);
 
@@ -2112,13 +2221,36 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         var proxyDisplay = "Trực tiếp";
         var countryCode = string.Empty;
         var hasProxyRotateUrl = false;
-        if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy))
+        var effectiveMode = profile.NetworkMode;
+        string? vpnBadgeText = null;
+
+        if (effectiveMode == ProfileNetworkMode.Vpn)
         {
-            proxyDisplay = proxy.ProxyType == ProxyType.Direct
-                ? "Trực tiếp"
-                : $"{proxy.Host}:{proxy.Port}";
+            if (profile.VpnProfileId.HasValue && _vpnsById.TryGetValue(profile.VpnProfileId.Value, out var vpn))
+            {
+                var proto = VpnRowViewModel.FormatProtocolBadge(vpn.Protocol);
+                var cc = string.IsNullOrWhiteSpace(vpn.CountryCode) ? string.Empty : $" - {vpn.CountryCode.ToUpperInvariant()}";
+                vpnBadgeText = $"VPN {proto}{cc}";
+                proxyDisplay = vpn.Name;
+                countryCode = string.Empty;
+            }
+            else
+            {
+                vpnBadgeText = "VPN";
+                proxyDisplay = "Chưa gắn VPN";
+            }
+        }
+        else if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy) &&
+                 proxy.ProxyType != ProxyType.Direct)
+        {
+            effectiveMode = ProfileNetworkMode.Proxy;
+            proxyDisplay = $"{proxy.Host}:{proxy.Port}";
             countryCode = proxy.CountryCode ?? string.Empty;
-            hasProxyRotateUrl = proxy.ProxyType != ProxyType.Direct && !string.IsNullOrWhiteSpace(proxy.RotateIpUrl);
+            hasProxyRotateUrl = !string.IsNullOrWhiteSpace(proxy.RotateIpUrl);
+        }
+        else
+        {
+            effectiveMode = ProfileNetworkMode.Direct;
         }
 
         var isTrashed = profile.DeletedAtUtc.HasValue;
@@ -2162,7 +2294,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
             permanentDeleteAction: RequestPermanentDeleteSingle,
             cleanCacheAction: _cacheCleaner is not null ? CleanProfileCacheAsync : null,
             importCookieAction: ImportProfileCookiesAsync,
-            exportCookieAction: ExportProfileCookiesAsync)
+            exportCookieAction: ExportProfileCookiesAsync,
+            networkMode: effectiveMode,
+            vpnBadgeText: vpnBadgeText)
         {
             IsSelected = !isTrashed && prevSelected.Contains(profile.Id),
             IsOverMemoryLimit = overLimit,

@@ -436,10 +436,30 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Proxy &amp; Quốc gia" Width="152" SortMemberPath="ProxyDisplay">
+                            <DataGridTemplateColumn Header="Mạng" Width="172" SortMemberPath="ProxyDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
+                                            <Border IsVisible="{Binding IsNetworkVpn}"
+                                                    Background="{DynamicResource TealBgBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding VpnBadgeText}"
+                                                           FontSize="10"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TealBrush}" />
+                                            </Border>
+                                            <Border IsVisible="{Binding IsNetworkProxy}"
+                                                    Background="{DynamicResource BadgeBgBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="Proxy"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentBrush}" />
+                                            </Border>
                                             <Border IsVisible="{Binding HasCountryCode}"
                                                     Background="{DynamicResource BadgeBgBrush}"
                                                     CornerRadius="4"

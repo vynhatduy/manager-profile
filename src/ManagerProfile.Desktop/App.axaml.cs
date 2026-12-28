@@ -31,6 +31,7 @@ public partial class App : Application
         {
             var services = new AppServices();
             MainWindow? mainWindow = null;
+            MainWindowViewModel? viewModel = null;
             var dashboard = new ProfilesDashboardViewModel(
                 services.Profiles,
                 services.Groups,
@@ -104,7 +105,11 @@ public partial class App : Application
                         new FilePickerFileType("JSON Cookies (*.json)") { Patterns = ["*.json"] },
                         new FilePickerFileType("Netscape Cookies (*.txt)") { Patterns = ["*.txt"] },
                     ]),
-                folderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục xuất Cookie hàng loạt"));
+                folderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục xuất Cookie hàng loạt"),
+                vpnProfileRepository: services.VpnProfiles,
+                vpnChecker: services.VpnChecker,
+                singBoxEngineManager: services.SingBoxEngineManager,
+                navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab());
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -112,7 +117,17 @@ public partial class App : Application
                 services.Profiles,
                 services.ProxyChecker,
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
-                proxyAutoAssign: services.ProxyAutoAssign);
+                proxyAutoAssign: services.ProxyAutoAssign,
+                vpnRepository: services.VpnProfiles,
+                vpnChecker: services.VpnChecker,
+                vpnParser: services.VpnConfigParser,
+                vpnConfigFilePicker: () => PickFileAsync(
+                    mainWindow,
+                    "Chọn file cấu hình WireGuard (.conf)",
+                    [
+                        new FilePickerFileType("WireGuard Config (*.conf)") { Patterns = ["*.conf"] },
+                        new FilePickerFileType("All Files (*.*)") { Patterns = ["*.*"] },
+                    ]));
 
             var extensionsVm = new ExtensionsViewModel(
                 services.Extensions,
@@ -144,7 +159,6 @@ public partial class App : Application
                     return true;
                 });
 
-            MainWindowViewModel? viewModel = null;
             var settingsVm = new SettingsViewModel(
                 services.AppSettings,
                 services.ProfileStorageOptions.ProfilesRootDirectory,

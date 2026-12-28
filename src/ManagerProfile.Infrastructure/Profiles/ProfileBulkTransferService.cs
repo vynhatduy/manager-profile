@@ -517,6 +517,7 @@ public sealed class ProfileBulkTransferService : IProfileBulkTransferService
                     Id = profileId,
                     Name = row.Name.Trim(),
                     GroupId = groupId,
+                    NetworkMode = assignedProxy is not null ? ProfileNetworkMode.Proxy : ProfileNetworkMode.Direct,
                     ProxyId = assignedProxy?.Id,
                     BrowserCoreId = core?.Id,
                     BrowserEngine = engine,

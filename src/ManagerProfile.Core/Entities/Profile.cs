@@ -7,7 +7,9 @@ public sealed class Profile
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
     public Guid? GroupId { get; set; }
+    public ProfileNetworkMode NetworkMode { get; set; } = ProfileNetworkMode.Direct;
     public Guid? ProxyId { get; set; }
+    public Guid? VpnProfileId { get; set; }
     public Guid? BrowserCoreId { get; set; }
     public BrowserEngineType BrowserEngine { get; set; } = BrowserEngineType.Chrome;
     public string UserDataDir { get; set; } = string.Empty;

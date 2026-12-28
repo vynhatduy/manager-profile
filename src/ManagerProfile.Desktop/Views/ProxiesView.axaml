@@ -1,8 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:controls="using:ManagerProfile.Desktop.Controls"
+             xmlns:controls="using:ManagerProfile.Desktop.Controls"
              xmlns:vm="using:ManagerProfile.Desktop.ViewModels"
-             xmlns:conv="using:ManagerProfile.Desktop.Converters"
              x:Class="ManagerProfile.Desktop.Views.ProxiesView"
              x:DataType="vm:ProxiesViewModel">
     <UserControl.Styles>
@@ -24,343 +23,668 @@
         <Style Selector="Border.proxy-status.offline">
             <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
         </Style>
+        <Style Selector="Button.tab-link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.tab-link.active">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TabIndicatorBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="20,16" RowSpacing="12">
-        <!-- Summary Strip -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
-            <Border Grid.Column="0" Classes="kpi-card">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="Tổng số Proxy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="{Binding TotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+    <Grid RowDefinitions="Auto,*" Margin="20,12,20,16" RowSpacing="12">
+        <!-- 2 Underline Tabs: Kho Proxy | Kho VPN -->
+        <Border Grid.Row="0"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <Button Classes="tab-link"
+                        Classes.active="{Binding IsProxiesTabActive}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="{x:Static vm:ProxyVaultTab.Proxies}"
+                        Content="Kho Proxy" />
+                <Button Classes="tab-link"
+                        Classes.active="{Binding IsVpnsTabActive}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="{x:Static vm:ProxyVaultTab.Vpns}"
+                        Content="Kho VPN" />
+            </StackPanel>
+        </Border>
+
+        <!-- TAB 1: KHO PROXY -->
+        <Grid Grid.Row="1"
+              IsVisible="{Binding IsProxiesTabActive}"
+              RowDefinitions="Auto,Auto,Auto,Auto,*,Auto"
+              RowSpacing="12">
+            <!-- Summary Strip -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                <Border Grid.Column="0" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Tổng số Proxy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding TotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Hoạt động" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding OnlineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Không hoạt động" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding OfflineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Chưa kiểm tra" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding UnknownCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Bulk Import Panel -->
+            <Border Grid.Row="1" Classes="kpi-card">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0"
+                                   Text="Nhập hàng loạt — mỗi dòng một Proxy: IP:Port hoặc IP:Port:Tài khoản:Mật khẩu (cũng nhận type://ip:port:user:pass hoặc type://user:pass@ip:port)"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="1"
+                                Command="{Binding ImportBulkCommand}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                CornerRadius="10"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Background="{DynamicResource AccentBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}"
+                                ToolTip.Tip="Nhập nhiều proxy cùng lúc — Local Proxy Bridge sẽ tự xác thực ngầm không popup">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="12" Height="12"
+                                          VerticalAlignment="Center"
+                                          Data="{x:Static vm:AppIconCatalog.Plus}"
+                                          Foreground="{DynamicResource AccentForegroundBrush}" />
+                                <TextBlock Text="Nhập Proxy" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <TextBox Text="{Binding BulkImportText}"
+                             AcceptsReturn="True"
+                             MinHeight="72"
+                             VerticalContentAlignment="Top"
+                             Padding="12,8"
+                             Watermark="socks5://1.2.3.4:1080:user:pass&#10;http://user:pass@5.6.7.8:8080"
+                             FontSize="12" />
+                    <TextBlock Text="{Binding ImportErrorDetails}"
+                               IsVisible="{Binding ImportErrorDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Foreground="{DynamicResource DangerBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
-            <Border Grid.Column="1" Classes="kpi-card">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="Hoạt động" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="{Binding OnlineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+
+            <!-- Actions & Quick Assign Bar -->
+            <Border Grid.Row="2" Classes="kpi-card">
+                <StackPanel Spacing="8">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Command="{Binding CheckAllCommand}"
+                                IsEnabled="{Binding !IsCheckingBatch}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,8,0"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Background="{DynamicResource SuccessBgBrush}"
+                                Foreground="{DynamicResource SuccessBrush}"
+                                ToolTip.Tip="Kiểm tra sống/chết, độ trễ (ms) và GeoIP cho toàn bộ kho Proxy">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <controls:AppIcon Width="13" Height="13"
+                                          VerticalAlignment="Center"
+                                          Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
+                                          Foreground="{DynamicResource SuccessBrush}" />
+                                <TextBlock Text="Kiểm tra tất cả" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Content="Kiểm tra proxy đã chọn"
+                                Command="{Binding CheckSelectedCommand}"
+                                IsEnabled="{Binding !IsCheckingBatch}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,12,0"
+                                CornerRadius="10"
+                                FontSize="12" />
+                        <ComboBox ItemsSource="{Binding TargetGroups}"
+                                  SelectedItem="{Binding SelectedTargetGroup}"
+                                  PlaceholderText="Nhóm đích"
+                                  MinWidth="150"
+                                  Margin="0,0,8,0"
+                                  FontSize="12" />
+                        <ComboBox ItemsSource="{Binding AssignModes}"
+                                  SelectedItem="{Binding SelectedAssignMode}"
+                                  MinWidth="175"
+                                  Margin="0,0,8,0"
+                                  FontSize="12" />
+                        <Button Content="Gán vào nhóm"
+                                Command="{Binding AssignSelectedToGroupCommand}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,10,0"
+                                CornerRadius="10"
+                                FontSize="12" />
+                        <ComboBox ItemsSource="{Binding AutoAssignStrategies}"
+                                  SelectedItem="{Binding SelectedAutoAssignStrategy}"
+                                  IsVisible="{Binding HasAutoAssignService}"
+                                  MinWidth="170"
+                                  Margin="0,0,8,0"
+                                  FontSize="12" />
+                        <Button Content="Gắn Proxy tự động"
+                                Command="{Binding AutoAssignCommand}"
+                                IsVisible="{Binding HasAutoAssignService}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,10,0"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Background="{DynamicResource AccentBgBrush}"
+                                Foreground="{DynamicResource AccentBrush}"
+                                FontWeight="SemiBold"
+                                ToolTip.Tip="Tự động gắn Proxy Online cho các hồ sơ chưa có Proxy" />
+                        <Button Command="{Binding DeleteSelectedCommand}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,8,0"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Background="{DynamicResource DangerBgBrush}"
+                                Foreground="{DynamicResource DangerBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <controls:AppIcon Width="12" Height="12"
+                                          VerticalAlignment="Center"
+                                          Data="{x:Static vm:AppIconCatalog.Trash}"
+                                          Foreground="{DynamicResource DangerBrush}" />
+                                <TextBlock Text="Xóa đã chọn" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding LoadCommand}"
+                                MinHeight="36"
+                                Padding="10,6"
+                                CornerRadius="10"
+                                ToolTip.Tip="Làm mới kho Proxy">
+                            <controls:AppIcon Width="13" Height="13"
+                                      Data="{x:Static vm:AppIconCatalog.Refresh}" />
+                        </Button>
+                    </WrapPanel>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsCheckingBatch}" ColumnSpacing="10">
+                        <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding CheckProgressPercent}" Height="8" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding CheckProgressText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Grid>
                 </StackPanel>
             </Border>
-            <Border Grid.Column="2" Classes="kpi-card">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="Không hoạt động" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="{Binding OfflineCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
+
+            <!-- Rotating Proxy Link Editor -->
+            <Border Grid.Row="3" Classes="kpi-card">
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SelectedProxyLabel}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding EditRotateIpUrl}"
+                                 IsEnabled="{Binding HasSelectedProxy}"
+                                 MinHeight="36"
+                                 VerticalContentAlignment="Center"
+                                 CornerRadius="10"
+                                 Watermark="https://api.provider.com/rotate?key=..."
+                                 FontSize="12" />
+                        <Button Grid.Column="2"
+                                Content="Lưu Link đổi IP"
+                                Command="{Binding SaveRotateIpUrlCommand}"
+                                IsEnabled="{Binding CanSaveRotateUrl}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Background="{DynamicResource AccentBgBrush}"
+                                Foreground="{DynamicResource AccentBrush}"
+                                FontWeight="SemiBold" />
+                    </Grid>
+                    <TextBlock Text="{Binding EditRotateIpUrlError}"
+                               IsVisible="{Binding HasEditRotateIpUrlError}"
+                               Foreground="{DynamicResource DangerBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
-            <Border Grid.Column="3" Classes="kpi-card">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="Chưa kiểm tra" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Text="{Binding UnknownCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
-                </StackPanel>
+
+            <!-- Proxy DataGrid + Empty State -->
+            <Border Grid.Row="4"
+                    Background="{DynamicResource CardBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    ClipToBounds="True">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Proxies}"
+                              SelectedItem="{Binding SelectedProxy, Mode=TwoWay}"
+                              AutoGenerateColumns="False"
+                              GridLinesVisibility="Horizontal"
+                              HeadersVisibility="Column"
+                              CanUserResizeColumns="True"
+                              RowHeight="42"
+                              BorderThickness="0"
+                              Background="Transparent">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="44" CanUserResize="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Loại" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding ProxyTypeLabel}" Margin="8,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Host:Port" Width="1.6*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding Endpoint}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Xác thực" Width="80">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding AuthSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Trạng thái" Width="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <Border Classes="proxy-status"
+                                                Classes.online="{Binding IsOnline}"
+                                                Classes.offline="{Binding IsOffline}"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Margin="8,0">
+                                            <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Độ trễ" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding LatencyDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Quốc gia / Múi giờ" Width="1.4*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding LocationSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="IP thoát" Width="120">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding ExitIp}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Hồ sơ" Width="70">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Đổi IP" Width="106" CanUserResize="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                        <Button Command="{Binding RotateIpCommand}"
+                                                IsEnabled="{Binding CanRotate}"
+                                                MinHeight="30"
+                                                Padding="10,4"
+                                                CornerRadius="8"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                FontSize="11"
+                                                ToolTip.Tip="Gửi yêu cầu đổi IP và tự động kiểm tra lại GeoIP mới nhất">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <controls:AppIcon Width="11" Height="11" Data="{x:Static vm:AppIconCatalog.Refresh}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Đổi IP" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border IsVisible="{Binding HasNoProxies}"
+                            Background="{DynamicResource CardBrush}"
+                            Padding="28">
+                        <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                            <controls:AppIcon Width="26" Height="26"
+                                      Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
+                                      Foreground="{DynamicResource AccentBrush}" />
+                            <TextBlock Text="Kho Proxy đang trống" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Dán danh sách HTTP / HTTPS / SOCKS5 vào ô nhập hàng loạt phía trên để nhập nhanh. Local Proxy Bridge sẽ tự động xác thực ngầm cho trình duyệt."
+                                       FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Border>
+
+            <TextBlock Grid.Row="5" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
         </Grid>
 
-        <!-- Bulk Import Panel -->
-        <Border Grid.Row="1" Classes="kpi-card">
-            <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0"
-                               Text="Nhập hàng loạt — mỗi dòng một Proxy: IP:Port hoặc IP:Port:Tài khoản:Mật khẩu (cũng nhận type://ip:port:user:pass hoặc type://user:pass@ip:port)"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <Button Grid.Column="1"
-                            Command="{Binding ImportBulkCommand}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            CornerRadius="10"
-                            FontSize="12"
-                            FontWeight="SemiBold"
-                            Background="{DynamicResource AccentBrush}"
-                            Foreground="{DynamicResource AccentForegroundBrush}"
-                            ToolTip.Tip="Nhập nhiều proxy cùng lúc — Local Proxy Bridge sẽ tự xác thực ngầm không popup">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <controls:AppIcon Width="12" Height="12"
-                                      VerticalAlignment="Center"
-                                      Data="{x:Static vm:AppIconCatalog.Plus}"
-                                      Foreground="{DynamicResource AccentForegroundBrush}" />
-                            <TextBlock Text="Nhập Proxy" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
-                <TextBox Text="{Binding BulkImportText}"
-                         AcceptsReturn="True"
-                         MinHeight="72"
-                         VerticalContentAlignment="Top"
-                         Padding="12,8"
-                         Watermark="socks5://1.2.3.4:1080:user:pass&#10;http://user:pass@5.6.7.8:8080"
-                         FontSize="12" />
-                <TextBlock Text="{Binding ImportErrorDetails}"
-                           IsVisible="{Binding ImportErrorDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                           Foreground="{DynamicResource DangerBrush}"
-                           FontSize="11"
-                           TextWrapping="Wrap" />
-            </StackPanel>
-        </Border>
+        <!-- TAB 2: KHO VPN -->
+        <Grid Grid.Row="1"
+              IsVisible="{Binding IsVpnsTabActive}"
+              RowDefinitions="Auto,Auto,Auto,*,Auto"
+              RowSpacing="12">
+            <!-- VPN KPI Summary Strip -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                <Border Grid.Column="0" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Tổng số VPN" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding VpnTotalCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Live" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding VpnLiveCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Dead" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding VpnDeadCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" Classes="kpi-card">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Chưa kiểm tra" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding VpnUnknownCount}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
 
-        <!-- Actions & Quick Assign Bar -->
-        <Border Grid.Row="2" Classes="kpi-card">
-            <StackPanel Spacing="8">
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Command="{Binding CheckAllCommand}"
-                            IsEnabled="{Binding !IsCheckingBatch}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            Margin="0,0,8,0"
-                            CornerRadius="10"
-                            FontSize="12"
-                            Background="{DynamicResource SuccessBgBrush}"
-                            Foreground="{DynamicResource SuccessBrush}"
-                            ToolTip.Tip="Kiểm tra sống/chết, độ trễ (ms) và GeoIP cho toàn bộ kho Proxy">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <controls:AppIcon Width="13" Height="13"
-                                      VerticalAlignment="Center"
-                                      Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
-                                      Foreground="{DynamicResource SuccessBrush}" />
-                            <TextBlock Text="Kiểm tra tất cả" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                        </StackPanel>
-                    </Button>
-                    <Button Content="Kiểm tra proxy đã chọn"
-                            Command="{Binding CheckSelectedCommand}"
-                            IsEnabled="{Binding !IsCheckingBatch}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            Margin="0,0,12,0"
-                            CornerRadius="10"
-                            FontSize="12" />
-                    <ComboBox ItemsSource="{Binding TargetGroups}"
-                              SelectedItem="{Binding SelectedTargetGroup}"
-                              PlaceholderText="Nhóm đích"
-                              MinWidth="150"
-                              Margin="0,0,8,0"
-                              FontSize="12" />
-                    <ComboBox ItemsSource="{Binding AssignModes}"
-                              SelectedItem="{Binding SelectedAssignMode}"
-                              MinWidth="175"
-                              Margin="0,0,8,0"
-                              FontSize="12" />
-                    <Button Content="Gán vào nhóm"
-                            Command="{Binding AssignSelectedToGroupCommand}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            Margin="0,0,10,0"
-                            CornerRadius="10"
-                            FontSize="12" />
-                    <ComboBox ItemsSource="{Binding AutoAssignStrategies}"
-                              SelectedItem="{Binding SelectedAutoAssignStrategy}"
-                              IsVisible="{Binding HasAutoAssignService}"
-                              MinWidth="170"
-                              Margin="0,0,8,0"
-                              FontSize="12" />
-                    <Button Content="Gắn Proxy tự động"
-                            Command="{Binding AutoAssignCommand}"
-                            IsVisible="{Binding HasAutoAssignService}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            Margin="0,0,10,0"
-                            CornerRadius="10"
-                            FontSize="12"
-                            Background="{DynamicResource AccentBgBrush}"
-                            Foreground="{DynamicResource AccentBrush}"
-                            FontWeight="SemiBold"
-                            ToolTip.Tip="Tự động gắn Proxy Online cho các hồ sơ chưa có Proxy" />
-                    <Button Command="{Binding DeleteSelectedCommand}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            Margin="0,0,8,0"
-                            CornerRadius="10"
-                            FontSize="12"
-                            Background="{DynamicResource DangerBgBrush}"
-                            Foreground="{DynamicResource DangerBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <controls:AppIcon Width="12" Height="12"
-                                      VerticalAlignment="Center"
-                                      Data="{x:Static vm:AppIconCatalog.Trash}"
-                                      Foreground="{DynamicResource DangerBrush}" />
-                            <TextBlock Text="Xóa đã chọn" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                        </StackPanel>
-                    </Button>
-                    <Button Command="{Binding LoadCommand}"
-                            MinHeight="36"
-                            Padding="10,6"
-                            CornerRadius="10"
-                            ToolTip.Tip="Làm mới kho Proxy">
-                        <controls:AppIcon Width="13" Height="13"
-                                  Data="{x:Static vm:AppIconCatalog.Refresh}" />
-                    </Button>
-                </WrapPanel>
-                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsCheckingBatch}" ColumnSpacing="10">
-                    <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding CheckProgressPercent}" Height="8" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding CheckProgressText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                </Grid>
-            </StackPanel>
-        </Border>
-
-        <!-- Rotating Proxy Link Editor -->
-        <Border Grid.Row="3" Classes="kpi-card">
-            <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                    <TextBlock Grid.Column="0"
-                               Text="{Binding SelectedProxyLabel}"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               VerticalAlignment="Center" />
-                    <TextBox Grid.Column="1"
-                             Text="{Binding EditRotateIpUrl}"
-                             IsEnabled="{Binding HasSelectedProxy}"
-                             MinHeight="36"
-                             VerticalContentAlignment="Center"
-                             CornerRadius="10"
-                             Watermark="https://api.provider.com/rotate?key=..."
-                             FontSize="12" />
-                    <Button Grid.Column="2"
-                            Content="Lưu Link đổi IP"
-                            Command="{Binding SaveRotateIpUrlCommand}"
-                            IsEnabled="{Binding CanSaveRotateUrl}"
-                            MinHeight="36"
-                            Padding="14,6"
-                            CornerRadius="10"
-                            FontSize="12"
-                            Background="{DynamicResource AccentBgBrush}"
-                            Foreground="{DynamicResource AccentBrush}"
-                            FontWeight="SemiBold" />
-                </Grid>
-                <TextBlock Text="{Binding EditRotateIpUrlError}"
-                           IsVisible="{Binding HasEditRotateIpUrlError}"
-                           Foreground="{DynamicResource DangerBrush}"
-                           FontSize="11"
-                           TextWrapping="Wrap" />
-            </StackPanel>
-        </Border>
-
-        <!-- Proxy DataGrid + Empty State -->
-        <Border Grid.Row="4"
-                Background="{DynamicResource CardBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                ClipToBounds="True">
-            <Grid>
-            <DataGrid ItemsSource="{Binding Proxies}"
-                      SelectedItem="{Binding SelectedProxy, Mode=TwoWay}"
-                      AutoGenerateColumns="False"
-                      GridLinesVisibility="Horizontal"
-                      HeadersVisibility="Column"
-                      CanUserResizeColumns="True"
-                      RowHeight="42"
-                      BorderThickness="0"
-                      Background="Transparent">
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="" Width="44" CanUserResize="False">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Loại" Width="90">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding ProxyTypeLabel}" Margin="8,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Host:Port" Width="1.6*">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding Endpoint}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Xác thực" Width="80">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding AuthSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Trạng thái" Width="130">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <Border Classes="proxy-status"
-                                        Classes.online="{Binding IsOnline}"
-                                        Classes.offline="{Binding IsOffline}"
-                                        HorizontalAlignment="Left"
-                                        VerticalAlignment="Center"
-                                        Margin="8,0">
-                                    <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap" />
-                                </Border>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Độ trễ" Width="90">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding LatencyDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Quốc gia / Múi giờ" Width="1.4*">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding LocationSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="IP thoát" Width="120">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding ExitIp}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Hồ sơ" Width="70">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Đổi IP" Width="106" CanUserResize="False">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
-                                <Button Command="{Binding RotateIpCommand}"
-                                        IsEnabled="{Binding CanRotate}"
-                                        MinHeight="30"
-                                        Padding="10,4"
-                                        CornerRadius="8"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontSize="11"
-                                        ToolTip.Tip="Gửi yêu cầu đổi IP và tự động kiểm tra lại GeoIP mới nhất">
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <controls:AppIcon Width="11" Height="11" Data="{x:Static vm:AppIconCatalog.Refresh}" VerticalAlignment="Center" />
-                                        <TextBlock Text="Đổi IP" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                </DataGrid.Columns>
-            </DataGrid>
-            <Border IsVisible="{Binding HasNoProxies}"
-                    Background="{DynamicResource CardBrush}"
-                    Padding="28">
-                <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-                    <controls:AppIcon Width="26" Height="26"
-                              Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
-                              Foreground="{DynamicResource AccentBrush}" />
-                    <TextBlock Text="Kho Proxy đang trống" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Dán danh sách HTTP / HTTPS / SOCKS5 vào ô nhập hàng loạt phía trên để nhập nhanh. Local Proxy Bridge sẽ tự động xác thực ngầm cho trình duyệt."
-                               FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- VPN Actions Bar -->
+            <Border Grid.Row="1" Classes="kpi-card">
+                <StackPanel Spacing="8">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Command="{Binding OpenAddVpnCommand}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,8,0"
+                                CornerRadius="10"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Background="{DynamicResource AccentBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:AppIcon Width="12" Height="12" VerticalAlignment="Center"
+                                                  Data="{x:Static vm:AppIconCatalog.Plus}"
+                                                  Foreground="{DynamicResource AccentForegroundBrush}" />
+                                <TextBlock Text="Thêm VPN" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding CheckAllVpnsCommand}"
+                                IsEnabled="{Binding !IsCheckingVpnBatch}"
+                                MinHeight="36"
+                                Padding="14,6"
+                                Margin="0,0,8,0"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Background="{DynamicResource SuccessBgBrush}"
+                                Foreground="{DynamicResource SuccessBrush}"
+                                ToolTip.Tip="Bật tunnel userspace sing-box tạm để kiểm tra Live và GeoIP cho từng VPN">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <controls:AppIcon Width="13" Height="13" VerticalAlignment="Center"
+                                                  Data="{x:Static vm:AppIconCatalog.ShieldPulse}"
+                                                  Foreground="{DynamicResource SuccessBrush}" />
+                                <TextBlock Text="Check Live hàng loạt" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding LoadVpnsCommand}"
+                                MinHeight="36"
+                                Padding="10,6"
+                                CornerRadius="10"
+                                ToolTip.Tip="Làm mới Kho VPN">
+                            <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" />
+                        </Button>
+                    </WrapPanel>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsCheckingVpnBatch}" ColumnSpacing="10">
+                        <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding VpnCheckProgressPercent}" Height="8" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding VpnCheckProgressText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Grid>
                 </StackPanel>
             </Border>
-            </Grid>
-        </Border>
 
-        <TextBlock Grid.Row="5" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <!-- VPN Add / Edit Card -->
+            <Border Grid.Row="2"
+                    Classes="kpi-card"
+                    IsVisible="{Binding IsVpnEditorOpen}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding VpnEditorTitle}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Button Grid.Column="1"
+                                Command="{Binding PickWireGuardConfFileCommand}"
+                                MinHeight="34"
+                                Padding="12,5"
+                                CornerRadius="8"
+                                FontSize="12"
+                                Background="{DynamicResource AccentBgBrush}"
+                                Foreground="{DynamicResource AccentBrush}"
+                                FontWeight="SemiBold">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <controls:AppIcon Width="12" Height="12" VerticalAlignment="Center"
+                                                  Data="{x:Static vm:AppIconCatalog.ImportFile}"
+                                                  Foreground="{DynamicResource AccentBrush}" />
+                                <TextBlock Text="Chọn file .conf..." VerticalAlignment="Center" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2"
+                                Command="{Binding CancelVpnEditorCommand}"
+                                Width="32" Height="32" Padding="0" CornerRadius="8"
+                                Background="Transparent" ToolTip.Tip="Đóng">
+                            <controls:AppIcon Width="13" Height="13"
+                                              Data="{x:Static vm:AppIconCatalog.CloseX}"
+                                              Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding VpnNameInput}"
+                                 Watermark="Tên cấu hình (tùy chọn khi nhập hàng loạt)"
+                                 FontSize="12" />
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding VpnNotesInput}"
+                                 Watermark="Ghi chú (tùy chọn)"
+                                 FontSize="12" />
+                    </Grid>
+
+                    <TextBox Text="{Binding VpnRawInput}"
+                             AcceptsReturn="True"
+                             MinHeight="110"
+                             MaxHeight="200"
+                             VerticalContentAlignment="Top"
+                             Padding="12,8"
+                             Watermark="Dán nội dung WireGuard (.conf) hoặc nhiều dòng liên kết:&#10;vless://uuid@host:443?security=reality&amp;pbk=...&amp;sni=...#Ten-Node&#10;vmess://eyJ...&#10;trojan://pass@host:443?sni=...#Trojan-SG&#10;ss://base64(method:pass)@host:8388#SS-JP"
+                             FontSize="12" />
+
+                    <TextBlock Text="{Binding VpnImportErrorDetails}"
+                               IsVisible="{Binding VpnImportErrorDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Foreground="{DynamicResource DangerBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="Hủy"
+                                Command="{Binding CancelVpnEditorCommand}"
+                                MinHeight="34" Padding="14,5" CornerRadius="8" FontSize="12" />
+                        <Button Content="Lưu / Nhập VPN"
+                                Command="{Binding SaveOrImportVpnCommand}"
+                                MinHeight="34" Padding="16,5" CornerRadius="8" FontSize="12" FontWeight="SemiBold"
+                                Background="{DynamicResource AccentBrush}"
+                                Foreground="{DynamicResource AccentForegroundBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- VPN DataGrid + Empty State -->
+            <Border Grid.Row="3"
+                    Background="{DynamicResource CardBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    ClipToBounds="True">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Vpns}"
+                              AutoGenerateColumns="False"
+                              GridLinesVisibility="Horizontal"
+                              HeadersVisibility="Column"
+                              CanUserResizeColumns="True"
+                              RowHeight="44"
+                              BorderThickness="0"
+                              Background="Transparent"
+                              IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Tên" Width="1.5*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <StackPanel VerticalAlignment="Center" Margin="10,0" Spacing="1">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                <Run Text="{Binding UsageCount}" /><Run Text=" hồ sơ dùng" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Giao thức" Width="92">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <Border Background="{DynamicResource TealBgBrush}"
+                                                CornerRadius="6"
+                                                Padding="7,2"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Margin="8,0">
+                                            <TextBlock Text="{Binding ProtocolBadge}"
+                                                       FontSize="10"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource TealBrush}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Máy chủ" Width="1.5*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <TextBlock Text="{Binding Endpoint}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="IP &amp; Quốc gia" Width="1.4*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <TextBlock Text="{Binding IpAndCountrySummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Độ trễ" Width="88">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <TextBlock Text="{Binding LatencyDisplay}" Margin="8,0" VerticalAlignment="Center" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Trạng thái" Width="118">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <Border Classes="proxy-status"
+                                                Classes.online="{Binding IsLive}"
+                                                Classes.offline="{Binding IsDead}"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Margin="8,0">
+                                            <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Thao tác" Width="210" CanUserResize="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VpnRowViewModel">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Button Content="Check Live"
+                                                    Command="{Binding CheckLiveCommand}"
+                                                    MinHeight="30" Padding="9,3" CornerRadius="7" FontSize="11"
+                                                    Background="{DynamicResource SuccessBgBrush}"
+                                                    Foreground="{DynamicResource SuccessBrush}" />
+                                            <Button Content="Sửa"
+                                                    Command="{Binding EditCommand}"
+                                                    MinHeight="30" Padding="9,3" CornerRadius="7" FontSize="11" />
+                                            <Button Content="Xóa"
+                                                    Command="{Binding DeleteCommand}"
+                                                    MinHeight="30" Padding="9,3" CornerRadius="7" FontSize="11"
+                                                    Background="{DynamicResource DangerBgBrush}"
+                                                    Foreground="{DynamicResource DangerBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border IsVisible="{Binding HasNoVpns}"
+                            Background="{DynamicResource CardBrush}"
+                            Padding="28">
+                        <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460">
+                            <controls:AppIcon Width="26" Height="26"
+                                              Data="{x:Static vm:AppIconCatalog.Lock}"
+                                              Foreground="{DynamicResource TealBrush}" />
+                            <TextBlock Text="Kho VPN đang trống" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Bấm '+ Thêm VPN' để nạp file WireGuard (.conf) hoặc dán nhiều liên kết vless://, vmess://, trojan://, ss://. Mỗi hồ sơ chạy VPN sẽ mở 1 tunnel sing-box userspace cô lập riêng, không cần quyền Root/Admin."
+                                       FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <TextBlock Grid.Row="4" Text="{Binding VpnFeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Grid>
     </Grid>
 </UserControl>

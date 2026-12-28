@@ -55,8 +55,8 @@ Mọi response lỗi trả về `Content-Type: application/json; charset=utf-8` 
 | `409 Conflict` | Xung đột trạng thái (đang chạy khi xóa không có `?force=true`, đổi `browser_engine` khi đang chạy, start khi đã chạy, thao tác app/input/screenshot khi chưa chạy, lỗi cài app). | `profile_running`, `profile_already_running`, `phone_running`, `phone_already_running`, `phone_not_running`, `phone_not_started`, `install_failed` |
 | `500 Internal Server Error` | Lỗi không mong đợi hoặc trình duyệt thoát sớm/không khởi chạy được. | `internal_error`, `browser_launch_failed` |
 | `501 Not Implemented` | Provider Cloud Phone chưa hỗ trợ thao tác (ví dụ 4 slot Giai đoạn 2 hoặc chạy iOS trên `RedroidDocker`). | `provider_not_supported` |
-| `502 Bad Gateway` | Proxy Kill-Switch chặn mở trình duyệt do proxy chết/timeout/sai xác thực, hoặc gọi đổi IP proxy thất bại. | `proxy_unreachable`, `proxy_rotate_failed` |
-| `503 Service Unavailable` | Instance API không được gắn dịch vụ Cloud Phone (`LocalApiDependencies.PhoneManager` hoặc `PhoneAppCatalog` là `null`) hoặc thiếu `ProxyChecker`. | `phone_service_unavailable`, `service_unavailable` |
+| `502 Bad Gateway` | Proxy/VPN Kill-Switch chặn mở trình duyệt do proxy/VPN chết/timeout/sai xác thực, hoặc gọi đổi IP proxy thất bại. | `proxy_unreachable`, `proxy_rotate_failed`, `vpn_unreachable` |
+| `503 Service Unavailable` | Instance API không được gắn dịch vụ Cloud Phone (`LocalApiDependencies.PhoneManager` hoặc `PhoneAppCatalog` là `null`), thiếu `ProxyChecker`/`VpnProfiles`/`VpnChecker`, hoặc thiếu binary `sing-box`. | `phone_service_unavailable`, `service_unavailable`, `vpn_binary_missing` |
 | `504 Gateway Timeout` | Trình duyệt không mở cổng CDP đúng thời gian chờ (`TimeoutException`). | `browser_launch_timeout` |
 
 ### 1.4 Kiểm tra sức khỏe (`GET /api/v1/health`)
@@ -358,11 +358,33 @@ Host: 127.0.0.1:19995
   "proxy_local_port": 51234,
   "started_at": "2026-12-28T02:10:00+00:00",
   "last_stopped_at": null,
-  "over_memory_limit": false
+  "over_memory_limit": false,
+  "network_mode": "direct",
+  "vpn_local_port": null
 }
 ```
 
-- Khi profile đang dừng: `status = "Stopped"`, `pid = null`, `ram_bytes = 0`, `process_count = 0`, `remote_debugging_port = null`, `ws_endpoint = null`, `proxy_local_port = null`, `over_memory_limit = false`.
+- Khi profile đang dừng: `status = "Stopped"`, `pid = null`, `ram_bytes = 0`, `process_count = 0`, `remote_debugging_port = null`, `ws_endpoint = null`, `proxy_local_port = null`, `vpn_local_port = null`, `over_memory_limit = false`.
+- Trên `POST /api/v1/profiles`, `PUT /api/v1/profiles/{id}`, `GET /api/v1/profiles*`, `POST /api/v1/profiles/{id}/start`, và `GET /api/v1/profiles/{id}/status`, hỗ trợ thêm:
+  - `network_mode`: `"direct"` | `"proxy"` | `"vpn"` (mặc định tự suy ra từ `proxy_id` / `vpn_profile_id` hoặc `"direct"`).
+  - `vpn_profile_id`: GUID của bản ghi trong `/api/v1/vpns` (bắt buộc khi `network_mode = "vpn"`).
+  - `vpn_local_port`: cổng inbound cục bộ `127.0.0.1:<port>` do `sing-box` mở khi profile chạy chế độ VPN.
+  - Khi VPN Kill-Switch chặn mở trình duyệt, API trả HTTP **`502 Bad Gateway`** kèm `{ "error": "vpn_unreachable", "error_code": "vpn_unreachable", "message": "..." }`.
+
+---
+
+## 2B. Nhóm API Kho VPN (`/api/v1/vpns/*`)
+
+Mọi phản hồi từ `/api/v1/vpns/*` **chỉ trả metadata an toàn** (tuyệt đối không lộ `raw_config_or_uri`, private key, UUID hay password). Dữ liệu nhạy cảm được mã hóa bằng `ISecretProtector` (`enc:v1:`) khi lưu SQLite.
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/vpns` | Liệt kê Kho VPN (`id`, `name`, `protocol`, `server_address`, `server_port`, `country_code`, `timezone`, `locale`, `last_checked_ip`, `latency_ms`, `status`, `notes`, `usage_count`) |
+| `POST` | `/api/v1/vpns` | Tạo 1 VPN từ `{ "name"?, "raw_config_or_uri", "notes"? }` (hỗ trợ WireGuard `.conf`, `vless://`, `vmess://`, `trojan://`, `ss://`) |
+| `POST` | `/api/v1/vpns/import` | Nhập hàng loạt nhiều dòng URI hoặc nội dung `.conf` qua `{ "content", "fallback_name"?, "notes"? }`, trả `{ "imported": [...], "errors": [...] }` |
+| `PUT` | `/api/v1/vpns/{id}` | Cập nhật `name`, `notes`, và/hoặc `raw_config_or_uri` |
+| `DELETE` | `/api/v1/vpns/{id}` | Xóa cấu hình VPN (`409` mã `vpn_in_use` nếu đang có profile chạy dùng nó; ngược lại tự chuyển các profile gắn nó về `direct` và `vpn_profile_id = null`) |
+| `POST` | `/api/v1/vpns/{id}/check` | Bật tunnel userspace `sing-box` tạm để kiểm tra Live, độ trễ & GeoIP rồi tự dọn sạch |
 
 ---
 

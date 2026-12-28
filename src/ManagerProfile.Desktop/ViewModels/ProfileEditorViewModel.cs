@@ -24,6 +24,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
     private readonly IProxyRepository _proxyRepository;
+    private readonly IVpnProfileRepository? _vpnProfileRepository;
+    private readonly IVpnCheckerService? _vpnChecker;
+    private readonly Action? _navigateToVpnVaultAction;
     private readonly IBrowserCoreRepository _coreRepository;
     private readonly IExtensionRepository _extensionRepository;
     private readonly IAppSettingsRepository _settingsRepository;
@@ -40,6 +43,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     private List<BrowserCore> _allCores = [];
     private List<ProxyServer> _allProxies = [];
+    private List<VpnProfile> _allVpns = [];
     private string? _timezoneAutoFilledFromProxy;
     private string? _localeAutoFilledFromProxy;
     private FingerprintProfile? _currentFingerprint;
@@ -60,7 +64,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         Action<Action>? dispatchToUi = null,
         IAutoProfileConfigurator? autoProfileConfigurator = null,
         IBrowserDependencyService? browserDependencyService = null,
-        Func<string, Task<bool>>? clipboardWriter = null)
+        Func<string, Task<bool>>? clipboardWriter = null,
+        IVpnProfileRepository? vpnProfileRepository = null,
+        IVpnCheckerService? vpnChecker = null,
+        Action? navigateToVpnVaultAction = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -76,6 +83,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
         _proxyRepository = proxyRepository;
+        _vpnProfileRepository = vpnProfileRepository;
+        _vpnChecker = vpnChecker;
+        _navigateToVpnVaultAction = navigateToVpnVaultAction;
         _coreRepository = coreRepository;
         _extensionRepository = extensionRepository;
         _settingsRepository = settingsRepository;
@@ -165,6 +175,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     public ObservableCollection<FilterOption<Guid?>> GroupOptions { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> ProxyOptions { get; } = [];
+    public ObservableCollection<FilterOption<Guid?>> VpnOptions { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> PortableCoreOptions { get; } = [];
     public ObservableCollection<SelectableGuidItem> TagOptions { get; } = [];
     public ObservableCollection<SelectableGuidItem> ExtensionOptions { get; } = [];
@@ -223,6 +234,49 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     private FilterOption<Guid?>? _selectedProxyOption;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    private FilterOption<Guid?>? _selectedVpnOption;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNetworkDirect))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkProxy))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkVpn))]
+    [NotifyPropertyChangedFor(nameof(QuickProxyHostError))]
+    [NotifyPropertyChangedFor(nameof(HasQuickProxyHostError))]
+    [NotifyPropertyChangedFor(nameof(QuickProxyPortError))]
+    [NotifyPropertyChangedFor(nameof(HasQuickProxyPortError))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private ProfileNetworkMode _networkMode = ProfileNetworkMode.Direct;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    private bool _isCheckingVpn;
+
+    [ObservableProperty]
+    private string _vpnCheckMessage = string.Empty;
+
+    public bool HasNoVpns => _allVpns.Count == 0;
+    public bool CanCheckSelectedVpn => _vpnChecker is not null && SelectedVpnOption?.Value is not null && !IsCheckingVpn;
+
+    public bool IsNetworkDirect
+    {
+        get => NetworkMode == ProfileNetworkMode.Direct;
+        set { if (value) NetworkMode = ProfileNetworkMode.Direct; }
+    }
+
+    public bool IsNetworkProxy
+    {
+        get => NetworkMode == ProfileNetworkMode.Proxy;
+        set { if (value) NetworkMode = ProfileNetworkMode.Proxy; }
+    }
+
+    public bool IsNetworkVpn
+    {
+        get => NetworkMode == ProfileNetworkMode.Vpn;
+        set { if (value) NetworkMode = ProfileNetworkMode.Vpn; }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProxyDirect))]
@@ -431,12 +485,12 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
     public string StartupUrlsError => InputValidationHelper.ValidateStartupUrls(StartupUrlsText);
     public bool HasStartupUrlsError => !string.IsNullOrEmpty(StartupUrlsError);
 
-    public string QuickProxyHostError => ProxyMode == ProxyInputMode.QuickManual
+    public string QuickProxyHostError => NetworkMode == ProfileNetworkMode.Proxy && ProxyMode == ProxyInputMode.QuickManual
         ? InputValidationHelper.ValidateProxyHost(QuickProxyHost)
         : string.Empty;
     public bool HasQuickProxyHostError => !string.IsNullOrEmpty(QuickProxyHostError);
 
-    public string QuickProxyPortError => ProxyMode == ProxyInputMode.QuickManual
+    public string QuickProxyPortError => NetworkMode == ProfileNetworkMode.Proxy && ProxyMode == ProxyInputMode.QuickManual
         ? InputValidationHelper.ValidateProxyPort(QuickProxyPortText, out _)
         : string.Empty;
     public bool HasQuickProxyPortError => !string.IsNullOrEmpty(QuickProxyPortError);
@@ -712,6 +766,154 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         }
     }
 
+    partial void OnNetworkModeChanged(ProfileNetworkMode value)
+    {
+        if (_suppressEngineSideEffects)
+        {
+            return;
+        }
+
+        _suppressEngineSideEffects = true;
+        try
+        {
+            if (value == ProfileNetworkMode.Direct)
+            {
+                ProxyMode = ProxyInputMode.Direct;
+                ClearAutoFilledProxyGeoIp();
+            }
+            else if (value == ProfileNetworkMode.Proxy)
+            {
+                if (ProxyMode == ProxyInputMode.Direct)
+                {
+                    ProxyMode = ProxyInputMode.FromPool;
+                }
+
+                if (SelectedProxyOption?.Value is Guid proxyId)
+                {
+                    ApplyProxyGeoIpIfAuto(proxyId);
+                }
+            }
+            else if (value == ProfileNetworkMode.Vpn)
+            {
+                VpnCheckMessage = string.Empty;
+                if (SelectedVpnOption?.Value is Guid vpnId)
+                {
+                    ApplyVpnGeoIpIfAuto(vpnId);
+                }
+            }
+        }
+        finally
+        {
+            _suppressEngineSideEffects = false;
+        }
+    }
+
+    partial void OnSelectedVpnOptionChanged(FilterOption<Guid?>? value)
+    {
+        if (_suppressEngineSideEffects)
+        {
+            return;
+        }
+
+        if (value?.Value is Guid vpnId)
+        {
+            ApplyVpnGeoIpIfAuto(vpnId);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CheckSelectedVpnAsync()
+    {
+        if (_vpnChecker is null)
+        {
+            VpnCheckMessage = "Dịch vụ kiểm tra VPN chưa được cấu hình.";
+            return;
+        }
+
+        if (SelectedVpnOption?.Value is not Guid vpnId)
+        {
+            VpnCheckMessage = "Hãy chọn một cấu hình VPN trước khi kiểm tra.";
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsCheckingVpn = true;
+            VpnCheckMessage = "Đang bật tunnel tạm để kiểm tra VPN...";
+        });
+
+        try
+        {
+            var result = await _vpnChecker.CheckVpnAsync(vpnId).ConfigureAwait(false);
+            if (_vpnProfileRepository is not null)
+            {
+                var updated = await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false);
+                _dispatchToUi(() =>
+                {
+                    _allVpns = updated.ToList();
+                    RebuildVpnOptions(vpnId);
+                });
+            }
+
+            _dispatchToUi(() =>
+            {
+                if (result.IsOnline)
+                {
+                    ApplyVpnGeoIpIfAuto(vpnId);
+                    VpnCheckMessage = $"Kết nối Live: {result.ExitIp ?? "—"} ({result.CountryCode ?? "N/A"}, {result.LatencyMs ?? 0} ms).";
+                }
+                else
+                {
+                    VpnCheckMessage = $"Không thể kết nối VPN: {result.ErrorMessage ?? "không phản hồi"}.";
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnCheckMessage = $"Lỗi kiểm tra VPN: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCheckingVpn = false);
+        }
+    }
+
+    [RelayCommand]
+    public void OpenVpnVault()
+    {
+        IsOpen = false;
+        _navigateToVpnVaultAction?.Invoke();
+    }
+
+    private void ApplyVpnGeoIpIfAuto(Guid vpnId)
+    {
+        var vpn = _allVpns.FirstOrDefault(v => v.Id == vpnId);
+        if (vpn is null)
+        {
+            return;
+        }
+
+        var vpnTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Timezone);
+        if (vpnTimezone is not null &&
+            (TimezoneLocaleHelper.IsAutoOrEmpty(Timezone) ||
+             string.Equals(Timezone.Trim(), _timezoneAutoFilledFromProxy, StringComparison.OrdinalIgnoreCase)))
+        {
+            Timezone = vpnTimezone;
+            _timezoneAutoFilledFromProxy = vpnTimezone;
+        }
+
+        var vpnLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+            vpn.Locale,
+            CountryToLocaleMapper.Resolve(vpn.CountryCode));
+        if (vpnLocale is not null &&
+            (TimezoneLocaleHelper.IsAutoOrEmpty(Locale) ||
+             string.Equals(Locale.Trim(), _localeAutoFilledFromProxy, StringComparison.OrdinalIgnoreCase)))
+        {
+            Locale = vpnLocale;
+            _localeAutoFilledFromProxy = vpnLocale;
+        }
+    }
+
     partial void OnProxyModeChanged(ProxyInputMode value)
     {
         if (_suppressEngineSideEffects)
@@ -721,11 +923,20 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
 
         if (value == ProxyInputMode.Direct)
         {
+            if (NetworkMode == ProfileNetworkMode.Proxy)
+            {
+                NetworkMode = ProfileNetworkMode.Direct;
+            }
+
             ClearAutoFilledProxyGeoIp();
         }
-        else if (value == ProxyInputMode.FromPool && SelectedProxyOption?.Value is Guid proxyId)
+        else if (value is ProxyInputMode.FromPool or ProxyInputMode.QuickManual)
         {
-            ApplyProxyGeoIpIfAuto(proxyId);
+            NetworkMode = ProfileNetworkMode.Proxy;
+            if (value == ProxyInputMode.FromPool && SelectedProxyOption?.Value is Guid proxyId)
+            {
+                ApplyProxyGeoIpIfAuto(proxyId);
+            }
         }
     }
 
@@ -829,7 +1040,10 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 _localeAutoFilledFromProxy = null;
                 SelectedGroupOption = GroupOptions.FirstOrDefault();
                 SelectedProxyOption = ProxyOptions.FirstOrDefault();
+                SelectedVpnOption = VpnOptions.FirstOrDefault();
+                NetworkMode = ProfileNetworkMode.Direct;
                 ProxyMode = ProxyInputMode.Direct;
+                VpnCheckMessage = string.Empty;
                 SelectedQuickProxyTypeOption = QuickProxyTypeOptions[0];
                 QuickProxyHost = string.Empty;
                 QuickProxyPortText = string.Empty;
@@ -1084,7 +1298,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             return;
         }
 
-        if (ProxyMode == ProxyInputMode.QuickManual)
+        if (NetworkMode == ProfileNetworkMode.Proxy && ProxyMode == ProxyInputMode.QuickManual)
         {
             var proxyError = InputValidationHelper.ValidateProxyHostPort(QuickProxyHost, QuickProxyPortText, out _);
             if (!string.IsNullOrEmpty(proxyError))
@@ -1093,6 +1307,13 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 ActiveSection = DrawerSection.Proxy;
                 return;
             }
+        }
+
+        if (NetworkMode == ProfileNetworkMode.Vpn && SelectedVpnOption?.Value is null)
+        {
+            ValidationError = "Vui lòng chọn một cấu hình VPN trong Kho VPN (hoặc chuyển sang Trực tiếp / Proxy).";
+            ActiveSection = DrawerSection.Proxy;
+            return;
         }
 
         if (!TryBuildValidatedFingerprint(out var fpJson, out var seed, out var fpError))
@@ -1125,22 +1346,39 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         IsSaving = true;
         try
         {
-            Guid? resolvedProxyId = ProxyMode switch
+            Guid? resolvedProxyId = null;
+            Guid? resolvedVpnId = null;
+            var resolvedNetworkMode = NetworkMode;
+
+            if (NetworkMode == ProfileNetworkMode.Proxy)
             {
-                ProxyInputMode.Direct => null,
-                ProxyInputMode.FromPool => SelectedProxyOption?.Value,
-                ProxyInputMode.QuickManual => (await _proxyRepository.CreateAsync(new ProxyServer
+                resolvedProxyId = ProxyMode switch
                 {
-                    Name = $"{QuickProxyHost.Trim()}:{QuickProxyPortText.Trim()}",
-                    ProxyType = SelectedQuickProxyTypeOption.Value,
-                    Host = QuickProxyHost.Trim(),
-                    Port = int.Parse(QuickProxyPortText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture),
-                    Username = NullIfWhiteSpace(QuickProxyUsername),
-                    Password = NullIfWhiteSpace(QuickProxyPassword),
-                    Status = ProxyStatus.Unknown,
-                }).ConfigureAwait(false)).Id,
-                _ => null,
-            };
+                    ProxyInputMode.Direct => null,
+                    ProxyInputMode.FromPool => SelectedProxyOption?.Value,
+                    ProxyInputMode.QuickManual => (await _proxyRepository.CreateAsync(new ProxyServer
+                    {
+                        Name = $"{QuickProxyHost.Trim()}:{QuickProxyPortText.Trim()}",
+                        ProxyType = SelectedQuickProxyTypeOption.Value,
+                        Host = QuickProxyHost.Trim(),
+                        Port = int.Parse(QuickProxyPortText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture),
+                        Username = NullIfWhiteSpace(QuickProxyUsername),
+                        Password = NullIfWhiteSpace(QuickProxyPassword),
+                        Status = ProxyStatus.Unknown,
+                    }).ConfigureAwait(false)).Id,
+                    _ => null,
+                };
+                resolvedNetworkMode = resolvedProxyId.HasValue ? ProfileNetworkMode.Proxy : ProfileNetworkMode.Direct;
+            }
+            else if (NetworkMode == ProfileNetworkMode.Vpn)
+            {
+                resolvedVpnId = SelectedVpnOption?.Value;
+                resolvedNetworkMode = ProfileNetworkMode.Vpn;
+            }
+            else
+            {
+                resolvedNetworkMode = ProfileNetworkMode.Direct;
+            }
 
             var selectedTagIds = TagOptions.Where(t => t.IsSelected).Select(t => t.Value).ToArray();
             var selectedExtIds = ExtensionOptions.Where(e => e.IsSelected).Select(e => e.Value).ToArray();
@@ -1158,7 +1396,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 profile.BrowserEngine = SelectedEngine;
                 profile.BrowserCoreId = selectedCoreId;
                 profile.GroupId = SelectedGroupOption?.Value;
+                profile.NetworkMode = resolvedNetworkMode;
                 profile.ProxyId = resolvedProxyId;
+                profile.VpnProfileId = resolvedVpnId;
                 profile.FingerprintSeed = seed;
                 profile.FingerprintJson = fpJson;
                 profile.ResourceLimitJson = resourceLimitJson;
@@ -1214,7 +1454,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                     BrowserEngine = SelectedEngine,
                     BrowserCoreId = selectedCoreId,
                     GroupId = SelectedGroupOption?.Value,
+                    NetworkMode = resolvedNetworkMode,
                     ProxyId = resolvedProxyId,
+                    VpnProfileId = resolvedVpnId,
                     UserDataDir = userDataDir,
                     FingerprintSeed = seed,
                     FingerprintJson = fpJson,
@@ -1336,16 +1578,28 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
             RebuildPortableCoreOptions(profile.BrowserCoreId);
             SelectedGroupOption = GroupOptions.FirstOrDefault(g => g.Value == profile.GroupId) ?? GroupOptions[0];
 
-            if (profile.ProxyId.HasValue)
+            if (profile.NetworkMode == ProfileNetworkMode.Vpn && profile.VpnProfileId.HasValue)
             {
-                ProxyMode = ProxyInputMode.FromPool;
-                SelectedProxyOption = ProxyOptions.FirstOrDefault(p => p.Value == profile.ProxyId) ?? ProxyOptions[0];
+                NetworkMode = ProfileNetworkMode.Vpn;
+                ProxyMode = ProxyInputMode.Direct;
+                SelectedProxyOption = ProxyOptions.FirstOrDefault();
+                SelectedVpnOption = VpnOptions.FirstOrDefault(v => v.Value == profile.VpnProfileId) ?? VpnOptions.FirstOrDefault();
+            }
+            else if (profile.NetworkMode == ProfileNetworkMode.Proxy || profile.ProxyId.HasValue)
+            {
+                NetworkMode = profile.ProxyId.HasValue ? ProfileNetworkMode.Proxy : ProfileNetworkMode.Direct;
+                ProxyMode = profile.ProxyId.HasValue ? ProxyInputMode.FromPool : ProxyInputMode.Direct;
+                SelectedProxyOption = ProxyOptions.FirstOrDefault(p => p.Value == profile.ProxyId) ?? ProxyOptions.FirstOrDefault();
+                SelectedVpnOption = VpnOptions.FirstOrDefault();
             }
             else
             {
+                NetworkMode = ProfileNetworkMode.Direct;
                 ProxyMode = ProxyInputMode.Direct;
                 SelectedProxyOption = ProxyOptions.FirstOrDefault();
+                SelectedVpnOption = VpnOptions.FirstOrDefault();
             }
+            VpnCheckMessage = string.Empty;
 
             QuickProxyHost = string.Empty;
             QuickProxyPortText = string.Empty;
@@ -1523,6 +1777,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         var groups = await _groupRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
         var tags = await _tagRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
         var proxies = await _proxyRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var vpns = _vpnProfileRepository is not null
+            ? await _vpnProfileRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
+            : [];
         var cores = await _coreRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
         var extensions = await _extensionRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
 
@@ -1530,6 +1787,7 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
         {
             _allCores = cores.ToList();
             _allProxies = proxies.ToList();
+            _allVpns = vpns.ToList();
 
             GroupOptions.Clear();
             GroupOptions.Add(new("Chưa phân nhóm", null));
@@ -1546,6 +1804,9 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 ProxyOptions.Add(new($"{p.ProxyType} {p.Host}:{p.Port}{cc}", p.Id));
             }
 
+            RebuildVpnOptions(SelectedVpnOption?.Value);
+            OnPropertyChanged(nameof(HasNoVpns));
+
             TagOptions.Clear();
             foreach (var t in tags)
             {
@@ -1559,6 +1820,22 @@ public sealed partial class ProfileEditorViewModel : ViewModelBase
                 ExtensionOptions.Add(new SelectableGuidItem(ext.Id, $"{ext.Name}{ver}"));
             }
         });
+    }
+
+    private void RebuildVpnOptions(Guid? preferredVpnId)
+    {
+        VpnOptions.Clear();
+        VpnOptions.Add(new("Chọn cấu hình VPN từ kho...", null));
+        foreach (var v in _allVpns)
+        {
+            var proto = VpnRowViewModel.FormatProtocolBadge(v.Protocol);
+            var cc = string.IsNullOrWhiteSpace(v.CountryCode) ? string.Empty : $" [{v.CountryCode.ToUpperInvariant()}]";
+            var status = v.Status == VpnStatus.Live ? " • Live" : v.Status == VpnStatus.Dead ? " • Dead" : string.Empty;
+            VpnOptions.Add(new($"{v.Name} ({proto}){cc}{status}", v.Id));
+        }
+
+        SelectedVpnOption = VpnOptions.FirstOrDefault(o => o.Value == preferredVpnId) ?? VpnOptions[0];
+        OnPropertyChanged(nameof(HasNoVpns));
     }
 
     private void RebuildPortableCoreOptions(Guid? preferredCoreId)

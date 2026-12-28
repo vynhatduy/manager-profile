@@ -50,6 +50,7 @@ public sealed class BrowserLaunchRequest
     public required Profile Profile { get; init; }
     public required BrowserCore BrowserCore { get; init; }
     public ProxyServer? Proxy { get; init; }
+    public VpnProfile? VpnProfile { get; init; }
     public FingerprintProfile? Fingerprint { get; init; }
     public ResourceLimitConfig? ResourceLimits { get; init; }
     public IReadOnlyList<string> ExtensionPaths { get; init; } = [];
@@ -85,6 +86,8 @@ public interface IBrowserLaunchSession : IAsyncDisposable
     int RemoteDebuggingPort { get; }
     string WebSocketDebuggerUrl { get; }
     int? LocalProxyPort { get; }
+    int? VpnLocalPort => null;
+    ProfileNetworkMode NetworkMode => ProfileNetworkMode.Direct;
     string UserDataDir { get; }
     DateTimeOffset StartedAt { get; }
     bool IsRunning { get; }

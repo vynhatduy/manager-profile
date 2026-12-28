@@ -42,6 +42,12 @@ public enum ProxyInputMode
     QuickManual = 2,
 }
 
+public enum ProxyVaultTab
+{
+    Proxies = 0,
+    Vpns = 1,
+}
+
 public sealed record FilterOption<T>(string Label, T Value)
 {
     public override string ToString() => Label;

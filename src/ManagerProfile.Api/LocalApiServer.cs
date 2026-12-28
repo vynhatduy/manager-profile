@@ -141,6 +141,7 @@ public sealed class LocalApiServer : ILocalApiServer
             });
 
             ProfileEndpoints.Map(app, _dependencies, this, _options.ForceHeadless);
+            VpnEndpoints.Map(app, _dependencies);
             PhoneEndpoints.Map(app, _dependencies);
 
             await app.StartAsync(cancellationToken).ConfigureAwait(false);

@@ -25,6 +25,10 @@ public sealed class ChromiumLauncher : IBrowserLauncher
     private readonly IProxyCheckerService? _proxyChecker;
     private readonly IAppSettingsRepository? _settingsRepository;
     private readonly IProxyRepository? _proxyRepository;
+    private readonly IVpnProfileRepository? _vpnProfileRepository;
+    private readonly IVpnTunnelManager? _vpnTunnelManager;
+    private readonly ISingBoxEngineManager? _singBoxEngineManager;
+    private readonly IVpnCheckerService? _vpnChecker;
     private readonly IFileSystemProbe _fileSystemProbe;
     private readonly ChromiumLauncherOptions _options;
     private readonly ConcurrentDictionary<Guid, BrowserLaunchSession> _sessions = new();
@@ -42,7 +46,11 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         IProfileRepository? profileRepository = null,
         IProxyCheckerService? proxyChecker = null,
         IAppSettingsRepository? settingsRepository = null,
-        IProxyRepository? proxyRepository = null)
+        IProxyRepository? proxyRepository = null,
+        IVpnProfileRepository? vpnProfileRepository = null,
+        IVpnTunnelManager? vpnTunnelManager = null,
+        ISingBoxEngineManager? singBoxEngineManager = null,
+        IVpnCheckerService? vpnChecker = null)
     {
         ArgumentNullException.ThrowIfNull(proxyBridge);
 
@@ -56,6 +64,10 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         _proxyChecker = proxyChecker;
         _settingsRepository = settingsRepository;
         _proxyRepository = proxyRepository;
+        _vpnProfileRepository = vpnProfileRepository;
+        _vpnTunnelManager = vpnTunnelManager;
+        _singBoxEngineManager = singBoxEngineManager;
+        _vpnChecker = vpnChecker;
 
         if (processManager is not null)
         {
@@ -182,9 +194,63 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
         var fingerprint = ResolveFingerprint(request);
         var resourceLimits = request.ResourceLimits ?? ResourceLimitConfig.FromJson(request.Profile.ResourceLimitJson);
-        var effectiveProxy = request.Proxy is not null && request.Proxy.ProxyType != ProxyType.Direct
+        var effectiveNetworkMode = request.Profile.NetworkMode switch
+        {
+            ProfileNetworkMode.Vpn => ProfileNetworkMode.Vpn,
+            ProfileNetworkMode.Proxy => ProfileNetworkMode.Proxy,
+            _ when request.Proxy is not null && request.Proxy.ProxyType != ProxyType.Direct => ProfileNetworkMode.Proxy,
+            _ => ProfileNetworkMode.Direct,
+        };
+
+        var effectiveProxy = effectiveNetworkMode == ProfileNetworkMode.Proxy &&
+                             request.Proxy is not null &&
+                             request.Proxy.ProxyType != ProxyType.Direct
             ? CloneProxy(request.Proxy)
             : null;
+
+        VpnProfile? effectiveVpn = null;
+        if (effectiveNetworkMode == ProfileNetworkMode.Vpn)
+        {
+            effectiveVpn = request.VpnProfile is not null
+                ? CloneVpnProfile(request.VpnProfile)
+                : null;
+            if (effectiveVpn is null && request.Profile.VpnProfileId.HasValue && _vpnProfileRepository is not null)
+            {
+                var loadedVpn = await _vpnProfileRepository
+                    .GetByIdAsync(request.Profile.VpnProfileId.Value, cancellationToken)
+                    .ConfigureAwait(false);
+                if (loadedVpn is not null)
+                {
+                    effectiveVpn = CloneVpnProfile(loadedVpn);
+                }
+            }
+
+            if (effectiveVpn is null)
+            {
+                throw new VpnUnreachableException(
+                    "Hồ sơ đang ở chế độ VPN nhưng chưa gắn cấu hình VPN hợp lệ hoặc cấu hình đã bị xóa.");
+            }
+
+            if (_vpnTunnelManager is null)
+            {
+                throw new InvalidOperationException("Dịch vụ VPN Tunnel (sing-box) chưa được cấu hình.");
+            }
+
+            if (_singBoxEngineManager is not null)
+            {
+                var binaryStatus = await _singBoxEngineManager.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                if (!binaryStatus.IsReady)
+                {
+                    var installResult = await _singBoxEngineManager
+                        .EnsureInstalledAsync(progress: null, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!installResult.Success)
+                    {
+                        throw new VpnBinaryMissingException(installResult.Message);
+                    }
+                }
+            }
+        }
 
         if (effectiveProxy is not null && _proxyChecker is not null)
         {
@@ -255,14 +321,62 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
         var debugPort = _portAllocator.Allocate();
         IProxyBridgeSession? proxySession = null;
+        VpnTunnelSession? vpnSession = null;
         IBrowserProcessHandle? processHandle = null;
         ICdpClient? cdpClient = null;
 
         try
         {
-            if (effectiveProxy is not null)
+            if (effectiveNetworkMode == ProfileNetworkMode.Proxy && effectiveProxy is not null)
             {
                 proxySession = await _proxyBridge.StartAsync(effectiveProxy, cancellationToken).ConfigureAwait(false);
+            }
+            else if (effectiveNetworkMode == ProfileNetworkMode.Vpn && effectiveVpn is not null && _vpnTunnelManager is not null)
+            {
+                vpnSession = await _vpnTunnelManager.StartTunnelAsync(effectiveVpn, cancellationToken).ConfigureAwait(false);
+
+                var killSwitchEnabled = request.KillSwitchOverride
+                    ?? await IsKillSwitchEnabledAsync(cancellationToken).ConfigureAwait(false);
+                if (killSwitchEnabled && !request.BypassKillSwitch && _vpnChecker is not null)
+                {
+                    VpnCheckResult vpnCheck;
+                    using var vpnKillSwitchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    vpnKillSwitchCts.CancelAfter(VpnSafetySettings.DefaultVpnKillSwitchTimeout);
+                    try
+                    {
+                        vpnCheck = await _vpnChecker
+                            .CheckTunnelPortAsync(vpnSession.LocalPort, vpnKillSwitchCts.Token)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        vpnCheck = new VpnCheckResult(
+                            IsOnline: false,
+                            LatencyMs: null,
+                            ExitIp: null,
+                            CountryCode: null,
+                            Timezone: null,
+                            Locale: null,
+                            ErrorMessage: $"Hết thời gian kiểm tra kết nối VPN ({(int)VpnSafetySettings.DefaultVpnKillSwitchTimeout.TotalSeconds}s).",
+                            CheckedAt: DateTimeOffset.UtcNow);
+                    }
+
+                    if (!vpnCheck.IsOnline)
+                    {
+                        effectiveVpn.Status = VpnStatus.Dead;
+                        effectiveVpn.LatencyMs = null;
+                        await TryUpdateVpnAsync(effectiveVpn).ConfigureAwait(false);
+
+                        var detail = string.IsNullOrWhiteSpace(vpnCheck.ErrorMessage)
+                            ? "không phản hồi"
+                            : vpnCheck.ErrorMessage;
+                        throw new VpnUnreachableException(
+                            $"Đã chặn mở trình duyệt để bảo vệ IP thật: Kết nối VPN không khả dụng ({detail}).");
+                    }
+
+                    ApplyVpnCheckResult(effectiveVpn, vpnCheck);
+                    await TryUpdateVpnAsync(effectiveVpn).ConfigureAwait(false);
+                }
             }
 
             var effectiveStartupUrls = request.StartupUrls.Count > 0
@@ -280,7 +394,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 BrowserVersion = request.BrowserCore.Version,
                 UserDataDir = userDataDir,
                 RemoteDebuggingPort = debugPort,
-                LocalProxyPort = proxySession?.LocalPort,
+                LocalProxyPort = vpnSession?.LocalPort ?? proxySession?.LocalPort,
                 Fingerprint = fingerprint,
                 ResourceLimits = resourceLimits,
                 ExtensionPaths = request.ExtensionPaths,
@@ -318,7 +432,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 .ConnectAsync(versionInfo.WebSocketDebuggerUrl, cancellationToken)
                 .ConfigureAwait(false);
 
-            var overrides = BuildOverrides(request, effectiveProxy, fingerprint, engineType, request.BrowserCore, versionInfo);
+            var overrides = BuildOverrides(request, effectiveProxy, effectiveVpn, fingerprint, engineType, request.BrowserCore, versionInfo);
             if (overrides is not null)
             {
                 using var cmdCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -336,10 +450,13 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             var session = new BrowserLaunchSession(
                 profileId: profileId,
                 engineType: engineType,
+                networkMode: effectiveNetworkMode,
                 processHandle: processHandle,
                 remoteDebuggingPort: debugPort,
                 webSocketDebuggerUrl: versionInfo.WebSocketDebuggerUrl,
                 proxySession: proxySession,
+                vpnSession: vpnSession,
+                vpnTunnelManager: _vpnTunnelManager,
                 cdpClient: cdpClient,
                 userDataDir: userDataDir,
                 onCleanupAsync: (s, exitCode, stoppedAt, wasRequestedStop) =>
@@ -376,6 +493,11 @@ public sealed class ChromiumLauncher : IBrowserLauncher
             if (proxySession is not null)
             {
                 try { await proxySession.StopAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
+            }
+
+            if (vpnSession is not null && _vpnTunnelManager is not null)
+            {
+                try { await _vpnTunnelManager.StopTunnelAsync(vpnSession.TunnelId, CancellationToken.None).ConfigureAwait(false); } catch { }
             }
 
             _portAllocator.Release(debugPort);
@@ -851,24 +973,95 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         }
     }
 
+    private async Task TryUpdateVpnAsync(VpnProfile vpn)
+    {
+        if (_vpnProfileRepository is null || vpn.Id == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await _vpnProfileRepository.UpdateAsync(vpn, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort metadata sync; never alter kill-switch decision.
+        }
+    }
+
+    private static VpnProfile CloneVpnProfile(VpnProfile source) => new()
+    {
+        Id = source.Id,
+        Name = source.Name,
+        Protocol = source.Protocol,
+        RawConfigOrUri = source.RawConfigOrUri,
+        ServerAddress = source.ServerAddress,
+        ServerPort = source.ServerPort,
+        CountryCode = source.CountryCode,
+        Timezone = source.Timezone,
+        Locale = source.Locale,
+        LastCheckedIp = source.LastCheckedIp,
+        LatencyMs = source.LatencyMs,
+        Status = source.Status,
+        Notes = source.Notes,
+        CreatedAtUtc = source.CreatedAtUtc,
+        UpdatedAtUtc = source.UpdatedAtUtc,
+    };
+
+    private static void ApplyVpnCheckResult(VpnProfile vpn, VpnCheckResult checkResult)
+    {
+        vpn.Status = VpnStatus.Live;
+        vpn.LatencyMs = checkResult.LatencyMs;
+        if (!string.IsNullOrWhiteSpace(checkResult.ExitIp))
+        {
+            vpn.LastCheckedIp = checkResult.ExitIp;
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkResult.CountryCode))
+        {
+            vpn.CountryCode = checkResult.CountryCode;
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkResult.Timezone))
+        {
+            vpn.Timezone = checkResult.Timezone;
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkResult.Locale))
+        {
+            vpn.Locale = checkResult.Locale;
+        }
+    }
+
     private static CdpEmulationOverrides? BuildOverrides(
         BrowserLaunchRequest request,
         ProxyServer? effectiveProxy,
+        VpnProfile? effectiveVpn,
         FingerprintProfile? fp,
         BrowserEngineType engineType,
         BrowserCore browserCore,
         CdpVersionInfo? versionInfo)
     {
         var hasProxy = effectiveProxy is not null && effectiveProxy.ProxyType != ProxyType.Direct;
-        var proxyTimezone = hasProxy ? effectiveProxy!.Timezone : null;
-        var proxyLocale = hasProxy
+        var hasVpn = effectiveVpn is not null;
+        var networkTimezone = hasVpn
+            ? effectiveVpn!.Timezone
+            : hasProxy
+                ? effectiveProxy!.Timezone
+                : null;
+        var networkLocale = hasVpn
             ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(
-                effectiveProxy!.Locale,
-                CountryToLocaleMapper.Resolve(effectiveProxy.CountryCode))
-            : null;
+                effectiveVpn!.Locale,
+                CountryToLocaleMapper.Resolve(effectiveVpn.CountryCode))
+            : hasProxy
+                ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                    effectiveProxy!.Locale,
+                    CountryToLocaleMapper.Resolve(effectiveProxy.CountryCode))
+                : null;
 
-        var timezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.TimezoneOverride, proxyTimezone, fp?.Timezone);
-        var locale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.LocaleOverride, proxyLocale, fp?.Locale);
+        var timezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.TimezoneOverride, networkTimezone, fp?.Timezone);
+        var locale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.LocaleOverride, networkLocale, fp?.Locale);
         var isSystemBrowser = engineType != BrowserEngineType.PortableChromium;
 
         var applyUaOverride = isSystemBrowser && ShouldApplySystemUserAgentOverride(fp, browserCore, versionInfo);
@@ -952,6 +1145,8 @@ public sealed class ChromiumLauncher : IBrowserLauncher
     {
         private readonly IBrowserProcessHandle _processHandle;
         private readonly IProxyBridgeSession? _proxySession;
+        private readonly VpnTunnelSession? _vpnSession;
+        private readonly IVpnTunnelManager? _vpnTunnelManager;
         private readonly ICdpClient _cdpClient;
         private readonly Func<BrowserLaunchSession, int?, DateTimeOffset, bool, Task> _onCleanupAsync;
         private CancellationTokenSource? _autoPurgeCts;
@@ -961,34 +1156,43 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         public BrowserLaunchSession(
             Guid profileId,
             BrowserEngineType engineType,
+            ProfileNetworkMode networkMode,
             IBrowserProcessHandle processHandle,
             int remoteDebuggingPort,
             string webSocketDebuggerUrl,
             IProxyBridgeSession? proxySession,
+            VpnTunnelSession? vpnSession,
+            IVpnTunnelManager? vpnTunnelManager,
             ICdpClient cdpClient,
             string userDataDir,
             Func<BrowserLaunchSession, int?, DateTimeOffset, bool, Task> onCleanupAsync)
         {
             ProfileId = profileId;
             EngineType = engineType;
+            NetworkMode = networkMode;
             _processHandle = processHandle;
             RemoteDebuggingPort = remoteDebuggingPort;
             WebSocketDebuggerUrl = webSocketDebuggerUrl;
             _proxySession = proxySession;
+            _vpnSession = vpnSession;
+            _vpnTunnelManager = vpnTunnelManager;
             _cdpClient = cdpClient;
             UserDataDir = userDataDir;
             _onCleanupAsync = onCleanupAsync;
             ProcessId = processHandle.ProcessId;
             LocalProxyPort = proxySession?.LocalPort;
+            VpnLocalPort = vpnSession?.LocalPort;
             StartedAt = DateTimeOffset.UtcNow;
         }
 
         public Guid ProfileId { get; }
         public BrowserEngineType EngineType { get; }
+        public ProfileNetworkMode NetworkMode { get; }
         public int ProcessId { get; }
         public int RemoteDebuggingPort { get; }
         public string WebSocketDebuggerUrl { get; }
         public int? LocalProxyPort { get; }
+        public int? VpnLocalPort { get; }
         public string UserDataDir { get; }
         public DateTimeOffset StartedAt { get; }
         public bool IsStopped => Volatile.Read(ref _stopped) != 0;
@@ -1106,6 +1310,11 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 if (_proxySession is not null)
                 {
                     try { await _proxySession.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
+                }
+
+                if (_vpnSession is not null && _vpnTunnelManager is not null)
+                {
+                    try { await _vpnTunnelManager.StopTunnelAsync(_vpnSession.TunnelId, cancellationToken).ConfigureAwait(false); } catch { }
                 }
 
                 if (_processHandle is IManagedProcessHandle afterStop && exitCode is null)

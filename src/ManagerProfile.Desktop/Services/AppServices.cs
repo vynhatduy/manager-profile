@@ -5,6 +5,7 @@ using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Core.Phones;
 using ManagerProfile.Core.Security;
+using ManagerProfile.Core.Vpn;
 using ManagerProfile.Infrastructure.Automation;
 using ManagerProfile.Infrastructure.Browsers;
 using ManagerProfile.Infrastructure.CloudSync;
@@ -18,6 +19,7 @@ using ManagerProfile.Infrastructure.Profiles;
 using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Infrastructure.Updates;
+using ManagerProfile.Infrastructure.Vpn;
 using ManagerProfile.Platform;
 using ManagerProfile.Platform.Processes;
 using ManagerProfile.Platform.Security;
@@ -48,6 +50,7 @@ public sealed class AppServices : IAsyncDisposable
         Groups = new SqliteGroupRepository(ConnectionFactory);
         Tags = new SqliteTagRepository(ConnectionFactory);
         Proxies = new SqliteProxyRepository(ConnectionFactory, SecretProtector);
+        VpnProfiles = new SqliteVpnProfileRepository(ConnectionFactory, SecretProtector);
         BrowserCores = new SqliteBrowserCoreRepository(ConnectionFactory);
         Extensions = new SqliteExtensionRepository(ConnectionFactory);
         AppSettings = new SqliteAppSettingsRepository(ConnectionFactory, SecretProtector);
@@ -85,6 +88,14 @@ public sealed class AppServices : IAsyncDisposable
         _proxyBridge = new LocalProxyBridge();
         ProxyChecker = new ProxyCheckerService(_proxyBridge, Proxies);
         ProcessManager = ProcessManagerFactory.Create();
+        VpnConfigParser = new VpnConfigParser();
+        SingBoxConfigGenerator = new SingBoxConfigGenerator(VpnConfigParser);
+        SingBoxEngineManager = new SingBoxEngineManager(AppSettings, CoreManagerOptions, _httpClient);
+        VpnTunnelManager = new SingBoxVpnTunnelManager(
+            SingBoxEngineManager,
+            SingBoxConfigGenerator,
+            processManager: ProcessManager);
+        VpnChecker = new VpnCheckerService(VpnTunnelManager, VpnProfiles);
         BrowserLauncher = new ChromiumLauncher(
             proxyBridge: _proxyBridge,
             options: ChromiumLauncherOptions.FromEnvironment(),
@@ -92,7 +103,11 @@ public sealed class AppServices : IAsyncDisposable
             profileRepository: Profiles,
             proxyChecker: ProxyChecker,
             settingsRepository: AppSettings,
-            proxyRepository: Proxies);
+            proxyRepository: Proxies,
+            vpnProfileRepository: VpnProfiles,
+            vpnTunnelManager: VpnTunnelManager,
+            singBoxEngineManager: SingBoxEngineManager,
+            vpnChecker: VpnChecker);
         WindowSynchronizer = WindowSynchronizerFactory.Create(BrowserLauncher);
         ProfileArchive = new ProfileArchiveService();
         CloudStorageFactory = new CloudStorageProviderFactory(_httpClient);
@@ -160,6 +175,9 @@ public sealed class AppServices : IAsyncDisposable
             FingerprintGenerator = FingerprintGenerator,
             BrowserLauncher = BrowserLauncher,
             ProxyChecker = ProxyChecker,
+            VpnProfiles = VpnProfiles,
+            VpnConfigParser = VpnConfigParser,
+            VpnChecker = VpnChecker,
             CacheCleaner = CacheCleaner,
             BrowserDependencyService = BrowserDependencyService,
             PhoneProviders = PhoneProviders,
@@ -203,6 +221,12 @@ public sealed class AppServices : IAsyncDisposable
     public IGroupRepository Groups { get; }
     public ITagRepository Tags { get; }
     public IProxyRepository Proxies { get; }
+    public IVpnProfileRepository VpnProfiles { get; }
+    public IVpnConfigParser VpnConfigParser { get; }
+    public ISingBoxConfigGenerator SingBoxConfigGenerator { get; }
+    public ISingBoxEngineManager SingBoxEngineManager { get; }
+    public IVpnTunnelManager VpnTunnelManager { get; }
+    public IVpnCheckerService VpnChecker { get; }
     public IBrowserCoreRepository BrowserCores { get; }
     public IExtensionRepository Extensions { get; }
     public IAppSettingsRepository AppSettings { get; }
@@ -345,6 +369,7 @@ public sealed class AppServices : IAsyncDisposable
         try { await WindowSynchronizer.StopAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await CloudSync.ReleaseOwnedLocksAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
+        try { await VpnTunnelManager.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await PhoneManager.StopAllAsync(cancellationToken).ConfigureAwait(false); } catch { }
         try { await ProcessManager.StopAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false); } catch { }
 
@@ -353,6 +378,7 @@ public sealed class AppServices : IAsyncDisposable
         try { await WindowSynchronizer.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await CloudSync.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await BrowserLauncher.DisposeAsync().ConfigureAwait(false); } catch { }
+        try { await VpnTunnelManager.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await ProcessManager.DisposeAsync().ConfigureAwait(false); } catch { }
         try { await _proxyBridge.DisposeAsync().ConfigureAwait(false); } catch { }
 

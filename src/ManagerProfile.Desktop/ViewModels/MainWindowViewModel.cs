@@ -188,7 +188,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         NavigationSection.Profiles => "Hồ sơ",
         NavigationSection.CloudPhones => "Cloud Phone",
-        NavigationSection.Proxies => "Kho Proxy",
+        NavigationSection.Proxies => "Kho Proxy & VPN",
         NavigationSection.Extensions => "Extensions",
         NavigationSection.Automation => "Automation & Nodes",
         NavigationSection.Settings => "Cài đặt",
@@ -207,6 +207,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     public void NavigateCloudPhones() => NavigateTo(NavigationSection.CloudPhones);
+
+    public void NavigateProxiesToVpnTab()
+    {
+        if (ProxiesPage is not null)
+        {
+            ProxiesPage.SelectTab(ProxyVaultTab.Vpns);
+        }
+
+        NavigateTo(NavigationSection.Proxies);
+    }
 
     [RelayCommand]
     public void NavigateProxies() => NavigateTo(NavigationSection.Proxies);

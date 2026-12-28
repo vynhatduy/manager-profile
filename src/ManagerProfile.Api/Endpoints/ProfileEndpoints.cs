@@ -359,6 +359,7 @@ internal static class ProfileEndpoints
             deps,
             req.GroupId,
             req.ProxyId,
+            req.VpnProfileId,
             req.BrowserCoreId,
             req.TagIds,
             req.ExtensionIds,
@@ -366,6 +367,25 @@ internal static class ProfileEndpoints
         if (fkError is not null)
         {
             return fkError;
+        }
+
+        if (!TryParseNetworkMode(req.NetworkMode, out var parsedMode, out var modeError))
+        {
+            return modeError!;
+        }
+
+        var resolvedMode = parsedMode ?? (
+            req.VpnProfileId.HasValue && req.VpnProfileId.Value != Guid.Empty
+                ? ProfileNetworkMode.Vpn
+                : req.ProxyId.HasValue && req.ProxyId.Value != Guid.Empty
+                    ? ProfileNetworkMode.Proxy
+                    : ProfileNetworkMode.Direct);
+
+        Guid? resolvedProxyId = resolvedMode == ProfileNetworkMode.Proxy ? NormalizeNullableGuid(req.ProxyId) : null;
+        Guid? resolvedVpnId = resolvedMode == ProfileNetworkMode.Vpn ? NormalizeNullableGuid(req.VpnProfileId) : null;
+        if (resolvedMode == ProfileNetworkMode.Vpn && !resolvedVpnId.HasValue)
+        {
+            return BadRequest("validation_error", "vpn_profile_id is required when network_mode is 'vpn'.");
         }
 
         var seed = string.IsNullOrWhiteSpace(req.FingerprintSeed)
@@ -392,15 +412,26 @@ internal static class ProfileEndpoints
         {
             string? proxyTimezone = null;
             string? proxyLocale = null;
-            if (req.ProxyId.HasValue)
+            if (resolvedProxyId.HasValue)
             {
-                var proxy = await deps.Proxies.GetByIdAsync(req.ProxyId.Value, ct).ConfigureAwait(false);
+                var proxy = await deps.Proxies.GetByIdAsync(resolvedProxyId.Value, ct).ConfigureAwait(false);
                 if (proxy is not null && proxy.ProxyType != ProxyType.Direct)
                 {
                     proxyTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
                     proxyLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
                         proxy.Locale,
                         CountryToLocaleMapper.Resolve(proxy.CountryCode));
+                }
+            }
+            else if (resolvedVpnId.HasValue && deps.VpnProfiles is not null)
+            {
+                var vpn = await deps.VpnProfiles.GetByIdAsync(resolvedVpnId.Value, ct).ConfigureAwait(false);
+                if (vpn is not null)
+                {
+                    proxyTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Timezone);
+                    proxyLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                        vpn.Locale,
+                        CountryToLocaleMapper.Resolve(vpn.CountryCode));
                 }
             }
 
@@ -440,7 +471,9 @@ internal static class ProfileEndpoints
             Id = profileId,
             Name = req.Name.Trim(),
             GroupId = req.GroupId,
-            ProxyId = req.ProxyId,
+            NetworkMode = resolvedMode,
+            ProxyId = resolvedProxyId,
+            VpnProfileId = resolvedVpnId,
             BrowserCoreId = req.BrowserCoreId,
             BrowserEngine = engine,
             UserDataDir = userDataDir,
@@ -530,6 +563,7 @@ internal static class ProfileEndpoints
             deps,
             req.GroupId,
             req.ProxyId,
+            req.VpnProfileId,
             req.BrowserCoreId,
             req.TagIds,
             req.ExtensionIds,
@@ -537,6 +571,11 @@ internal static class ProfileEndpoints
         if (fkError is not null)
         {
             return fkError;
+        }
+
+        if (!TryParseNetworkMode(req.NetworkMode, out var requestedMode, out var modeError))
+        {
+            return modeError!;
         }
 
         if (req.FingerprintJson is not null)
@@ -571,6 +610,46 @@ internal static class ProfileEndpoints
         if (req.ProxyId.HasValue)
         {
             profile.ProxyId = req.ProxyId.Value == Guid.Empty ? null : req.ProxyId;
+        }
+
+        if (req.VpnProfileId.HasValue)
+        {
+            profile.VpnProfileId = req.VpnProfileId.Value == Guid.Empty ? null : req.VpnProfileId;
+        }
+
+        if (requestedMode.HasValue)
+        {
+            profile.NetworkMode = requestedMode.Value;
+            if (requestedMode.Value == ProfileNetworkMode.Direct)
+            {
+                profile.ProxyId = null;
+                profile.VpnProfileId = null;
+            }
+            else if (requestedMode.Value == ProfileNetworkMode.Proxy)
+            {
+                profile.VpnProfileId = null;
+            }
+            else if (requestedMode.Value == ProfileNetworkMode.Vpn)
+            {
+                profile.ProxyId = null;
+                if (!profile.VpnProfileId.HasValue)
+                {
+                    return BadRequest("validation_error", "vpn_profile_id is required when network_mode is 'vpn'.");
+                }
+            }
+        }
+        else if (req.VpnProfileId.HasValue && profile.VpnProfileId.HasValue)
+        {
+            profile.NetworkMode = ProfileNetworkMode.Vpn;
+            profile.ProxyId = null;
+        }
+        else if (req.ProxyId.HasValue)
+        {
+            profile.NetworkMode = profile.ProxyId.HasValue ? ProfileNetworkMode.Proxy : ProfileNetworkMode.Direct;
+            if (profile.ProxyId.HasValue)
+            {
+                profile.VpnProfileId = null;
+            }
         }
 
         if (req.BrowserCoreId.HasValue)
@@ -764,7 +843,15 @@ internal static class ProfileEndpoints
         }
 
         ProxyServer? proxy = null;
-        if (profile.ProxyId.HasValue)
+        VpnProfile? vpnProfile = null;
+        if (profile.NetworkMode == ProfileNetworkMode.Vpn)
+        {
+            if (profile.VpnProfileId.HasValue && deps.VpnProfiles is not null)
+            {
+                vpnProfile = await deps.VpnProfiles.GetByIdAsync(profile.VpnProfileId.Value, ct).ConfigureAwait(false);
+            }
+        }
+        else if (profile.ProxyId.HasValue)
         {
             proxy = await deps.Proxies.GetByIdAsync(profile.ProxyId.Value, ct).ConfigureAwait(false);
         }
@@ -778,6 +865,7 @@ internal static class ProfileEndpoints
                 Profile = profile,
                 BrowserCore = core,
                 Proxy = proxy,
+                VpnProfile = vpnProfile,
                 ExtensionPaths = extensionPaths,
                 Headless = req?.Headless ?? defaultHeadless,
                 StartUrl = req?.StartUrl,
@@ -797,7 +885,23 @@ internal static class ProfileEndpoints
                 RemoteDebuggingPort: session.RemoteDebuggingPort,
                 WsEndpoint: session.WebSocketDebuggerUrl,
                 ProxyLocalPort: session.LocalProxyPort,
-                Status: ProfileStatus.Running));
+                Status: ProfileStatus.Running,
+                NetworkMode: FormatNetworkMode(session.NetworkMode),
+                VpnLocalPort: session.VpnLocalPort));
+        }
+        catch (VpnUnreachableException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("vpn_unreachable", ex.Message, ErrorCode: "vpn_unreachable"),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (VpnBinaryMissingException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("vpn_binary_missing", ex.Message, ErrorCode: "vpn_binary_missing"),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         catch (ProxyUnreachableException ex)
         {
@@ -957,7 +1061,9 @@ internal static class ProfileEndpoints
                 ProxyLocalPort: session.LocalProxyPort,
                 StartedAt: session.StartedAt,
                 LastStoppedAt: profile.LastStoppedAt,
-                OverMemoryLimit: snap?.IsOverMemoryLimit ?? false));
+                OverMemoryLimit: snap?.IsOverMemoryLimit ?? false,
+                NetworkMode: FormatNetworkMode(session.NetworkMode),
+                VpnLocalPort: session.VpnLocalPort));
         }
 
         return Results.Ok(new ProfileStatusResponse(
@@ -970,13 +1076,16 @@ internal static class ProfileEndpoints
             WsEndpoint: null,
             ProxyLocalPort: null,
             StartedAt: profile.LastStartedAt,
-            LastStoppedAt: profile.LastStoppedAt));
+            LastStoppedAt: profile.LastStoppedAt,
+            NetworkMode: FormatNetworkMode(profile.NetworkMode),
+            VpnLocalPort: null));
     }
 
     private static async Task<IResult?> ValidateReferencesAsync(
         LocalApiDependencies deps,
         Guid? groupId,
         Guid? proxyId,
+        Guid? vpnProfileId,
         Guid? browserCoreId,
         IReadOnlyList<Guid>? tagIds,
         IReadOnlyList<Guid>? extensionIds,
@@ -992,6 +1101,12 @@ internal static class ProfileEndpoints
             await deps.Proxies.GetByIdAsync(proxyId.Value, ct).ConfigureAwait(false) is null)
         {
             return BadRequest("invalid_proxy_id", $"Proxy '{proxyId.Value}' does not exist.");
+        }
+
+        if (vpnProfileId.HasValue && vpnProfileId.Value != Guid.Empty &&
+            (deps.VpnProfiles is null || await deps.VpnProfiles.GetByIdAsync(vpnProfileId.Value, ct).ConfigureAwait(false) is null))
+        {
+            return BadRequest("invalid_vpn_profile_id", $"VPN profile '{vpnProfileId.Value}' does not exist.");
         }
 
         if (browserCoreId.HasValue && browserCoreId.Value != Guid.Empty &&
@@ -1076,8 +1191,47 @@ internal static class ProfileEndpoints
             LastStoppedAt: profile.LastStoppedAt,
             CreatedAt: profile.CreatedAt,
             UpdatedAt: profile.UpdatedAt,
-            DeletedAtUtc: profile.DeletedAtUtc);
+            DeletedAtUtc: profile.DeletedAtUtc,
+            NetworkMode: FormatNetworkMode(profile.NetworkMode),
+            VpnProfileId: profile.VpnProfileId);
     }
+
+    private static string FormatNetworkMode(ProfileNetworkMode mode) => mode switch
+    {
+        ProfileNetworkMode.Proxy => "proxy",
+        ProfileNetworkMode.Vpn => "vpn",
+        _ => "direct",
+    };
+
+    private static bool TryParseNetworkMode(string? raw, out ProfileNetworkMode? mode, out IResult? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            mode = null;
+            return true;
+        }
+
+        switch (raw.Trim().ToLowerInvariant())
+        {
+            case "direct":
+                mode = ProfileNetworkMode.Direct;
+                return true;
+            case "proxy":
+                mode = ProfileNetworkMode.Proxy;
+                return true;
+            case "vpn":
+                mode = ProfileNetworkMode.Vpn;
+                return true;
+            default:
+                mode = null;
+                error = BadRequest("invalid_network_mode", $"Unsupported network_mode '{raw}'. Allowed values: direct, proxy, vpn.");
+                return false;
+        }
+    }
+
+    private static Guid? NormalizeNullableGuid(Guid? id) =>
+        id.HasValue && id.Value != Guid.Empty ? id : null;
 
     private static (FingerprintProfile? Profile, IResult? Error) ParseAndValidateFingerprint(string json)
     {

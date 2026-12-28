@@ -45,10 +45,10 @@ public sealed class AutomationSchedulerTests : IDisposable
             await insertCmd.ExecuteNonQueryAsync();
         }
 
-        // Step 2: Upgrade using default migrations (V001..V009).
+        // Step 2: Upgrade using default migrations (V001..V010).
         var migratorLatest = new DatabaseMigrator(connFactory);
         await migratorLatest.InitializeAsync();
-        Assert.Equal(9, await migratorLatest.GetCurrentSchemaVersionAsync());
+        Assert.Equal(10, await migratorLatest.GetCurrentSchemaVersionAsync());
         Assert.NotNull(await profiles.GetByIdAsync(existingId));
 
         // Verify CRUD + cascade delete on JobExecutionLogs.

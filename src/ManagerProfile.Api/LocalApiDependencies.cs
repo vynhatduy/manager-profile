@@ -15,6 +15,9 @@ public sealed class LocalApiDependencies
     public required IFingerprintGenerator FingerprintGenerator { get; init; }
     public required IBrowserLauncher BrowserLauncher { get; init; }
     public IProxyCheckerService? ProxyChecker { get; init; }
+    public IVpnProfileRepository? VpnProfiles { get; init; }
+    public IVpnConfigParser? VpnConfigParser { get; init; }
+    public IVpnCheckerService? VpnChecker { get; init; }
     public IProfileCacheCleanerService? CacheCleaner { get; init; }
     public IBrowserDependencyService? BrowserDependencyService { get; init; }
     public IPhoneProviderRepository? PhoneProviders { get; init; }

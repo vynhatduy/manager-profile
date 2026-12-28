@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Models;
 
@@ -6,7 +7,9 @@ namespace ManagerProfile.Api.Models;
 public sealed record ApiErrorResponse(
     string Error,
     string Message,
-    IReadOnlyList<string>? Details = null);
+    IReadOnlyList<string>? Details = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ErrorCode = null);
 
 public sealed record HealthResponse(
     string Status,
@@ -36,7 +39,9 @@ public sealed record ProfileResponse(
     DateTimeOffset? LastStoppedAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    DateTimeOffset? DeletedAtUtc = null);
+    DateTimeOffset? DeletedAtUtc = null,
+    string NetworkMode = "direct",
+    Guid? VpnProfileId = null);
 
 public sealed record EmptyTrashResponse(
     int DeletedCount,
@@ -57,7 +62,9 @@ public sealed class CreateProfileRequest
 {
     public string? Name { get; set; }
     public Guid? GroupId { get; set; }
+    public string? NetworkMode { get; set; }
     public Guid? ProxyId { get; set; }
+    public Guid? VpnProfileId { get; set; }
     public Guid? BrowserCoreId { get; set; }
     public BrowserEngineType? BrowserEngine { get; set; }
     public string? FingerprintSeed { get; set; }
@@ -77,7 +84,9 @@ public sealed class UpdateProfileRequest
 {
     public string? Name { get; set; }
     public Guid? GroupId { get; set; }
+    public string? NetworkMode { get; set; }
     public Guid? ProxyId { get; set; }
+    public Guid? VpnProfileId { get; set; }
     public Guid? BrowserCoreId { get; set; }
     public BrowserEngineType? BrowserEngine { get; set; }
     public string? FingerprintSeed { get; set; }
@@ -122,7 +131,9 @@ public sealed record StartProfileResponse(
     int RemoteDebuggingPort,
     string WsEndpoint,
     int? ProxyLocalPort,
-    ProfileStatus Status);
+    ProfileStatus Status,
+    string NetworkMode = "direct",
+    int? VpnLocalPort = null);
 
 public sealed record StopProfileResponse(
     Guid ProfileId,
@@ -140,4 +151,6 @@ public sealed record ProfileStatusResponse(
     int? ProxyLocalPort,
     DateTimeOffset? StartedAt,
     DateTimeOffset? LastStoppedAt,
-    bool OverMemoryLimit = false);
+    bool OverMemoryLimit = false,
+    string NetworkMode = "direct",
+    int? VpnLocalPort = null);

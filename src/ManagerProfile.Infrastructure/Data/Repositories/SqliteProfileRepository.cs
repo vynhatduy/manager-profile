@@ -12,7 +12,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         p.Id, p.Name, p.GroupId, p.ProxyId, p.BrowserCoreId, p.BrowserEngine,
         p.UserDataDir, p.FingerprintSeed, p.FingerprintJson, p.ResourceLimitJson, p.ExtensionIdsJson,
         p.StartupUrl, p.StartupUrlsJson, p.Notes, p.Status, p.LastStartedAt, p.LastStoppedAt,
-        p.DeletedAtUtc, p.CreatedAt, p.UpdatedAt
+        p.DeletedAtUtc, p.CreatedAt, p.UpdatedAt, p.NetworkMode, p.VpnProfileId
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -42,12 +42,12 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 Id, Name, GroupId, ProxyId, BrowserCoreId, BrowserEngine,
                 UserDataDir, FingerprintSeed, FingerprintJson, ResourceLimitJson, ExtensionIdsJson,
                 StartupUrl, StartupUrlsJson, Notes, Status, LastStartedAt, LastStoppedAt,
-                DeletedAtUtc, CreatedAt, UpdatedAt
+                DeletedAtUtc, CreatedAt, UpdatedAt, NetworkMode, VpnProfileId
             ) VALUES (
                 $id, $name, $groupId, $proxyId, $browserCoreId, $browserEngine,
                 $userDataDir, $fingerprintSeed, $fingerprintJson, $resourceLimitJson, $extensionIdsJson,
                 $startupUrl, $startupUrlsJson, $notes, $status, $lastStartedAt, $lastStoppedAt,
-                $deletedAtUtc, $createdAt, $updatedAt
+                $deletedAtUtc, $createdAt, $updatedAt, $networkMode, $vpnProfileId
             );
             """;
         BindCommon(cmd, profile);
@@ -165,7 +165,9 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 LastStartedAt = $lastStartedAt,
                 LastStoppedAt = $lastStoppedAt,
                 DeletedAtUtc = $deletedAtUtc,
-                UpdatedAt = $updatedAt
+                UpdatedAt = $updatedAt,
+                NetworkMode = $networkMode,
+                VpnProfileId = $vpnProfileId
             WHERE Id = $id;
             """;
         BindCommon(cmd, profile);
@@ -386,6 +388,8 @@ public sealed class SqliteProfileRepository : IProfileRepository
         cmd.Parameters.AddWithValue("$lastStoppedAt", SqliteValueHelper.ToNullableIsoUtcParam(profile.LastStoppedAt));
         cmd.Parameters.AddWithValue("$deletedAtUtc", SqliteValueHelper.ToNullableIsoUtcParam(profile.DeletedAtUtc));
         cmd.Parameters.AddWithValue("$updatedAt", SqliteValueHelper.ToIsoUtc(profile.UpdatedAt));
+        cmd.Parameters.AddWithValue("$networkMode", (int)profile.NetworkMode);
+        cmd.Parameters.AddWithValue("$vpnProfileId", SqliteValueHelper.ToNullableGuidParam(profile.VpnProfileId));
     }
 
     private static DateTimeOffset NormalizeUtc(DateTime value) => value.Kind switch
@@ -429,5 +433,9 @@ public sealed class SqliteProfileRepository : IProfileRepository
         DeletedAtUtc = SqliteValueHelper.GetNullableIsoUtc(reader, 17),
         CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(18)),
         UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(19)),
+        NetworkMode = Enum.IsDefined((ProfileNetworkMode)reader.GetInt32(20))
+            ? (ProfileNetworkMode)reader.GetInt32(20)
+            : ProfileNetworkMode.Direct,
+        VpnProfileId = SqliteValueHelper.GetNullableGuid(reader, 21),
     };
 }
