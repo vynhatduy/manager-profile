@@ -388,4 +388,13 @@ public sealed class VpnCoreTests
         Assert.Equal(TimeSpan.FromSeconds(12), VpnSafetySettings.DefaultVpnKillSwitchTimeout);
         Assert.Equal(TimeSpan.FromSeconds(12), VpnSafetySettings.DefaultVpnCheckTimeout);
     }
+
+    [Fact]
+    public void ParseSingle_RejectsMultiLineUri_InsteadOfSwallowingIntoFragment()
+    {
+        var multiLineUri = "trojan://pw1@sg.example.com:443#SG-First\ntrojan://pw2@jp.example.com:443#JP-Second";
+        var result = _parser.ParseSingle(multiLineUri);
+        Assert.False(result.Success);
+        Assert.Contains("nhiều dòng", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
 }

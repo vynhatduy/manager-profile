@@ -32,6 +32,7 @@ public partial class App : Application
             var services = new AppServices();
             MainWindow? mainWindow = null;
             MainWindowViewModel? viewModel = null;
+            ProxiesViewModel? proxiesVm = null;
             var dashboard = new ProfilesDashboardViewModel(
                 services.Profiles,
                 services.Groups,
@@ -110,9 +111,12 @@ public partial class App : Application
                 vpnChecker: services.VpnChecker,
                 singBoxEngineManager: services.SingBoxEngineManager,
                 navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab(),
-                vpnAutoConfigurator: services.VpnAutoConfigurator);
+                vpnAutoConfigurator: services.VpnAutoConfigurator,
+                warpProvisioner: services.CloudflareWarpProvisioner,
+                vpnConfigParser: services.VpnConfigParser,
+                onVpnVaultChanged: () => proxiesVm is not null ? proxiesVm.LoadVpnsAsync() : Task.CompletedTask);
 
-            var proxiesVm = new ProxiesViewModel(
+            proxiesVm = new ProxiesViewModel(
                 services.Proxies,
                 services.Groups,
                 services.Profiles,

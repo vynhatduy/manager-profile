@@ -30,6 +30,12 @@ public sealed class VpnConfigParser : IVpnConfigParser
             return ParseWireGuard(trimmed, fallbackName);
         }
 
+        // Prevent multi-line URI pastes from being swallowed into the first URI's #fragment or raw payload.
+        if (trimmed.Contains('\n', StringComparison.Ordinal) || trimmed.Contains('\r', StringComparison.Ordinal))
+        {
+            return Fail("Liên kết VPN đơn lẻ không được chứa nhiều dòng. Hãy tách từng dòng hoặc dùng nhập hàng loạt.");
+        }
+
         if (trimmed.StartsWith("vless://", StringComparison.OrdinalIgnoreCase))
         {
             return ParseVless(trimmed, fallbackName);
