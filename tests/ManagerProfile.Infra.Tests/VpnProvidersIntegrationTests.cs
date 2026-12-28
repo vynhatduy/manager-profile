@@ -186,7 +186,7 @@ public sealed class VpnProvidersIntegrationTests
             Assert.Equal("Bearer warp-secret-token-xyz", authHeaderReceived);
             Assert.NotNull(result.VpnProfile);
             Assert.Equal(VpnProtocolType.WireGuard, result.VpnProfile!.Protocol);
-            Assert.Equal("engage.cloudflareclient.com", result.VpnProfile.ServerAddress);
+            Assert.Equal("162.159.192.6", result.VpnProfile.ServerAddress);
             Assert.Equal(2408, result.VpnProfile.ServerPort);
 
             var parsed = VpnConfigParser.Instance.ParseSingle(result.VpnProfile.RawConfigOrUri);
@@ -201,6 +201,72 @@ public sealed class VpnProvidersIntegrationTests
             cmd.Parameters.AddWithValue("$id", result.VpnProfile.Id.ToString("D"));
             var rawDb = (string)(await cmd.ExecuteScalarAsync())!;
             Assert.StartsWith(ISecretProtector.EncryptedPrefix, rawDb, StringComparison.Ordinal);
+        }
+        finally
+        {
+            factory.ClearPools();
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task CloudflareWarpProvisioner_EndpointPriority_PrefersV4_FallsBackToHost_ThenDefaultIp()
+    {
+        var tempDir = CreateTempDir();
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(tempDir, "warp-ep.db")));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var settings = new SqliteAppSettingsRepository(factory);
+            var vpnRepo = new SqliteVpnProfileRepository(factory);
+            await settings.SetAsync(VpnSafetySettings.WarpApiUrlSettingKey, "https://warp.mock/v0a2158/reg");
+
+            var step = 0;
+            using var http = new HttpClient(new RoutingHandler(_ =>
+            {
+                step++;
+                var endpointJson = step switch
+                {
+                    1 => """{"v4":"162.159.192.7:0","host":"engage.cloudflareclient.com:2408"}""",
+                    2 => """{"v4":"","host":"engage.cloudflareclient.com:2408"}""",
+                    _ => """{"v4":"","host":""}""",
+                };
+                var body = $$"""
+                    {
+                      "id": "dev-{{step}}",
+                      "token": "tok-{{step}}",
+                      "config": {
+                        "peers": [
+                          {
+                            "public_key": "{{SamplePubKey}}",
+                            "endpoint": {{endpointJson}}
+                          }
+                        ],
+                        "interface": {
+                          "addresses": { "v4": "172.16.0.2" }
+                        }
+                      }
+                    }
+                    """;
+                return JsonResponse(HttpStatusCode.OK, body);
+            }));
+
+            var provisioner = new CloudflareWarpProvisioner(http, settings, vpnRepo);
+
+            var r1 = await provisioner.ProvisionAsync("WARP-V4");
+            Assert.True(r1.Success, r1.ErrorMessage);
+            Assert.Equal("162.159.192.7", r1.VpnProfile!.ServerAddress);
+            Assert.Equal(2408, r1.VpnProfile.ServerPort);
+
+            var r2 = await provisioner.ProvisionAsync("WARP-Host");
+            Assert.True(r2.Success, r2.ErrorMessage);
+            Assert.Equal("engage.cloudflareclient.com", r2.VpnProfile!.ServerAddress);
+            Assert.Equal(2408, r2.VpnProfile.ServerPort);
+
+            var r3 = await provisioner.ProvisionAsync("WARP-Default");
+            Assert.True(r3.Success, r3.ErrorMessage);
+            Assert.Equal("162.159.192.1", r3.VpnProfile!.ServerAddress);
+            Assert.Equal(2408, r3.VpnProfile.ServerPort);
         }
         finally
         {

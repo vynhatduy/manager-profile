@@ -160,6 +160,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     private readonly ICloudflareWarpProvisioner? _warpProvisioner;
     private readonly IVpnProviderSyncService? _vpnProviderSyncService;
     private readonly IVpnConfigParser _vpnParser;
+    private readonly ISingBoxEngineManager? _singBoxEngineManager;
     private readonly Func<Task<string?>>? _vpnConfigFilePicker;
     private readonly Func<Task<string?>>? _protonFilePicker;
     private readonly Action<string>? _openUrlAction;
@@ -182,7 +183,8 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         ICloudflareWarpProvisioner? warpProvisioner = null,
         IVpnProviderSyncService? vpnProviderSyncService = null,
         Func<Task<string?>>? protonFilePicker = null,
-        Action<string>? openUrlAction = null)
+        Action<string>? openUrlAction = null,
+        ISingBoxEngineManager? singBoxEngineManager = null)
     {
         ArgumentNullException.ThrowIfNull(proxyRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -200,6 +202,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         _warpProvisioner = warpProvisioner;
         _vpnProviderSyncService = vpnProviderSyncService;
         _vpnParser = vpnParser ?? VpnConfigParser.Instance;
+        _singBoxEngineManager = singBoxEngineManager;
         _vpnConfigFilePicker = vpnConfigFilePicker;
         _protonFilePicker = protonFilePicker;
         _openUrlAction = openUrlAction;
@@ -955,6 +958,11 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         _dispatchToUi(() => row.IsChecking = true);
         try
         {
+            var isSingBoxReady = await IsSingBoxReadyAsync().ConfigureAwait(false);
+            _dispatchToUi(() => VpnFeedbackMessage = isSingBoxReady
+                ? $"Đang kiểm tra VPN '{row.Name}'..."
+                : GetDownloadingSingBoxMessage());
+
             var result = await _vpnChecker.CheckVpnAsync(row.Id).ConfigureAwait(false);
             var refreshed = _vpnRepository is not null
                 ? await _vpnRepository.GetByIdAsync(row.Id).ConfigureAwait(false)
@@ -967,15 +975,32 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                     row.SyncFromEntity();
                 }
 
+                if (result.IsOnline)
+                {
+                    row.LastErrorMessage = string.Empty;
+                    VpnFeedbackMessage = $"VPN '{row.Name}' Live: {result.ExitIp ?? "—"} ({result.CountryCode ?? "N/A"}, {result.LatencyMs ?? 0} ms).";
+                }
+                else
+                {
+                    var errorMessage = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                        ? "không phản hồi"
+                        : result.ErrorMessage;
+                    row.LastErrorMessage = errorMessage;
+                    VpnFeedbackMessage = row.Status == VpnStatus.Dead
+                        ? $"VPN '{row.Name}' Dead: {errorMessage}"
+                        : $"Không thể kiểm tra VPN '{row.Name}': {errorMessage}";
+                }
+
                 RecalculateVpnCounts();
-                VpnFeedbackMessage = result.IsOnline
-                    ? $"VPN '{row.Name}' Live: {result.ExitIp ?? "—"} ({result.CountryCode ?? "N/A"}, {result.LatencyMs ?? 0} ms)."
-                    : $"VPN '{row.Name}' Dead: {result.ErrorMessage ?? "không phản hồi"}.";
             });
         }
         catch (Exception ex)
         {
-            _dispatchToUi(() => VpnFeedbackMessage = $"Lỗi kiểm tra VPN '{row.Name}': {ex.Message}");
+            _dispatchToUi(() =>
+            {
+                row.LastErrorMessage = ex.Message;
+                VpnFeedbackMessage = $"Lỗi kiểm tra VPN '{row.Name}': {ex.Message}";
+            });
         }
         finally
         {
@@ -998,15 +1023,24 @@ public sealed partial class ProxiesViewModel : ViewModelBase
             return;
         }
 
+        var isSingBoxReady = await IsSingBoxReadyAsync().ConfigureAwait(false);
+        var initialStatus = isSingBoxReady
+            ? $"Đang kiểm tra 0/{targets.Length}..."
+            : GetDownloadingSingBoxMessage();
         _dispatchToUi(() =>
         {
             IsCheckingVpnBatch = true;
             VpnCheckProgressPercent = 0;
-            VpnCheckProgressText = $"Đang kiểm tra 0/{targets.Length}...";
+            VpnCheckProgressText = initialStatus;
+            if (!isSingBoxReady)
+            {
+                VpnFeedbackMessage = initialStatus;
+            }
         });
 
         var doneCount = 0;
         var liveCount = 0;
+        string? firstError = null;
         using var gate = new SemaphoreSlim(Math.Min(3, _maxConcurrency), Math.Min(3, _maxConcurrency));
 
         var tasks = targets.Select(async row =>
@@ -1016,9 +1050,17 @@ public sealed partial class ProxiesViewModel : ViewModelBase
             {
                 _dispatchToUi(() => row.IsChecking = true);
                 var result = await _vpnChecker.CheckVpnAsync(row.Id).ConfigureAwait(false);
+                string? rowError = null;
                 if (result.IsOnline)
                 {
                     Interlocked.Increment(ref liveCount);
+                }
+                else
+                {
+                    rowError = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                        ? "không phản hồi"
+                        : result.ErrorMessage;
+                    Interlocked.CompareExchange(ref firstError, rowError, null);
                 }
 
                 var refreshed = _vpnRepository is not null
@@ -1033,17 +1075,20 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                         row.SyncFromEntity();
                     }
 
+                    row.LastErrorMessage = rowError ?? string.Empty;
                     row.IsChecking = false;
                     VpnCheckProgressPercent = done * 100.0 / targets.Length;
                     VpnCheckProgressText = $"Đã kiểm tra {done}/{targets.Length} ({Volatile.Read(ref liveCount)} Live)";
                     RecalculateVpnCounts();
                 });
             }
-            catch
+            catch (Exception ex)
             {
+                Interlocked.CompareExchange(ref firstError, ex.Message, null);
                 var done = Interlocked.Increment(ref doneCount);
                 _dispatchToUi(() =>
                 {
+                    row.LastErrorMessage = ex.Message;
                     row.IsChecking = false;
                     VpnCheckProgressPercent = done * 100.0 / targets.Length;
                     VpnCheckProgressText = $"Đã kiểm tra {done}/{targets.Length}";
@@ -1058,13 +1103,37 @@ public sealed partial class ProxiesViewModel : ViewModelBase
         try
         {
             await Task.WhenAll(tasks).ConfigureAwait(false);
-            _dispatchToUi(() => VpnFeedbackMessage = $"Kiểm tra xong: {liveCount}/{targets.Length} VPN đang Live.");
+            var summaryError = Volatile.Read(ref firstError);
+            _dispatchToUi(() => VpnFeedbackMessage = string.IsNullOrWhiteSpace(summaryError)
+                ? $"Kiểm tra xong: {liveCount}/{targets.Length} VPN đang Live."
+                : $"Kiểm tra xong: {liveCount}/{targets.Length} VPN đang Live. Lỗi: {summaryError}");
         }
         finally
         {
             _dispatchToUi(() => IsCheckingVpnBatch = false);
         }
     }
+
+    private async Task<bool> IsSingBoxReadyAsync()
+    {
+        if (_singBoxEngineManager is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            var status = await _singBoxEngineManager.GetStatusAsync().ConfigureAwait(false);
+            return status.IsReady && !string.IsNullOrWhiteSpace(status.BinaryPath);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private string GetDownloadingSingBoxMessage() =>
+        $"Đang tải lõi sing-box v{_singBoxEngineManager?.PinnedVersion ?? VpnSafetySettings.PinnedSingBoxVersion}...";
 
     public async Task DeleteVpnAsync(VpnRowViewModel row)
     {

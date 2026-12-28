@@ -182,6 +182,81 @@ public sealed class Task55VpnUiTests
         }
     }
 
+    [Fact]
+    public async Task ProxiesViewModel_CheckVpn_ShowsDownloadingStatus_AndDisplaysErrorMessageWithoutFalseDead()
+    {
+        var tempDir = CreateTempDir();
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(tempDir, "proxies-vpn-errors.db")));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var protector = new AesGcmSecretProtector(Path.Combine(tempDir, ".secret.key"));
+            var proxies = new SqliteProxyRepository(factory, protector);
+            var vpns = new SqliteVpnProfileRepository(factory, protector);
+            var groups = new SqliteGroupRepository(factory);
+            var profiles = new SqliteProfileRepository(factory);
+
+            var vpn = await vpns.CreateAsync(VpnConfigParser.ToVpnProfile(
+                VpnConfigParser.Instance.ParseSingle(SampleWgConf, "WARP-Test").Config!));
+
+            var checker = new ConfigurableVpnChecker(vpns);
+            var engine = new FakeSingBoxEngine(isReady: false);
+
+            var vm = new ProxiesViewModel(
+                proxies, groups, profiles, new StubProxyChecker(),
+                vpnRepository: vpns,
+                vpnChecker: checker,
+                singBoxEngineManager: engine);
+
+            var feedbackHistory = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ProxiesViewModel.VpnFeedbackMessage))
+                {
+                    feedbackHistory.Add(vm.VpnFeedbackMessage);
+                }
+            };
+
+            await vm.LoadAsync();
+            var row = Assert.Single(vm.Vpns);
+            Assert.Equal(vpn.Id, row.Id);
+
+            // 1. Missing sing-box -> shows downloading notice; download failure preserves Unknown and surfaces exact ErrorMessage.
+            const string downloadError = "Tải hoặc giải nén sing-box thất bại: HTTP 503.";
+            checker.NextResult = new VpnCheckResult(false, null, null, null, null, null, downloadError, DateTimeOffset.UtcNow);
+            checker.UpdateStatusOnFailure = false;
+
+            await vm.CheckSingleVpnAsync(row);
+            Assert.Contains("Đang tải lõi sing-box v1.11.15...", feedbackHistory);
+            Assert.Contains(downloadError, vm.VpnFeedbackMessage, StringComparison.Ordinal);
+            Assert.DoesNotContain("Dead", vm.VpnFeedbackMessage, StringComparison.Ordinal);
+            Assert.Equal(VpnStatus.Unknown, row.Status);
+            Assert.Equal(downloadError, row.StatusTooltip);
+
+            // 2. Binary ready, VPN unreachable -> marks Dead and surfaces ErrorMessage in both status bar and tooltip.
+            engine.IsReady = true;
+            const string handshakeError = "Handshake timeout.";
+            checker.NextResult = new VpnCheckResult(false, null, null, null, null, null, handshakeError, DateTimeOffset.UtcNow);
+            checker.UpdateStatusOnFailure = true;
+
+            await vm.CheckSingleVpnAsync(row);
+            Assert.Contains("Dead", vm.VpnFeedbackMessage, StringComparison.Ordinal);
+            Assert.Contains(handshakeError, vm.VpnFeedbackMessage, StringComparison.Ordinal);
+            Assert.Equal(VpnStatus.Dead, row.Status);
+            Assert.Equal(handshakeError, row.StatusTooltip);
+
+            // 3. Batch check surfaces failure ErrorMessage instead of hiding it.
+            await vm.CheckAllVpnsCommand.ExecuteAsync(null);
+            Assert.Contains(handshakeError, vm.VpnFeedbackMessage, StringComparison.Ordinal);
+            Assert.Equal(handshakeError, row.StatusTooltip);
+        }
+        finally
+        {
+            factory.ClearPools();
+            CleanupTempDir(tempDir);
+        }
+    }
+
     private static string CreateTempDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ManagerProfileT55Tests", Guid.NewGuid().ToString("N"));
@@ -223,6 +298,51 @@ public sealed class Task55VpnUiTests
 
             return res;
         }
+    }
+
+    private sealed class ConfigurableVpnChecker(IVpnProfileRepository repo) : IVpnCheckerService
+    {
+        public VpnCheckResult NextResult { get; set; } =
+            new(false, null, null, null, null, null, "error", DateTimeOffset.UtcNow);
+        public bool UpdateStatusOnFailure { get; set; }
+
+        public Task<VpnCheckResult> CheckTunnelPortAsync(int localPort, CancellationToken cancellationToken = default) =>
+            Task.FromResult(NextResult);
+
+        public Task<VpnCheckResult> CheckVpnProfileAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default) =>
+            Task.FromResult(NextResult);
+
+        public async Task<VpnCheckResult> CheckVpnAsync(Guid vpnProfileId, CancellationToken cancellationToken = default)
+        {
+            if (NextResult.IsOnline || UpdateStatusOnFailure)
+            {
+                var vpn = await repo.GetByIdAsync(vpnProfileId, cancellationToken);
+                if (vpn is not null)
+                {
+                    vpn.Status = NextResult.IsOnline ? VpnStatus.Live : VpnStatus.Dead;
+                    await repo.UpdateAsync(vpn, cancellationToken);
+                }
+            }
+
+            return NextResult;
+        }
+    }
+
+    private sealed class FakeSingBoxEngine(bool isReady) : ISingBoxEngineManager
+    {
+        public bool IsReady { get; set; } = isReady;
+        public string PinnedVersion => VpnSafetySettings.PinnedSingBoxVersion;
+        public string GetCurrentRuntimeId() => "linux-x64";
+
+        public Task<VpnBinaryStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsReady
+                ? new VpnBinaryStatus(true, "/tmp/sing-box", "managed", PinnedVersion, false, "ready")
+                : new VpnBinaryStatus(false, null, null, PinnedVersion, true, "missing"));
+
+        public Task<VpnBinaryInstallResult> EnsureInstalledAsync(
+            IProgress<VpnBinaryDownloadProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new VpnBinaryInstallResult(IsReady, IsReady ? "/tmp/sing-box" : null, false, IsReady ? "ready" : "missing"));
     }
 
     private sealed class StubProxyChecker : IProxyCheckerService

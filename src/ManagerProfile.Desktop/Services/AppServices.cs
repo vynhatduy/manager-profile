@@ -96,7 +96,7 @@ public sealed class AppServices : IAsyncDisposable
             SingBoxEngineManager,
             SingBoxConfigGenerator,
             processManager: ProcessManager);
-        VpnChecker = new VpnCheckerService(VpnTunnelManager, VpnProfiles);
+        VpnChecker = new VpnCheckerService(VpnTunnelManager, VpnProfiles, singBoxEngineManager: SingBoxEngineManager);
         CloudflareWarpProvisioner = new CloudflareWarpProvisioner(_httpClient, AppSettings, VpnProfiles, VpnConfigParser);
         VpnProviderSyncService = new VpnProviderSyncService(_httpClient, AppSettings, VpnProviders, VpnProfiles, CloudflareWarpProvisioner, VpnConfigParser);
         VpnAutoConfigurator = new VpnAutoConfigurator(VpnProfiles, CloudflareWarpProvisioner, SingBoxEngineManager, VpnChecker);

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -18,6 +19,9 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
     public const string MixedInboundTag = "mixed-in";
     public const string VpnOutboundTag = "vpn-out";
     public const string DirectOutboundTag = "direct";
+    public const string VpnDnsTag = "vpn-dns";
+    public const string LocalDnsTag = "local-dns";
+    public const string DirectDnsTag = "direct-dns";
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -74,29 +78,14 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
         };
 
         var outbounds = new JsonArray();
+        WireGuardVpnConfig? wireGuard = null;
         switch (config.Protocol)
         {
             case VpnProtocolType.WireGuard:
-                var wg = config.WireGuard
+                wireGuard = config.WireGuard
                     ?? throw new InvalidOperationException("Thiếu dữ liệu WireGuardVpnConfig.");
                 // sing-box v1.11.x official non-deprecated userspace schema uses top-level "endpoints".
-                root["endpoints"] = new JsonArray { BuildWireGuardEndpoint(wg) };
-                if (wg.DnsServers.Count > 0)
-                {
-                    root["dns"] = new JsonObject
-                    {
-                        ["servers"] = new JsonArray
-                        {
-                            new JsonObject
-                            {
-                                ["tag"] = "vpn-dns",
-                                ["address"] = wg.DnsServers[0],
-                                ["detour"] = VpnOutboundTag,
-                            },
-                        },
-                        ["final"] = "vpn-dns",
-                    };
-                }
+                root["endpoints"] = new JsonArray { BuildWireGuardEndpoint(wireGuard) };
                 break;
 
             case VpnProtocolType.Vless:
@@ -129,6 +118,7 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
             ["tag"] = DirectOutboundTag,
         });
 
+        root["dns"] = BuildDnsBlock(wireGuard);
         root["outbounds"] = outbounds;
         root["route"] = new JsonObject
         {
@@ -136,6 +126,61 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
         };
 
         return root.ToJsonString(SerializerOptions);
+    }
+
+    private static JsonObject BuildDnsBlock(WireGuardVpnConfig? wireGuard)
+    {
+        var servers = new JsonArray();
+        var hasVpnDns = wireGuard is not null &&
+                        wireGuard.DnsServers.Count > 0 &&
+                        !string.IsNullOrWhiteSpace(wireGuard.DnsServers[0]);
+
+        if (hasVpnDns)
+        {
+            servers.Add(new JsonObject
+            {
+                ["tag"] = VpnDnsTag,
+                ["address"] = wireGuard!.DnsServers[0].Trim(),
+                ["detour"] = VpnOutboundTag,
+            });
+        }
+
+        servers.Add(new JsonObject
+        {
+            ["tag"] = LocalDnsTag,
+            ["address"] = "local",
+            ["detour"] = DirectOutboundTag,
+        });
+
+        servers.Add(new JsonObject
+        {
+            ["tag"] = DirectDnsTag,
+            ["address"] = "1.1.1.1",
+            ["detour"] = DirectOutboundTag,
+        });
+
+        var dns = new JsonObject
+        {
+            ["servers"] = servers,
+        };
+
+        // Resolve WireGuard domain endpoints directly to avoid DNS bootstrap deadlocks on sing-box v1.11.15.
+        if (hasVpnDns &&
+            !string.IsNullOrWhiteSpace(wireGuard!.EndpointHost) &&
+            !IPAddress.TryParse(wireGuard.EndpointHost, out _))
+        {
+            dns["rules"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["domain"] = new JsonArray(wireGuard.EndpointHost),
+                    ["server"] = LocalDnsTag,
+                },
+            };
+        }
+
+        dns["final"] = hasVpnDns ? VpnDnsTag : LocalDnsTag;
+        return dns;
     }
 
     private static JsonObject BuildWireGuardEndpoint(WireGuardVpnConfig wg)

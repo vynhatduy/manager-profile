@@ -122,6 +122,7 @@ public partial class App : Application
                 vpnRepository: services.VpnProfiles,
                 vpnChecker: services.VpnChecker,
                 vpnParser: services.VpnConfigParser,
+                singBoxEngineManager: services.SingBoxEngineManager,
                 vpnConfigFilePicker: () => PickFileAsync(
                     mainWindow,
                     "Chọn file cấu hình WireGuard (.conf)",

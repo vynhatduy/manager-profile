@@ -624,6 +624,115 @@ public sealed class VpnIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task VpnCheckerService_AutoDownloadsSingBoxWhenMissing_AndChecksTunnel()
+    {
+        var tempDir = CreateTempDir();
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(tempDir, "checker-autodl.db")));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var vpnRepo = new SqliteVpnProfileRepository(factory);
+            var vpn = await vpnRepo.CreateAsync(VpnConfigParser.ToVpnProfile(
+                VpnConfigParser.Instance.ParseSingle(SampleWireGuardConf("AutoDL-WG")).Config!));
+
+            var engine = new ToggleSingBoxEngine(initiallyReady: false, installSucceeds: true, binaryPath: "/tmp/sing-box");
+            var fakeTunnel = new FakeTunnelManager();
+            var checker = new VpnCheckerService(
+                fakeTunnel,
+                vpnRepo,
+                handlerFactory: _ => new StaticJsonHandler("""{"success":true,"ip":"162.159.192.1","country_code":"US","timezone":{"id":"America/New_York"}}"""),
+                singBoxEngineManager: engine);
+
+            var result = await checker.CheckVpnAsync(vpn.Id);
+            Assert.True(result.IsOnline, result.ErrorMessage);
+            Assert.Equal(1, engine.EnsureInstalledCallCount);
+            Assert.Equal(1, fakeTunnel.StartedCount);
+            Assert.Equal(1, fakeTunnel.StoppedCount);
+
+            var updated = await vpnRepo.GetByIdAsync(vpn.Id);
+            Assert.Equal(VpnStatus.Live, updated!.Status);
+            Assert.Equal("162.159.192.1", updated.LastCheckedIp);
+        }
+        finally
+        {
+            factory.ClearPools();
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task VpnCheckerService_WhenSingBoxDownloadFails_PreservesPreviousStatusAndReturnsError()
+    {
+        var tempDir = CreateTempDir();
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(tempDir, "checker-dlfail.db")));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var vpnRepo = new SqliteVpnProfileRepository(factory);
+            var unknownVpn = await vpnRepo.CreateAsync(VpnConfigParser.ToVpnProfile(
+                VpnConfigParser.Instance.ParseSingle(SampleWireGuardConf("Unknown-WG")).Config!));
+
+            var liveVpn = VpnConfigParser.ToVpnProfile(
+                VpnConfigParser.Instance.ParseSingle(SampleWireGuardConf("Live-WG")).Config!);
+            liveVpn.Status = VpnStatus.Live;
+            liveVpn.LatencyMs = 45;
+            liveVpn.LastCheckedIp = "198.51.100.5";
+            liveVpn.CountryCode = "SG";
+            liveVpn = await vpnRepo.CreateAsync(liveVpn);
+
+            const string expectedError = "Tải hoặc giải nén sing-box thất bại: HTTP 503.";
+            var engine = new ToggleSingBoxEngine(initiallyReady: false, installSucceeds: false, errorMessage: expectedError);
+            var fakeTunnel = new FakeTunnelManager();
+            var checker = new VpnCheckerService(fakeTunnel, vpnRepo, singBoxEngineManager: engine);
+
+            var rUnknown = await checker.CheckVpnAsync(unknownVpn.Id);
+            Assert.False(rUnknown.IsOnline);
+            Assert.Equal(expectedError, rUnknown.ErrorMessage);
+            Assert.Equal(0, fakeTunnel.StartedCount);
+            Assert.Equal(VpnStatus.Unknown, (await vpnRepo.GetByIdAsync(unknownVpn.Id))!.Status);
+
+            var rLive = await checker.CheckVpnAsync(liveVpn.Id);
+            Assert.False(rLive.IsOnline);
+            Assert.Equal(expectedError, rLive.ErrorMessage);
+            var reloadedLive = await vpnRepo.GetByIdAsync(liveVpn.Id);
+            Assert.Equal(VpnStatus.Live, reloadedLive!.Status);
+            Assert.Equal(45, reloadedLive.LatencyMs);
+            Assert.Equal("198.51.100.5", reloadedLive.LastCheckedIp);
+            Assert.Equal("SG", reloadedLive.CountryCode);
+        }
+        finally
+        {
+            factory.ClearPools();
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task VpnCheckerService_WhenTunnelThrowsBinaryMissing_PreservesStatus()
+    {
+        var tempDir = CreateTempDir();
+        var factory = new SqliteConnectionFactory(new SqliteOptions(Path.Combine(tempDir, "checker-binmiss.db")));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var vpnRepo = new SqliteVpnProfileRepository(factory);
+            var vpn = await vpnRepo.CreateAsync(VpnConfigParser.ToVpnProfile(
+                VpnConfigParser.Instance.ParseSingle(SampleWireGuardConf("Missing-WG")).Config!));
+
+            var checker = new VpnCheckerService(new ThrowingBinaryMissingTunnelManager("Chưa cài đặt lõi sing-box v1.11.15."), vpnRepo);
+            var result = await checker.CheckVpnAsync(vpn.Id);
+            Assert.False(result.IsOnline);
+            Assert.Contains("sing-box", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(VpnStatus.Unknown, (await vpnRepo.GetByIdAsync(vpn.Id))!.Status);
+        }
+        finally
+        {
+            factory.ClearPools();
+            CleanupTempDir(tempDir);
+        }
+    }
+
     private static byte[] CreateTarGzBytes(string entryName, byte[] payload)
     {
         using var ms = new MemoryStream();
@@ -702,6 +811,48 @@ public sealed class VpnIntegrationTests
             Task.FromResult(new VpnBinaryStatus(true, binaryPath, "managed", PinnedVersion, false, "ready"));
         public Task<VpnBinaryInstallResult> EnsureInstalledAsync(IProgress<VpnBinaryDownloadProgress>? progress = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new VpnBinaryInstallResult(true, binaryPath, false, "ready"));
+    }
+
+    private sealed class ToggleSingBoxEngine(
+        bool initiallyReady,
+        bool installSucceeds,
+        string binaryPath = "/tmp/sing-box",
+        string errorMessage = "download failed") : ISingBoxEngineManager
+    {
+        private bool _isReady = initiallyReady;
+        public int EnsureInstalledCallCount { get; private set; }
+        public string PinnedVersion => VpnSafetySettings.PinnedSingBoxVersion;
+        public string GetCurrentRuntimeId() => "linux-x64";
+
+        public Task<VpnBinaryStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(_isReady
+                ? new VpnBinaryStatus(true, binaryPath, "managed", PinnedVersion, false, "ready")
+                : new VpnBinaryStatus(false, null, null, PinnedVersion, true, "missing"));
+
+        public Task<VpnBinaryInstallResult> EnsureInstalledAsync(
+            IProgress<VpnBinaryDownloadProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureInstalledCallCount++;
+            if (installSucceeds)
+            {
+                _isReady = true;
+                return Task.FromResult(new VpnBinaryInstallResult(true, binaryPath, false, "installed"));
+            }
+
+            return Task.FromResult(new VpnBinaryInstallResult(false, null, false, errorMessage));
+        }
+    }
+
+    private sealed class ThrowingBinaryMissingTunnelManager(string message) : IVpnTunnelManager
+    {
+        public IReadOnlyList<VpnTunnelSession> ActiveTunnels => [];
+        public VpnTunnelSession? GetTunnel(Guid tunnelId) => null;
+        public Task<VpnTunnelSession> StartTunnelAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default) =>
+            throw new VpnBinaryMissingException(message);
+        public Task<bool> StopTunnelAsync(Guid tunnelId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task StopAllAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class FakeVpnProcessStarter(Action<IReadOnlyList<string>> onStart, bool exitImmediately = false, string? stderr = null) : IVpnProcessStarter
