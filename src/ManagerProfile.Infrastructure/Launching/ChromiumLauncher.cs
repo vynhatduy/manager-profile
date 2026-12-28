@@ -22,6 +22,9 @@ public sealed class ChromiumLauncher : IBrowserLauncher
     private readonly IProcessManager? _processManager;
     private readonly bool _ownsProcessManager;
     private readonly IProfileRepository? _profileRepository;
+    private readonly IProxyCheckerService? _proxyChecker;
+    private readonly IAppSettingsRepository? _settingsRepository;
+    private readonly IProxyRepository? _proxyRepository;
     private readonly IFileSystemProbe _fileSystemProbe;
     private readonly ChromiumLauncherOptions _options;
     private readonly ConcurrentDictionary<Guid, BrowserLaunchSession> _sessions = new();
@@ -36,7 +39,10 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         IFileSystemProbe? fileSystemProbe = null,
         ChromiumLauncherOptions? options = null,
         IProcessManager? processManager = null,
-        IProfileRepository? profileRepository = null)
+        IProfileRepository? profileRepository = null,
+        IProxyCheckerService? proxyChecker = null,
+        IAppSettingsRepository? settingsRepository = null,
+        IProxyRepository? proxyRepository = null)
     {
         ArgumentNullException.ThrowIfNull(proxyBridge);
 
@@ -47,6 +53,9 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         _fileSystemProbe = fileSystemProbe ?? new SystemFileSystemProbe();
         _options = options ?? new ChromiumLauncherOptions();
         _profileRepository = profileRepository;
+        _proxyChecker = proxyChecker;
+        _settingsRepository = settingsRepository;
+        _proxyRepository = proxyRepository;
 
         if (processManager is not null)
         {
@@ -173,6 +182,77 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
         var fingerprint = ResolveFingerprint(request);
         var resourceLimits = request.ResourceLimits ?? ResourceLimitConfig.FromJson(request.Profile.ResourceLimitJson);
+        var effectiveProxy = request.Proxy is not null && request.Proxy.ProxyType != ProxyType.Direct
+            ? CloneProxy(request.Proxy)
+            : null;
+
+        if (effectiveProxy is not null && _proxyChecker is not null)
+        {
+            var killSwitchEnabled = request.KillSwitchOverride
+                ?? await IsKillSwitchEnabledAsync(cancellationToken).ConfigureAwait(false);
+            var rotatedAndOnline = false;
+
+            if (request.AutoRotateBeforeLaunch &&
+                effectiveProxy.Id != Guid.Empty &&
+                !string.IsNullOrWhiteSpace(effectiveProxy.RotateIpUrl))
+            {
+                var rotateResult = await _proxyChecker.RotateIpAsync(effectiveProxy.Id, cancellationToken).ConfigureAwait(false);
+                if (rotateResult.Success && rotateResult.CheckResult is { IsOnline: true } rotateCheck)
+                {
+                    ApplyCheckResult(effectiveProxy, rotateCheck, rotateResult.RotatedAtUtc);
+                    rotatedAndOnline = true;
+                }
+                else if (killSwitchEnabled && !request.BypassKillSwitch)
+                {
+                    var detail = string.IsNullOrWhiteSpace(rotateResult.ErrorMessage)
+                        ? "không thể đổi IP"
+                        : rotateResult.ErrorMessage;
+                    throw new ProxyUnreachableException(
+                        $"Đã chặn mở trình duyệt để bảo vệ IP thật: Proxy không khả dụng hoặc sai xác thực ({detail}).");
+                }
+            }
+
+            if (!rotatedAndOnline && killSwitchEnabled && !request.BypassKillSwitch)
+            {
+                ProxyCheckResult checkResult;
+                using var killSwitchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                killSwitchCts.CancelAfter(ProxySafetySettings.DefaultKillSwitchTimeout);
+                try
+                {
+                    checkResult = await _proxyChecker.CheckAsync(effectiveProxy, killSwitchCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    checkResult = new ProxyCheckResult(
+                        IsOnline: false,
+                        LatencyMs: null,
+                        ExitIp: null,
+                        CountryCode: null,
+                        Timezone: null,
+                        Locale: null,
+                        ErrorMessage: $"Hết thời gian kiểm tra proxy ({(int)ProxySafetySettings.DefaultKillSwitchTimeout.TotalSeconds}s).",
+                        CheckedAt: DateTimeOffset.UtcNow);
+                }
+
+                if (!checkResult.IsOnline)
+                {
+                    effectiveProxy.Status = ProxyStatus.Offline;
+                    effectiveProxy.LatencyMs = null;
+                    effectiveProxy.LastCheckedAt = checkResult.CheckedAt;
+                    await TryUpdateProxyAsync(effectiveProxy).ConfigureAwait(false);
+
+                    var detail = string.IsNullOrWhiteSpace(checkResult.ErrorMessage)
+                        ? "không phản hồi"
+                        : checkResult.ErrorMessage;
+                    throw new ProxyUnreachableException(
+                        $"Đã chặn mở trình duyệt để bảo vệ IP thật: Proxy không khả dụng hoặc sai xác thực ({detail}).");
+                }
+
+                ApplyCheckResult(effectiveProxy, checkResult, effectiveProxy.LastRotatedAtUtc);
+                await TryUpdateProxyAsync(effectiveProxy).ConfigureAwait(false);
+            }
+        }
+
         var debugPort = _portAllocator.Allocate();
         IProxyBridgeSession? proxySession = null;
         IBrowserProcessHandle? processHandle = null;
@@ -180,9 +260,9 @@ public sealed class ChromiumLauncher : IBrowserLauncher
 
         try
         {
-            if (request.Proxy is not null && request.Proxy.ProxyType != ProxyType.Direct)
+            if (effectiveProxy is not null)
             {
-                proxySession = await _proxyBridge.StartAsync(request.Proxy, cancellationToken).ConfigureAwait(false);
+                proxySession = await _proxyBridge.StartAsync(effectiveProxy, cancellationToken).ConfigureAwait(false);
             }
 
             var effectiveStartupUrls = request.StartupUrls.Count > 0
@@ -238,7 +318,7 @@ public sealed class ChromiumLauncher : IBrowserLauncher
                 .ConnectAsync(versionInfo.WebSocketDebuggerUrl, cancellationToken)
                 .ConfigureAwait(false);
 
-            var overrides = BuildOverrides(request, fingerprint, engineType, request.BrowserCore, versionInfo);
+            var overrides = BuildOverrides(request, effectiveProxy, fingerprint, engineType, request.BrowserCore, versionInfo);
             if (overrides is not null)
             {
                 using var cmdCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -681,19 +761,110 @@ public sealed class ChromiumLauncher : IBrowserLauncher
         return FingerprintProfile.FromJson(json);
     }
 
+    private async Task<bool> IsKillSwitchEnabledAsync(CancellationToken cancellationToken)
+    {
+        if (_settingsRepository is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            var raw = await _settingsRepository
+                .GetAsync(ProxySafetySettings.KillSwitchEnabledSettingKey, cancellationToken)
+                .ConfigureAwait(false);
+            return !string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private async Task TryUpdateProxyAsync(ProxyServer proxy)
+    {
+        if (_proxyRepository is null || proxy.Id == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await _proxyRepository.UpdateAsync(proxy, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort metadata sync; never alter kill-switch decision.
+        }
+    }
+
+    private static ProxyServer CloneProxy(ProxyServer source) => new()
+    {
+        Id = source.Id,
+        Name = source.Name,
+        ProxyType = source.ProxyType,
+        Host = source.Host,
+        Port = source.Port,
+        Username = source.Username,
+        Password = source.Password,
+        CountryCode = source.CountryCode,
+        Timezone = source.Timezone,
+        Locale = source.Locale,
+        LastIp = source.LastIp,
+        LatencyMs = source.LatencyMs,
+        Status = source.Status,
+        LastCheckedAt = source.LastCheckedAt,
+        RotateIpUrl = source.RotateIpUrl,
+        LastRotatedAtUtc = source.LastRotatedAtUtc,
+        CreatedAt = source.CreatedAt,
+        UpdatedAt = source.UpdatedAt,
+    };
+
+    private static void ApplyCheckResult(ProxyServer proxy, ProxyCheckResult checkResult, DateTimeOffset? rotatedAtUtc)
+    {
+        proxy.Status = ProxyStatus.Online;
+        proxy.LatencyMs = checkResult.LatencyMs;
+        proxy.LastCheckedAt = checkResult.CheckedAt;
+        if (!string.IsNullOrWhiteSpace(checkResult.ExitIp))
+        {
+            proxy.LastIp = checkResult.ExitIp;
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkResult.CountryCode))
+        {
+            proxy.CountryCode = checkResult.CountryCode;
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkResult.Timezone))
+        {
+            proxy.Timezone = checkResult.Timezone;
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkResult.Locale))
+        {
+            proxy.Locale = checkResult.Locale;
+        }
+
+        if (rotatedAtUtc.HasValue)
+        {
+            proxy.LastRotatedAtUtc = rotatedAtUtc;
+        }
+    }
+
     private static CdpEmulationOverrides? BuildOverrides(
         BrowserLaunchRequest request,
+        ProxyServer? effectiveProxy,
         FingerprintProfile? fp,
         BrowserEngineType engineType,
         BrowserCore browserCore,
         CdpVersionInfo? versionInfo)
     {
-        var hasProxy = request.Proxy is not null && request.Proxy.ProxyType != ProxyType.Direct;
-        var proxyTimezone = hasProxy ? request.Proxy!.Timezone : null;
+        var hasProxy = effectiveProxy is not null && effectiveProxy.ProxyType != ProxyType.Direct;
+        var proxyTimezone = hasProxy ? effectiveProxy!.Timezone : null;
         var proxyLocale = hasProxy
             ? TimezoneLocaleHelper.FirstNonEmptyNonAuto(
-                request.Proxy!.Locale,
-                CountryToLocaleMapper.Resolve(request.Proxy!.CountryCode))
+                effectiveProxy!.Locale,
+                CountryToLocaleMapper.Resolve(effectiveProxy.CountryCode))
             : null;
 
         var timezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.TimezoneOverride, proxyTimezone, fp?.Timezone);

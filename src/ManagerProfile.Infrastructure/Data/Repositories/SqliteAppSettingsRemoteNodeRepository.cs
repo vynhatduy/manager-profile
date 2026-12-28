@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Security;
 
 namespace ManagerProfile.Infrastructure.Data.Repositories;
 
@@ -13,12 +14,16 @@ public sealed class SqliteAppSettingsRemoteNodeRepository : IRemoteNodeRepositor
     };
 
     private readonly IAppSettingsRepository _settingsRepository;
+    private readonly ISecretProtector? _secretProtector;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    public SqliteAppSettingsRemoteNodeRepository(IAppSettingsRepository settingsRepository)
+    public SqliteAppSettingsRemoteNodeRepository(
+        IAppSettingsRepository settingsRepository,
+        ISecretProtector? secretProtector = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         _settingsRepository = settingsRepository;
+        _secretProtector = secretProtector;
     }
 
     public async Task<IReadOnlyList<RemoteNode>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -32,6 +37,17 @@ public sealed class SqliteAppSettingsRemoteNodeRepository : IRemoteNodeRepositor
         try
         {
             var list = JsonSerializer.Deserialize<List<RemoteNode>>(raw, JsonOptions) ?? [];
+            if (_secretProtector is not null)
+            {
+                foreach (var item in list)
+                {
+                    if (!string.IsNullOrEmpty(item.ApiKey))
+                    {
+                        item.ApiKey = _secretProtector.Unprotect(item.ApiKey);
+                    }
+                }
+            }
+
             return list.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         }
         catch (JsonException)
@@ -86,7 +102,8 @@ public sealed class SqliteAppSettingsRemoteNodeRepository : IRemoteNodeRepositor
                 list.Add(node);
             }
 
-            var json = JsonSerializer.Serialize(list, JsonOptions);
+            var toPersist = ProtectForStorage(list);
+            var json = JsonSerializer.Serialize(toPersist, JsonOptions);
             await _settingsRepository.SetAsync(RemoteNode.SettingsKey, json, cancellationToken).ConfigureAwait(false);
             return node;
         }
@@ -105,7 +122,8 @@ public sealed class SqliteAppSettingsRemoteNodeRepository : IRemoteNodeRepositor
             var removed = list.RemoveAll(n => n.Id == id) > 0;
             if (removed)
             {
-                var json = JsonSerializer.Serialize(list, JsonOptions);
+                var toPersist = ProtectForStorage(list);
+                var json = JsonSerializer.Serialize(toPersist, JsonOptions);
                 await _settingsRepository.SetAsync(RemoteNode.SettingsKey, json, cancellationToken).ConfigureAwait(false);
             }
 
@@ -115,5 +133,24 @@ public sealed class SqliteAppSettingsRemoteNodeRepository : IRemoteNodeRepositor
         {
             _writeLock.Release();
         }
+    }
+
+    private List<RemoteNode> ProtectForStorage(List<RemoteNode> nodes)
+    {
+        if (_secretProtector is null)
+        {
+            return nodes;
+        }
+
+        return nodes.Select(n => new RemoteNode
+        {
+            Id = n.Id,
+            Name = n.Name,
+            BaseUrl = n.BaseUrl,
+            ApiKey = string.IsNullOrEmpty(n.ApiKey) ? n.ApiKey : _secretProtector.Protect(n.ApiKey),
+            IsEnabled = n.IsEnabled,
+            CreatedAt = n.CreatedAt,
+            UpdatedAt = n.UpdatedAt,
+        }).ToList();
     }
 }

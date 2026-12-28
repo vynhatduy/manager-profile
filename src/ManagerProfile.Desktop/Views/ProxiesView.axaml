@@ -26,7 +26,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,16" RowSpacing="12">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="20,16" RowSpacing="12">
         <!-- Summary Strip -->
         <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
             <Border Grid.Column="0" Classes="kpi-card">
@@ -178,8 +178,46 @@
             </StackPanel>
         </Border>
 
+        <!-- Rotating Proxy Link Editor -->
+        <Border Grid.Row="3" Classes="kpi-card">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding SelectedProxyLabel}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1"
+                             Text="{Binding EditRotateIpUrl}"
+                             IsEnabled="{Binding HasSelectedProxy}"
+                             MinHeight="36"
+                             VerticalContentAlignment="Center"
+                             CornerRadius="10"
+                             Watermark="https://api.provider.com/rotate?key=..."
+                             FontSize="12" />
+                    <Button Grid.Column="2"
+                            Content="Lưu Link đổi IP"
+                            Command="{Binding SaveRotateIpUrlCommand}"
+                            IsEnabled="{Binding CanSaveRotateUrl}"
+                            MinHeight="36"
+                            Padding="14,6"
+                            CornerRadius="10"
+                            FontSize="12"
+                            Background="{DynamicResource AccentBgBrush}"
+                            Foreground="{DynamicResource AccentBrush}"
+                            FontWeight="SemiBold" />
+                </Grid>
+                <TextBlock Text="{Binding EditRotateIpUrlError}"
+                           IsVisible="{Binding HasEditRotateIpUrlError}"
+                           Foreground="{DynamicResource DangerBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
         <!-- Proxy DataGrid + Empty State -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
@@ -187,6 +225,7 @@
                 ClipToBounds="True">
             <Grid>
             <DataGrid ItemsSource="{Binding Proxies}"
+                      SelectedItem="{Binding SelectedProxy, Mode=TwoWay}"
                       AutoGenerateColumns="False"
                       GridLinesVisibility="Horizontal"
                       HeadersVisibility="Column"
@@ -246,17 +285,44 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Quốc gia / Múi giờ" Width="1.5*">
+                    <DataGridTemplateColumn Header="Quốc gia / Múi giờ" Width="1.4*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding LocationSummary}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Hồ sơ" Width="85">
+                    <DataGridTemplateColumn Header="IP thoát" Width="120">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <TextBlock Text="{Binding ExitIp}" Margin="8,0" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Hồ sơ" Width="70">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:ProxyRowViewModel">
                                 <TextBlock Text="{Binding UsageCount}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Đổi IP" Width="106" CanUserResize="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:ProxyRowViewModel">
+                                <Button Command="{Binding RotateIpCommand}"
+                                        IsEnabled="{Binding CanRotate}"
+                                        MinHeight="30"
+                                        Padding="10,4"
+                                        CornerRadius="8"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        FontSize="11"
+                                        ToolTip.Tip="Gửi yêu cầu đổi IP và tự động kiểm tra lại GeoIP mới nhất">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <controls:AppIcon Width="11" Height="11" Data="{x:Static vm:AppIconCatalog.Refresh}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Đổi IP" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Button>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -277,6 +343,6 @@
             </Grid>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+        <TextBlock Grid.Row="5" Text="{Binding FeedbackMessage}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
     </Grid>
 </UserControl>

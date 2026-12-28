@@ -29,6 +29,7 @@ Tài liệu dành cho kỹ sư vận hành/DevOps và người dùng nâng cao, 
 ├── manager_profile.db-wal          # Write-Ahead Log (tồn tại khi app đang chạy / chưa checkpoint)
 ├── manager_profile.db-shm          # Shared-memory index cho WAL
 ├── crash.log                       # Log lỗi toàn cục từ CrashLogger (append-only)
+├── .secret.key                     # Khóa AES-256-GCM cục bộ trên Linux/macOS (chmod 600, Windows dùng DPAPI)
 ├── cores/                          # Gói trình duyệt portable (CoreManagerOptions)
 │   ├── <engine>-<version>/         # Ví dụ: portablechromium-148.0.7778.215/, coccoc-156.0.8078.102-1/
 │   ├── .downloads/                 # Cache file nén tạm (<engine>-<version>.<ext>.part -> .<ext>)
@@ -55,7 +56,7 @@ Tài liệu dành cho kỹ sư vận hành/DevOps và người dùng nâng cao, 
             └── *.apk|*.xapk|*.apkm # Kho APK chung — tự quét & tái sử dụng cho mọi máy tạo sau
 ```
 
-### 1.3 Lịch sử SQLite Migrations hiện tại (`V001`–`V007`)
+### 1.3 Lịch sử SQLite Migrations hiện tại (`V001`–`V008`)
 
 Mọi migration nằm trong `src/ManagerProfile.Infrastructure/Data/Migrations/` và được chạy tự động qua `DatabaseMigrator.InitializeAsync()` bên trong transaction, ghi nhận vào bảng `SchemaMigrations`:
 
@@ -68,8 +69,9 @@ Mọi migration nằm trong `src/ManagerProfile.Infrastructure/Data/Migrations/`
 | `5` | `V005AddCloudPhones` | `AddCloudPhones` | Tạo bảng `PhoneProviders`, `PhoneProfiles`, `PhoneProfileTags` cùng các index; seed 5 provider mặc định (Simulated bật sẵn, 4 provider Giai đoạn 2 tắt). |
 | `6` | `V006AddRedroidProvider` | `AddRedroidProvider` | Seed idempotent provider `Android Docker (Redroid)` (`IsBuiltIn = 1`, `IsEnabled = 1`, `SupportedOs = 'Android'`, `CredentialsJson = RedroidProviderSettings.ToJson()`). |
 | `7` | `V007AddPhoneRamModeAndBootstrapApps` | `AddPhoneRamModeAndBootstrapApps` | Thêm 3 cột vào `PhoneProfiles`: `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`. |
+| `8` | `V008AddProxyRotateUrl` | `AddProxyRotateUrl` | Thêm 2 cột vào `Proxies`: `RotateIpUrl TEXT NULL` và `LastRotatedAtUtc TEXT NULL`. |
 
-*(Schema version hiện tại: **`7`**.)*
+*(Schema version hiện tại: **`8`**.)*
 
 ### 1.4 Quy trình Sao lưu & Khôi phục an toàn (trước khi nâng cấp)
 
@@ -97,13 +99,16 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 
 | Khóa `AppSettings` | Giá trị mặc định / Kiểu | Nơi đọc/ghi & Ý nghĩa |
 | :--- | :--- | :--- |
-| `app.schema_version` | `'7'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
+| `app.schema_version` | `'8'` | Phiên bản schema SQLite hiện hành (do migrations cập nhật). |
 | `api.port` | `'19995'` | Cổng Local REST API (`LocalApiOptions.PortSettingKey`). |
+| `api.require_auth` | `'false'` | Bật/tắt yêu cầu header `X-API-Key` trên Local REST API (`LocalApiOptions.RequireAuthSettingKey`). |
+| `api.key` | *(trống, mã hóa `enc:v1:`)* | Khóa xác thực `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), tự động mã hóa cục bộ. |
+| `proxy.kill_switch_enabled` | `'true'` | Bật/tắt Proxy Kill-Switch fail-closed (`ProxySafetySettings.KillSwitchEnabledSettingKey`). |
 | `ui.theme` | `'Light'` | Giao diện `'Light'` hoặc `'Dark'`. |
 | `app.profiles_root_configured` | `'true'` | Cờ xác nhận đã hoàn tất `First-Run Setup`. |
 | `storage.profiles_root` | *(người dùng chọn)* | Khóa chính lưu đường dẫn gốc `profiles_root` (`IProfileStoragePathProvider`). |
 | `storage.profiles_dir` | *(legacy fallback)* | Khóa cũ được `FirstRunSetupViewModel` ghi song song và `SettingsViewModel` sử dụng. |
-| `storage.cores_dir` | *(đường dẫn cores)* | Lưu từ trang **Cài đặt** (`SettingsViewModel`). *(Lưu ý thực tế: `AppServices.cs` hiện khởi tạo `new CoreManagerOptions()` với đường dẫn mặc định `<app_data>/cores/`.)* |
+| `storage.cores_dir` | *(đường dẫn cores)* | Thư mục lưu lõi trình duyệt portable (`CoreManagerOptions.CoresDirSettingKey`). `AppServices` và `SettingsViewModel` đọc/áp dụng trực tiếp; `ManagerProfile.Node` ưu tiên `--cores-dir`/`MP_CORES_DIR`, nếu không đặt sẽ đọc `storage.cores_dir`. |
 | `browser.path.<engine>` | *(tùy chọn)* | Đường dẫn thủ công cho trình duyệt hệ thống (`chrome`, `edge`, `brave`, `coccoc`) qua `BrowserDetector`. |
 | `dependencies.catalog_override_json` | *(JSON array)* | Ghi đè toàn bộ danh mục gói trình duyệt (`IBrowserDependencyCatalog`). |
 | `dependencies.<engine>.<rid>.url` | *(URL)* | Ghi đè riêng URL tải cho từng cặp engine/runtime (ví dụ `dependencies.coccoc.linux-x64.url`). Kèm các khóa phụ: `.sha256`, `.version`, `.format`, `.kind`, `.executable`. |
@@ -113,12 +118,14 @@ Tổng hợp toàn bộ khóa thực tế trong mã nguồn:
 | `cloud.provider` | `'S3Compatible'` | `'S3Compatible'` hoặc `'Sftp'`. |
 | `cloud.machine_id` | *(tự sinh `<host>-<6hex>`)* | Định danh máy dùng cho khóa phiên phân tán. |
 | `cloud.lock_lease_seconds` | `'300'` | Thời gian giữ khóa phiên (`30–86400` giây). |
-| `cloud.s3.endpoint`, `cloud.s3.region`, `cloud.s3.bucket`, `cloud.s3.key_prefix`, `cloud.s3.access_key_id`, `cloud.s3.secret_access_key`, `cloud.s3.session_token`, `cloud.s3.use_path_style` | `region='auto'`, `use_path_style='true'` | Cấu hình S3 / Cloudflare R2 / MinIO (AWS SigV4 thuần BCL). |
-| `cloud.sftp.host`, `cloud.sftp.port`, `cloud.sftp.username`, `cloud.sftp.password`, `cloud.sftp.private_key_path`, `cloud.sftp.private_key_passphrase`, `cloud.sftp.base_path` | `port='22'`, `base_path='/manager-profile'` | Cấu hình SFTP / VPS (`SSH.NET`). |
+| `cloud.encryption.enabled` | `'false'` | Bật/tắt mã hóa đầu-cuối (E2E AES-256-GCM + PBKDF2-SHA256) cho gói archive Cloud Sync. |
+| `cloud.encryption.passphrase` | *(trống, mã hóa `enc:v1:`)* | Passphrase dẫn xuất khóa E2E cho gói archive Cloud Sync. |
+| `cloud.s3.endpoint`, `cloud.s3.region`, `cloud.s3.bucket`, `cloud.s3.key_prefix`, `cloud.s3.access_key_id`, `cloud.s3.secret_access_key`, `cloud.s3.session_token`, `cloud.s3.use_path_style` | `region='auto'`, `use_path_style='true'` | Cấu hình S3 / Cloudflare R2 / MinIO (AWS SigV4 thuần BCL). `secret_access_key` tự mã hóa `enc:v1:`. |
+| `cloud.sftp.host`, `cloud.sftp.port`, `cloud.sftp.username`, `cloud.sftp.password`, `cloud.sftp.private_key_path`, `cloud.sftp.private_key_passphrase`, `cloud.sftp.base_path` | `port='22'`, `base_path='/manager-profile'` | Cấu hình SFTP / VPS (`SSH.NET`). `password` và `private_key_passphrase` tự mã hóa `enc:v1:`. |
 | `brave.disable_shields.<profileId>` | `'true'` | Tùy chọn tắt Brave Shields & Rewards theo từng hồ sơ. |
 | `cloud.profile_optin.<profileId>` | `'false'` | Cờ ghi nhớ ưu tiên đồng bộ Cloud trên UI. |
 
-> **Lưu ý bảo mật:** Hiện tại mật khẩu/khóa Cloud Sync, SFTP và `ApiKey` của Remote Node được lưu trực tiếp trong bảng `AppSettings` của SQLite cục bộ. Hãy đảm bảo phân quyền file DB (`chmod 600 manager_profile.db`) trên máy dùng chung.
+> **Bảo mật lưu trữ cục bộ (`ISecretProtector`):** Toàn bộ trường nhạy cảm (`api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey`, và `ProxyServer.Password`) được tự động mã hóa với tiền tố `enc:v1:`: dùng **Windows DPAPI** (`CurrentUser`) trên Windows và **AES-256-GCM** kèm file khóa `.secret.key` (`chmod 600`) trên Linux/macOS. Dữ liệu plaintext cũ vẫn đọc tương thích ngược và tự mã hóa lại ở lần ghi kế tiếp. Khi sao lưu máy Linux/macOS, hãy giữ an toàn cả `.secret.key` cùng với `manager_profile.db`.
 
 ---
 

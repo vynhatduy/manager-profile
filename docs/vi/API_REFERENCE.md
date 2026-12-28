@@ -18,7 +18,7 @@ Tài liệu này mô tả **chính xác 100% theo mã nguồn hiện tại** (`s
 | Cổng mặc định | `19995` | Định nghĩa tại `LocalApiDefaults.DefaultPort`. |
 | URL mặc định | `http://127.0.0.1:19995` | Chạy nhúng trong `ManagerProfile.Desktop` hoặc daemon `ManagerProfile.Node`. |
 | Khóa `AppSettings` đổi cổng | `api.port` | `LocalApiOptions.PortSettingKey`. Trong `LocalApiServer`, giá trị hợp lệ là `0–65535` (`0` cho OS tự cấp cổng). Trên giao diện **Cài đặt**, validation giới hạn **`1024–65535`**. Thay đổi có hiệu lực sau khi khởi động lại app. |
-| Header xác thực | `X-API-Key: <secret>` | Chỉ bắt buộc khi `LocalApiOptions.ApiKey` được cấu hình (so sánh constant-time bằng `CryptographicOperations.FixedTimeEquals` cho mọi route `/api/v1/*`). |
+| Header xác thực | `X-API-Key: <secret>` | Đọc từ `LocalApiOptions.ApiKey` hoặc từ `AppSettings` (`api.require_auth='true'` + `api.key`). Có thể bật/tắt, tạo mới và sao chép ngay trong **`Cài đặt`** (hiệu lực tức thì sau khi Lưu). So sánh constant-time bằng `CryptographicOperations.FixedTimeEquals` cho mọi route `/api/v1/*`. |
 | Bind non-loopback | `--host 0.0.0.0 --allow-non-loopback --api-key <secret>` | Chỉ cho phép trên `ManagerProfile.Node` (`AllowNonLoopbackHost = true`, `RequireApiKeyForNonLoopback = true`). Không có `ApiKey` server sẽ từ chối khởi động. |
 
 > **An toàn mặc định trên Desktop:** `AppServices` khởi tạo `LocalApiServer` với `AllowNonLoopbackHost = false`, do đó API chỉ lắng nghe địa chỉ loopback cục bộ (`127.0.0.1` / `localhost`) và không mở cổng ra mạng LAN hay Internet.
@@ -55,7 +55,8 @@ Mọi response lỗi trả về `Content-Type: application/json; charset=utf-8` 
 | `409 Conflict` | Xung đột trạng thái (đang chạy khi xóa không có `?force=true`, đổi `browser_engine` khi đang chạy, start khi đã chạy, thao tác app/input/screenshot khi chưa chạy, lỗi cài app). | `profile_running`, `profile_already_running`, `phone_running`, `phone_already_running`, `phone_not_running`, `phone_not_started`, `install_failed` |
 | `500 Internal Server Error` | Lỗi không mong đợi hoặc trình duyệt thoát sớm/không khởi chạy được. | `internal_error`, `browser_launch_failed` |
 | `501 Not Implemented` | Provider Cloud Phone chưa hỗ trợ thao tác (ví dụ 4 slot Giai đoạn 2 hoặc chạy iOS trên `RedroidDocker`). | `provider_not_supported` |
-| `503 Service Unavailable` | Instance API không được gắn dịch vụ Cloud Phone (`LocalApiDependencies.PhoneManager` hoặc `PhoneAppCatalog` là `null`). | `phone_service_unavailable` |
+| `502 Bad Gateway` | Proxy Kill-Switch chặn mở trình duyệt do proxy chết/timeout/sai xác thực, hoặc gọi đổi IP proxy thất bại. | `proxy_unreachable`, `proxy_rotate_failed` |
+| `503 Service Unavailable` | Instance API không được gắn dịch vụ Cloud Phone (`LocalApiDependencies.PhoneManager` hoặc `PhoneAppCatalog` là `null`) hoặc thiếu `ProxyChecker`. | `phone_service_unavailable`, `service_unavailable` |
 | `504 Gateway Timeout` | Trình duyệt không mở cổng CDP đúng thời gian chờ (`TimeoutException`). | `browser_launch_timeout` |
 
 ### 1.4 Kiểm tra sức khỏe (`GET /api/v1/health`)
@@ -95,6 +96,7 @@ Host: 127.0.0.1:19995
 | `DELETE` | `/api/v1/profiles/{id}` | `force=true\|false` | Xóa profile và thư mục `user-data-dir` (`409` nếu đang chạy và thiếu `force=true`) |
 | `POST` | `/api/v1/profiles/{id}/start` | — | Mở trình duyệt, tự chuẩn bị gói browser (nếu có `BrowserDependencyService`), bật `LocalProxyBridge` & CDP |
 | `POST` | `/api/v1/profiles/{id}/stop` | — | Dừng cây tiến trình trình duyệt, đóng proxy bridge và giải phóng debug port |
+| `POST` | `/api/v1/profiles/{id}/rotate-proxy` | — | Gửi yêu cầu đổi IP tới `RotateIpUrl` của proxy đang gắn với profile và tự động check GeoIP mới |
 | `GET` | `/api/v1/profiles/{id}/status` | — | Lấy trạng thái chạy, `pid`, `ram_bytes`, `process_count`, `over_memory_limit`, `ws_endpoint` |
 
 ### 2.2 Giá trị Enum hợp lệ (Browser)
@@ -236,9 +238,15 @@ Host: 127.0.0.1:19995
     "width": 1280,
     "height": 800
   },
-  "extra_arguments": []
+  "extra_arguments": [],
+  "bypass_kill_switch": false,
+  "auto_rotate_before_launch": false
 }
 ```
+
+- `bypass_kill_switch` *(mặc định `false`)*: đặt `true` nếu muốn chủ động bỏ qua bước kiểm tra Proxy Kill-Switch (fail-closed) trước khi mở trình duyệt.
+- `auto_rotate_before_launch` *(mặc định `false`)*: đặt `true` để tự gọi `RotateIpUrl` của proxy xoay và cập nhật GeoIP mới nhất trước khi mở trình duyệt.
+- Khi **Proxy Kill-Switch** đang bật (`proxy.kill_switch_enabled`, mặc định `true`) và proxy chết/timeout (8s)/sai xác thực, server chặn không mở trình duyệt và trả **`502 Bad Gateway`** kèm `error: "proxy_unreachable"`.
 
 **Response (`200 OK` — `StartProfileResponse`):**
 ```json
@@ -253,7 +261,27 @@ Host: 127.0.0.1:19995
 ```
 
 - `proxy_local_port` là `null` khi profile chạy Direct (không gắn proxy hoặc proxy loại `Direct`).
-- **Mã lỗi thường gặp:** `400` (`browser_dependency_not_ready`, `browser_core_not_found`, `browser_executable_not_found`, `validation_error`), `404`, `409` (`profile_already_running`), `500` (`browser_launch_failed`), `504` (`browser_launch_timeout`).
+- **Mã lỗi thường gặp:** `400` (`browser_dependency_not_ready`, `browser_core_not_found`, `browser_executable_not_found`, `validation_error`), `404`, `409` (`profile_already_running`), `500` (`browser_launch_failed`), `502` (`proxy_unreachable`), `504` (`browser_launch_timeout`).
+
+#### `POST /api/v1/profiles/{id}/rotate-proxy`
+
+- Gọi HTTP GET trực tiếp tới `RotateIpUrl` của proxy đang gắn với profile (timeout 15s), sau đó tự động kiểm tra lại Live/GeoIP (`ip`, `country_code`, `timezone`, `locale`, `latency_ms`) và lưu vào SQLite.
+- **Response (`200 OK` — `RotateProxyResponse`):**
+```json
+{
+  "profile_id": "6eccb392-d9c4-4a56-908e-101f2dfe64ca",
+  "proxy_id": "8b72c9f1-3e2d-4a12-901a-6a1d5e210001",
+  "success": true,
+  "new_ip": "203.0.113.55",
+  "country_code": "US",
+  "timezone": "America/New_York",
+  "locale": "en-US",
+  "latency_ms": 48,
+  "rotated_at_utc": "2026-12-28T03:00:00+00:00",
+  "message": "Đã đổi IP thành công: 203.0.113.55 (US, 48 ms)."
+}
+```
+- **Mã lỗi thường gặp:** `400` (`invalid_profile_id`, `proxy_not_assigned`, `rotate_url_missing`), `404` (`not_found`, `proxy_not_found`), `502` (`proxy_rotate_failed`), `503` (`service_unavailable`).
 
 #### `POST /api/v1/profiles/{id}/stop`
 

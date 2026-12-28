@@ -29,6 +29,7 @@ Operational runbook for DevOps engineers and power users, derived directly from 
 ├── manager_profile.db-wal          # Write-Ahead Log (present while open / uncheckpointed)
 ├── manager_profile.db-shm          # Shared-memory index for WAL
 ├── crash.log                       # Global append-only crash log from CrashLogger
+├── .secret.key                     # Local AES-256-GCM key file on Linux/macOS (chmod 600; Windows uses DPAPI)
 ├── cores/                          # Managed portable browser cores (CoreManagerOptions)
 │   ├── <engine>-<version>/         # e.g. portablechromium-148.0.7778.215/, coccoc-156.0.8078.102-1/
 │   ├── .downloads/                 # Atomic download cache (<engine>-<version>.<ext>.part -> .<ext>)
@@ -55,7 +56,7 @@ Operational runbook for DevOps engineers and power users, derived directly from 
             └── *.apk|*.xapk|*.apkm # Shared local APK store auto-detected across profiles
 ```
 
-### 1.3 SQLite Migration History (`V001`–`V007`)
+### 1.3 SQLite Migration History (`V001`–`V008`)
 
 All migrations live under `src/ManagerProfile.Infrastructure/Data/Migrations/` and execute transactionally via `DatabaseMigrator.InitializeAsync()`, recorded in `SchemaMigrations`:
 
@@ -68,8 +69,9 @@ All migrations live under `src/ManagerProfile.Infrastructure/Data/Migrations/` a
 | `5` | `V005AddCloudPhones` | `AddCloudPhones` | Creates `PhoneProviders`, `PhoneProfiles`, `PhoneProfileTags` plus indexes; seeds 5 built-in providers (`Simulated` enabled, 4 Phase 2 stubs disabled). |
 | `6` | `V006AddRedroidProvider` | `AddRedroidProvider` | Idempotently seeds `Android Docker (Redroid)` (`IsBuiltIn = 1`, `IsEnabled = 1`, `SupportedOs = 'Android'`, `CredentialsJson = RedroidProviderSettings.ToJson()`). |
 | `7` | `V007AddPhoneRamModeAndBootstrapApps` | `AddPhoneRamModeAndBootstrapApps` | Adds `RamMode INTEGER NOT NULL DEFAULT 1`, `BootstrapAppsJson TEXT NOT NULL DEFAULT '[]'`, and `InstalledBootstrapAppsJson TEXT NOT NULL DEFAULT '[]'` to `PhoneProfiles`. |
+| `8` | `V008AddProxyRotateUrl` | `AddProxyRotateUrl` | Adds `RotateIpUrl TEXT NULL` and `LastRotatedAtUtc TEXT NULL` to `Proxies`. |
 
-*(Current schema version: **`7`**.)*
+*(Current schema version: **`8`**.)*
 
 ### 1.4 Safe Backup & Restore Procedure
 
@@ -97,13 +99,16 @@ Complete inventory of keys referenced in the codebase:
 
 | `AppSettings` Key | Default / Type | Purpose & Code Notes |
 | :--- | :--- | :--- |
-| `app.schema_version` | `'7'` | Current SQLite schema version (updated by migrations). |
+| `app.schema_version` | `'8'` | Current SQLite schema version (updated by migrations). |
 | `api.port` | `'19995'` | Local REST API port (`LocalApiOptions.PortSettingKey`). |
+| `api.require_auth` | `'false'` | Enforces `X-API-Key` header on Local REST API routes (`LocalApiOptions.RequireAuthSettingKey`). |
+| `api.key` | *(empty, `enc:v1:` encrypted)* | Shared secret for `X-API-Key` (`LocalApiOptions.ApiKeySettingKey`), encrypted locally at rest. |
+| `proxy.kill_switch_enabled` | `'true'` | Enables/disables fail-closed Proxy Kill-Switch (`ProxySafetySettings.KillSwitchEnabledSettingKey`). |
 | `ui.theme` | `'Light'` | `'Light'` or `'Dark'`. |
 | `app.profiles_root_configured` | `'true'` | Confirms `First-Run Setup` has been completed. |
 | `storage.profiles_root` | *(user-selected)* | Primary `profiles_root` path key (`IProfileStoragePathProvider`). |
 | `storage.profiles_dir` | *(legacy fallback)* | Legacy path key written alongside `storage.profiles_root` by `FirstRunSetupViewModel` and used by `SettingsViewModel`. |
-| `storage.cores_dir` | *(cores path)* | Saved by Settings UI (`SettingsViewModel`). *(Current behavior: `AppServices.cs` instantiates `new CoreManagerOptions()` using the default `<app_data>/cores/` path.)* |
+| `storage.cores_dir` | *(cores path)* | Managed browser cores directory (`CoreManagerOptions.CoresDirSettingKey`). Wired directly in `AppServices` and `SettingsViewModel`; `ManagerProfile.Node` honors `--cores-dir`/`MP_CORES_DIR`, falling back to `storage.cores_dir`. |
 | `browser.path.<engine>` | *(optional path)* | Manual system browser executable override (`chrome`, `edge`, `brave`, `coccoc`) via `BrowserDetector`. |
 | `dependencies.catalog_override_json` | *(JSON array)* | Overrides the entire browser dependency catalog (`IBrowserDependencyCatalog`). |
 | `dependencies.<engine>.<rid>.url` | *(URL)* | Per-engine/runtime URL override (e.g., `dependencies.coccoc.linux-x64.url`). Companion suffixes: `.sha256`, `.version`, `.format`, `.kind`, `.executable`. |
@@ -113,12 +118,14 @@ Complete inventory of keys referenced in the codebase:
 | `cloud.provider` | `'S3Compatible'` | `'S3Compatible'` or `'Sftp'`. |
 | `cloud.machine_id` | *(auto `<host>-<6hex>`)* | Machine identifier used for distributed lease locking. |
 | `cloud.lock_lease_seconds` | `'300'` | Lock lease TTL (`30–86400` seconds). |
-| `cloud.s3.endpoint`, `cloud.s3.region`, `cloud.s3.bucket`, `cloud.s3.key_prefix`, `cloud.s3.access_key_id`, `cloud.s3.secret_access_key`, `cloud.s3.session_token`, `cloud.s3.use_path_style` | `region='auto'`, `use_path_style='true'` | S3 / Cloudflare R2 / MinIO configuration (pure BCL AWS SigV4). |
-| `cloud.sftp.host`, `cloud.sftp.port`, `cloud.sftp.username`, `cloud.sftp.password`, `cloud.sftp.private_key_path`, `cloud.sftp.private_key_passphrase`, `cloud.sftp.base_path` | `port='22'`, `base_path='/manager-profile'` | SFTP / VPS configuration (`SSH.NET`). |
+| `cloud.encryption.enabled` | `'false'` | Enables client-side E2E archive encryption (AES-256-GCM + PBKDF2-SHA256) for Cloud Sync. |
+| `cloud.encryption.passphrase` | *(empty, `enc:v1:` encrypted)* | Passphrase used to derive the Cloud Sync E2E encryption key. |
+| `cloud.s3.endpoint`, `cloud.s3.region`, `cloud.s3.bucket`, `cloud.s3.key_prefix`, `cloud.s3.access_key_id`, `cloud.s3.secret_access_key`, `cloud.s3.session_token`, `cloud.s3.use_path_style` | `region='auto'`, `use_path_style='true'` | S3 / Cloudflare R2 / MinIO configuration (pure BCL AWS SigV4). `secret_access_key` is encrypted with `enc:v1:`. |
+| `cloud.sftp.host`, `cloud.sftp.port`, `cloud.sftp.username`, `cloud.sftp.password`, `cloud.sftp.private_key_path`, `cloud.sftp.private_key_passphrase`, `cloud.sftp.base_path` | `port='22'`, `base_path='/manager-profile'` | SFTP / VPS configuration (`SSH.NET`). `password` and `private_key_passphrase` are encrypted with `enc:v1:`. |
 | `brave.disable_shields.<profileId>` | `'true'` | Per-profile Brave Shields & Rewards toggle. |
 | `cloud.profile_optin.<profileId>` | `'false'` | Per-profile Cloud Sync preference flag stored from the editor UI. |
 
-> **Security Note:** Cloud Sync secrets, SFTP credentials, and Remote Node API keys are currently stored locally in the SQLite `AppSettings` table. Restrict DB file permissions (`chmod 600 manager_profile.db`) on shared hosts.
+> **Local Secret Encryption (`ISecretProtector`):** Sensitive fields (`api.key`, `cloud.s3.secret_access_key`, `cloud.sftp.password`, `cloud.sftp.private_key_passphrase`, `cloud.encryption.passphrase`, `RemoteNode.ApiKey`, and `ProxyServer.Password`) are automatically encrypted at rest using prefix `enc:v1:` (**Windows DPAPI** `CurrentUser` on Windows; **AES-256-GCM** with a `chmod 600` `.secret.key` file on Linux/macOS). Legacy plaintext values remain readable and are transparently re-encrypted on the next write. Back up `.secret.key` alongside `manager_profile.db` on Linux/macOS.
 
 ---
 

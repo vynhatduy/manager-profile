@@ -2,6 +2,7 @@ using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Phones;
+using ManagerProfile.Core.Security;
 using ManagerProfile.Infrastructure.Automation;
 using ManagerProfile.Infrastructure.Browsers;
 using ManagerProfile.Infrastructure.CloudSync;
@@ -15,6 +16,7 @@ using ManagerProfile.Infrastructure.Proxies;
 using ManagerProfile.Infrastructure.Storage;
 using ManagerProfile.Platform;
 using ManagerProfile.Platform.Processes;
+using ManagerProfile.Platform.Security;
 using ManagerProfile.Platform.Sync;
 using ManagerProfile.Platform.Windows;
 using ManagerProfile.Core.Windows;
@@ -35,16 +37,17 @@ public sealed class AppServices : IAsyncDisposable
         SqliteOptions = sqliteOptions ?? new SqliteOptions();
         ConnectionFactory = new SqliteConnectionFactory(SqliteOptions);
         Migrator = new DatabaseMigrator(ConnectionFactory);
+        SecretProtector = SecretProtectorFactory.Create();
 
         Profiles = new SqliteProfileRepository(ConnectionFactory);
         Groups = new SqliteGroupRepository(ConnectionFactory);
         Tags = new SqliteTagRepository(ConnectionFactory);
-        Proxies = new SqliteProxyRepository(ConnectionFactory);
+        Proxies = new SqliteProxyRepository(ConnectionFactory, SecretProtector);
         BrowserCores = new SqliteBrowserCoreRepository(ConnectionFactory);
         Extensions = new SqliteExtensionRepository(ConnectionFactory);
-        AppSettings = new SqliteAppSettingsRepository(ConnectionFactory);
+        AppSettings = new SqliteAppSettingsRepository(ConnectionFactory, SecretProtector);
         ScheduledJobs = new SqliteScheduledJobRepository(ConnectionFactory);
-        RemoteNodes = new SqliteAppSettingsRemoteNodeRepository(AppSettings);
+        RemoteNodes = new SqliteAppSettingsRemoteNodeRepository(AppSettings, SecretProtector);
         PhoneProviders = new SqlitePhoneProviderRepository(ConnectionFactory);
         PhoneProfiles = new SqlitePhoneProfileRepository(ConnectionFactory);
 
@@ -81,7 +84,10 @@ public sealed class AppServices : IAsyncDisposable
             proxyBridge: _proxyBridge,
             options: ChromiumLauncherOptions.FromEnvironment(),
             processManager: ProcessManager,
-            profileRepository: Profiles);
+            profileRepository: Profiles,
+            proxyChecker: ProxyChecker,
+            settingsRepository: AppSettings,
+            proxyRepository: Proxies);
         WindowSynchronizer = WindowSynchronizerFactory.Create(BrowserLauncher);
         ProfileArchive = new ProfileArchiveService();
         CloudStorageFactory = new CloudStorageProviderFactory(_httpClient);
@@ -138,6 +144,7 @@ public sealed class AppServices : IAsyncDisposable
             ProfileStorage = ProfileStorage,
             FingerprintGenerator = FingerprintGenerator,
             BrowserLauncher = BrowserLauncher,
+            ProxyChecker = ProxyChecker,
             BrowserDependencyService = BrowserDependencyService,
             PhoneProviders = PhoneProviders,
             PhoneProfiles = PhoneProfiles,
@@ -156,6 +163,7 @@ public sealed class AppServices : IAsyncDisposable
     public SqliteOptions SqliteOptions { get; }
     public SqliteConnectionFactory ConnectionFactory { get; }
     public DatabaseMigrator Migrator { get; }
+    public ISecretProtector SecretProtector { get; }
 
     public IProfileRepository Profiles { get; }
     public IGroupRepository Groups { get; }
@@ -216,6 +224,12 @@ public sealed class AppServices : IAsyncDisposable
         {
             ProfileStoragePathProvider.UpdateProfilesRoot(configuredPath);
         }
+
+        // Apply previously configured browser cores directory if set.
+        var configuredCoresDir = await CoreManagerOptions
+            .ResolveConfiguredCoresDirectoryAsync(AppSettings, cancellationToken)
+            .ConfigureAwait(false);
+        CoreManagerOptions.UpdateCoresDirectory(configuredCoresDir);
 
         // Ensure system browser entries exist in SQLite before first profile creation.
         try

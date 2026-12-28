@@ -10,15 +10,24 @@ namespace ManagerProfile.Desktop.ViewModels;
 
 public sealed partial class ProxyRowViewModel : ObservableObject
 {
-    public ProxyRowViewModel(ProxyServer entity, int usageCount)
+    private readonly Func<ProxyRowViewModel, Task>? _rotateAction;
+
+    public ProxyRowViewModel(
+        ProxyServer entity,
+        int usageCount,
+        Func<ProxyRowViewModel, Task>? rotateAction = null)
     {
         Entity = entity;
+        _rotateAction = rotateAction;
         _usageCount = usageCount;
         _status = entity.Status;
         _latencyMs = entity.LatencyMs;
         _countryCode = entity.CountryCode ?? string.Empty;
         _timezone = entity.Timezone ?? string.Empty;
         _exitIp = entity.LastIp ?? string.Empty;
+        _rotateIpUrl = entity.RotateIpUrl ?? string.Empty;
+        _lastRotatedAtUtc = entity.LastRotatedAtUtc;
+        RotateIpCommand = new AsyncRelayCommand(ExecuteRotateAsync, () => CanRotate);
     }
 
     public ProxyServer Entity { get; }
@@ -26,12 +35,33 @@ public sealed partial class ProxyRowViewModel : ObservableObject
     public string ProxyTypeLabel => Entity.ProxyType.ToString().ToUpperInvariant();
     public string Endpoint => Entity.ProxyType == ProxyType.Direct ? "Trực tiếp" : $"{Entity.Host}:{Entity.Port}";
     public string AuthSummary => !string.IsNullOrEmpty(Entity.Username) ? "Có xác thực" : "Không";
+    public IAsyncRelayCommand RotateIpCommand { get; }
 
     [ObservableProperty]
     private bool _isSelected;
 
     [ObservableProperty]
     private bool _isChecking;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRotate))]
+    [NotifyPropertyChangedFor(nameof(StatusLabel))]
+    private bool _isRotating;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRotateUrl))]
+    [NotifyPropertyChangedFor(nameof(CanRotate))]
+    private string _rotateIpUrl;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LastRotatedDisplay))]
+    private DateTimeOffset? _lastRotatedAtUtc;
+
+    public bool HasRotateUrl => !string.IsNullOrWhiteSpace(RotateIpUrl);
+    public bool CanRotate => HasRotateUrl && !IsRotating && !IsChecking;
+    public string LastRotatedDisplay => LastRotatedAtUtc.HasValue
+        ? LastRotatedAtUtc.Value.ToLocalTime().ToString("dd/MM HH:mm:ss")
+        : "—";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOnline))]
@@ -59,12 +89,16 @@ public sealed partial class ProxyRowViewModel : ObservableObject
 
     public bool IsOnline => Status == ProxyStatus.Online;
     public bool IsOffline => Status == ProxyStatus.Offline;
-    public string StatusLabel => IsChecking ? "Đang kiểm tra..." : Status switch
-    {
-        ProxyStatus.Online => "Hoạt động",
-        ProxyStatus.Offline => "Không hoạt động",
-        _ => "Chưa rõ",
-    };
+    public string StatusLabel => IsRotating
+        ? "Đang đổi IP..."
+        : IsChecking
+            ? "Đang kiểm tra..."
+            : Status switch
+            {
+                ProxyStatus.Online => "Hoạt động",
+                ProxyStatus.Offline => "Không hoạt động",
+                _ => "Chưa rõ",
+            };
 
     public string LatencyDisplay => LatencyMs.HasValue ? $"{LatencyMs.Value} ms" : "—";
 
@@ -90,9 +124,24 @@ public sealed partial class ProxyRowViewModel : ObservableObject
         CountryCode = Entity.CountryCode ?? string.Empty;
         Timezone = Entity.Timezone ?? string.Empty;
         ExitIp = Entity.LastIp ?? string.Empty;
+        RotateIpUrl = Entity.RotateIpUrl ?? string.Empty;
+        LastRotatedAtUtc = Entity.LastRotatedAtUtc;
+        RotateIpCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnIsCheckingChanged(bool value) => OnPropertyChanged(nameof(StatusLabel));
+    partial void OnIsCheckingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(CanRotate));
+        RotateIpCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsRotatingChanged(bool value) => RotateIpCommand.NotifyCanExecuteChanged();
+
+    partial void OnRotateIpUrlChanged(string value) => RotateIpCommand.NotifyCanExecuteChanged();
+
+    private Task ExecuteRotateAsync() =>
+        _rotateAction is not null ? _rotateAction(this) : Task.CompletedTask;
 }
 
 public sealed partial class ProxiesViewModel : ViewModelBase
@@ -173,6 +222,31 @@ public sealed partial class ProxiesViewModel : ViewModelBase
     private string _checkProgressText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedProxy))]
+    [NotifyPropertyChangedFor(nameof(SelectedProxyLabel))]
+    [NotifyPropertyChangedFor(nameof(CanSaveRotateUrl))]
+    private ProxyRowViewModel? _selectedProxy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditRotateIpUrlError))]
+    [NotifyPropertyChangedFor(nameof(HasEditRotateIpUrlError))]
+    [NotifyPropertyChangedFor(nameof(CanSaveRotateUrl))]
+    private string _editRotateIpUrl = string.Empty;
+
+    public bool HasSelectedProxy => SelectedProxy is not null;
+    public string SelectedProxyLabel => SelectedProxy is null
+        ? "Chọn một dòng proxy để cấu hình Link đổi IP"
+        : $"Đang chọn: {SelectedProxy.Endpoint}";
+    public string EditRotateIpUrlError => InputValidationHelper.ValidateHttpUrl(EditRotateIpUrl, "Link đổi IP", required: false);
+    public bool HasEditRotateIpUrlError => !string.IsNullOrEmpty(EditRotateIpUrlError);
+    public bool CanSaveRotateUrl => SelectedProxy is not null && !HasEditRotateIpUrlError;
+
+    partial void OnSelectedProxyChanged(ProxyRowViewModel? value)
+    {
+        EditRotateIpUrl = value?.RotateIpUrl ?? string.Empty;
+    }
+
+    [ObservableProperty]
     private string _feedbackMessage = string.Empty;
 
     [RelayCommand]
@@ -192,16 +266,21 @@ public sealed partial class ProxiesViewModel : ViewModelBase
             _dispatchToUi(() =>
             {
                 var prevSelected = Proxies.Where(r => r.IsSelected).Select(r => r.Id).ToHashSet();
+                var prevActiveId = SelectedProxy?.Id;
                 var prevGroupId = SelectedTargetGroup?.Value;
 
                 Proxies.Clear();
                 foreach (var p in proxies)
                 {
-                    Proxies.Add(new ProxyRowViewModel(p, usage.GetValueOrDefault(p.Id))
+                    Proxies.Add(new ProxyRowViewModel(p, usage.GetValueOrDefault(p.Id), RotateProxyAsync)
                     {
                         IsSelected = prevSelected.Contains(p.Id),
                     });
                 }
+
+                SelectedProxy = prevActiveId.HasValue
+                    ? Proxies.FirstOrDefault(r => r.Id == prevActiveId.Value)
+                    : null;
 
                 TargetGroups.Clear();
                 foreach (var g in groups)
@@ -387,6 +466,78 @@ public sealed partial class ProxiesViewModel : ViewModelBase
 
         await LoadAsync().ConfigureAwait(false);
         _dispatchToUi(() => FeedbackMessage = $"Đã xóa {targets.Length} Proxy.");
+    }
+
+    [RelayCommand]
+    public async Task SaveRotateIpUrlAsync()
+    {
+        if (SelectedProxy is null)
+        {
+            FeedbackMessage = "Hãy chọn một dòng Proxy để lưu Link đổi IP.";
+            return;
+        }
+
+        var error = InputValidationHelper.ValidateHttpUrl(EditRotateIpUrl, "Link đổi IP", required: false);
+        if (!string.IsNullOrEmpty(error))
+        {
+            FeedbackMessage = error;
+            return;
+        }
+
+        var normalized = string.IsNullOrWhiteSpace(EditRotateIpUrl) ? null : EditRotateIpUrl.Trim();
+        SelectedProxy.Entity.RotateIpUrl = normalized;
+        await _proxyRepository.UpdateAsync(SelectedProxy.Entity).ConfigureAwait(false);
+
+        _dispatchToUi(() =>
+        {
+            SelectedProxy.SyncFromEntity();
+            FeedbackMessage = normalized is null
+                ? $"Đã xóa Link đổi IP cho {SelectedProxy.Endpoint}."
+                : $"Đã lưu Link đổi IP cho {SelectedProxy.Endpoint}.";
+        });
+    }
+
+    public async Task RotateProxyAsync(ProxyRowViewModel row)
+    {
+        if (row is null || !row.HasRotateUrl || row.IsRotating)
+        {
+            return;
+        }
+
+        _dispatchToUi(() => row.IsRotating = true);
+        try
+        {
+            var result = await _proxyChecker.RotateIpAsync(row.Id).ConfigureAwait(false);
+            var refreshed = await _proxyRepository.GetByIdAsync(row.Id).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                if (refreshed is not null)
+                {
+                    row.Entity.Status = refreshed.Status;
+                    row.Entity.LatencyMs = refreshed.LatencyMs;
+                    row.Entity.LastIp = refreshed.LastIp;
+                    row.Entity.CountryCode = refreshed.CountryCode;
+                    row.Entity.Timezone = refreshed.Timezone;
+                    row.Entity.Locale = refreshed.Locale;
+                    row.Entity.LastCheckedAt = refreshed.LastCheckedAt;
+                    row.Entity.LastRotatedAtUtc = refreshed.LastRotatedAtUtc;
+                    row.SyncFromEntity();
+                }
+
+                RecalculateCounts();
+                FeedbackMessage = result.Success
+                    ? $"Đã đổi IP {row.Endpoint}: {result.CheckResult?.ExitIp ?? "—"} ({result.CheckResult?.CountryCode ?? "N/A"}, {result.CheckResult?.LatencyMs ?? 0} ms)."
+                    : result.ErrorMessage ?? $"Đổi IP thất bại cho {row.Endpoint}.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Lỗi đổi IP {row.Endpoint}: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsRotating = false);
+        }
     }
 
     private void RecalculateCounts()

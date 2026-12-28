@@ -3,6 +3,8 @@ namespace ManagerProfile.Api;
 public sealed class LocalApiOptions
 {
     public const string PortSettingKey = "api.port";
+    public const string ApiKeySettingKey = "api.key";
+    public const string RequireAuthSettingKey = "api.require_auth";
 
     public string Host { get; init; } = LocalApiDefaults.DefaultHost;
 

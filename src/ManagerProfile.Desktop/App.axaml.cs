@@ -66,7 +66,8 @@ public partial class App : Application
 
                     await clipboard.SetTextAsync(text);
                     return true;
-                });
+                },
+                proxyChecker: services.ProxyChecker);
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -98,7 +99,20 @@ public partial class App : Application
                 dispatchToUi: action => Dispatcher.UIThread.Post(action),
                 cloudSyncService: services.CloudSync,
                 profilesFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục lưu hồ sơ"),
-                coresFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục gói tài nguyên trình duyệt"));
+                coresFolderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục gói tài nguyên trình duyệt"),
+                onCoresDirectoryChanged: dir => services.CoreManagerOptions.UpdateCoresDirectory(dir),
+                onApiAuthChanged: (requireAuth, apiKey) => services.LocalApiServer.UpdateAuthConfiguration(requireAuth, apiKey),
+                clipboardWriter: async text =>
+                {
+                    var clipboard = mainWindow?.Clipboard;
+                    if (clipboard is null)
+                    {
+                        return false;
+                    }
+
+                    await clipboard.SetTextAsync(text);
+                    return true;
+                });
 
             var cloudPhonesVm = new CloudPhonesViewModel(
                 services.PhoneManager,

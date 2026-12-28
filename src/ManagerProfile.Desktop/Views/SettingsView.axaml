@@ -52,6 +52,92 @@
                     <TextBlock Text="Thay đổi cổng API có hiệu lực sau khi khởi động lại ManagerProfile."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Yêu cầu xác thực X-API-Key cho Local REST API"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Áp dụng ngay sau khi nhấn 'Lưu cài đặt' cho mọi request /api/v1/*."
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1"
+                                              IsChecked="{Binding ApiRequireAuth}"
+                                              OnContent="Bật"
+                                              OffContent="Tắt"
+                                              FontSize="12" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding ApiKey}"
+                                         PasswordChar="{Binding ApiKeyPasswordChar}"
+                                         Watermark="Nhấn 'Tạo khóa' hoặc nhập khóa bí mật..."
+                                         MinHeight="36"
+                                         VerticalContentAlignment="Center"
+                                         CornerRadius="10"
+                                         FontSize="12" />
+                                <Button Grid.Column="1"
+                                        Content="{Binding ApiKeyToggleLabel}"
+                                        Command="{Binding ToggleApiKeyVisibilityCommand}"
+                                        MinHeight="36"
+                                        Padding="12,6"
+                                        CornerRadius="10"
+                                        FontSize="12" />
+                                <Button Grid.Column="2"
+                                        Command="{Binding GenerateApiKeyCommand}"
+                                        MinHeight="36"
+                                        Padding="12,6"
+                                        CornerRadius="10"
+                                        FontSize="12"
+                                        Background="{DynamicResource AccentBgBrush}"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        FontWeight="SemiBold">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Refresh}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Tạo khóa" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="3"
+                                        Command="{Binding CopyApiKeyCommand}"
+                                        MinHeight="36"
+                                        Padding="12,6"
+                                        CornerRadius="10"
+                                        FontSize="12">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Copy}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Sao chép" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <TextBlock Text="{Binding ApiKeyError}"
+                                       IsVisible="{Binding HasApiKeyError}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Proxy Kill-Switch (Fail-Closed chống lộ IP thật)"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Khi bật, hồ sơ có gắn Proxy sẽ bị chặn mở nếu Proxy chết, hết thời gian chờ (8s) hoặc sai xác thực."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsChecked="{Binding ProxyKillSwitchEnabled}"
+                                          OnContent="Bật"
+                                          OffContent="Tắt"
+                                          FontSize="12" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </Border>
 
@@ -109,9 +195,10 @@
                                    FontSize="11"
                                    TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock Text="Thay đổi thư mục lưu trữ có hiệu lực sau khi khởi động lại ManagerProfile."
+                    <TextBlock Text="Thư mục gói tài nguyên trình duyệt có hiệu lực ngay sau khi Lưu (nếu đang có phiên tải hãy khởi động lại); đổi thư mục hồ sơ có hiệu lực sau khi khởi động lại ManagerProfile."
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -253,6 +340,43 @@
                         </Grid>
                     </StackPanel>
 
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Mã hóa đầu-cuối (E2E AES-256-GCM)"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Mã hóa gói nén ngay trên máy trước khi tải lên S3/R2/SFTP. Mặc định tắt để tương thích bản sao lưu cũ."
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1"
+                                              IsChecked="{Binding CloudEnableClientEncryption}"
+                                              OnContent="Bật"
+                                              OffContent="Tắt"
+                                              FontSize="12" />
+                            </Grid>
+                            <StackPanel Spacing="4" IsVisible="{Binding CloudEnableClientEncryption}">
+                                <TextBlock Text="Passphrase E2E (dùng để mã hóa và giải mã)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding CloudEncryptionPassphrase}"
+                                         PasswordChar="•"
+                                         MinHeight="36"
+                                         VerticalContentAlignment="Center"
+                                         CornerRadius="10"
+                                         FontSize="12"
+                                         Watermark="Nhập mật khẩu mã hóa mạnh..." />
+                                <TextBlock Text="{Binding CloudEncryptionPassphraseError}"
+                                           IsVisible="{Binding HasCloudEncryptionPassphraseError}"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Button Command="{Binding TestCloudConnectionCommand}"
                                 IsEnabled="{Binding !IsTestingCloudConnection}"
@@ -276,7 +400,7 @@
                                    TextWrapping="Wrap"
                                    MaxWidth="500" />
                     </StackPanel>
-                    <TextBlock Text="Lưu ý: thông tin xác thực được lưu cục bộ trong SQLite AppSettings (mã hoá bằng OS keychain dự kiến trong đợt tăng cường bảo mật)."
+                    <TextBlock Text="Lưu ý: thông tin nhạy cảm (API Key, mật khẩu S3/SFTP, passphrase E2E, mật khẩu Proxy) được mã hóa cục bộ tự động (DPAPI trên Windows / AES-256-GCM với file khóa chmod 600 trên Linux/macOS)."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                TextWrapping="Wrap" />

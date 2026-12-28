@@ -84,7 +84,21 @@ public sealed class StartProfileRequest
     public string? LocaleOverride { get; set; }
     public WindowBounds? WindowBounds { get; set; }
     public IReadOnlyList<string>? ExtraArguments { get; set; }
+    public bool? BypassKillSwitch { get; set; }
+    public bool? AutoRotateBeforeLaunch { get; set; }
 }
+
+public sealed record RotateProxyResponse(
+    Guid ProfileId,
+    Guid ProxyId,
+    bool Success,
+    string? NewIp,
+    string? CountryCode,
+    string? Timezone,
+    string? Locale,
+    int? LatencyMs,
+    DateTimeOffset RotatedAtUtc,
+    string Message);
 
 public sealed record StartProfileResponse(
     Guid ProfileId,

@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Security;
 
 namespace ManagerProfile.Infrastructure.CloudSync;
 
@@ -85,6 +87,7 @@ public sealed class CloudSyncService : ICloudSyncService
 
         var regionRaw = await _settingsRepository.GetAsync(CloudSyncSettings.S3RegionKey, cancellationToken).ConfigureAwait(false);
         var basePathRaw = await _settingsRepository.GetAsync(CloudSyncSettings.SftpBasePathKey, cancellationToken).ConfigureAwait(false);
+        var encryptionEnabledRaw = await _settingsRepository.GetAsync(CloudSyncSettings.EnableClientEncryptionKey, cancellationToken).ConfigureAwait(false);
 
         return new CloudSyncSettings
         {
@@ -92,6 +95,8 @@ public sealed class CloudSyncService : ICloudSyncService
             ProviderKind = providerKind,
             MachineId = machineIdRaw.Trim(),
             LockLeaseSeconds = leaseSeconds,
+            EnableClientEncryption = string.Equals(encryptionEnabledRaw, "true", StringComparison.OrdinalIgnoreCase),
+            EncryptionPassphrase = await GetOrEmptyAsync(CloudSyncSettings.EncryptionPassphraseKey, cancellationToken).ConfigureAwait(false),
             S3Endpoint = await GetOrEmptyAsync(CloudSyncSettings.S3EndpointKey, cancellationToken).ConfigureAwait(false),
             S3Region = string.IsNullOrWhiteSpace(regionRaw) ? "auto" : regionRaw.Trim(),
             S3Bucket = await GetOrEmptyAsync(CloudSyncSettings.S3BucketKey, cancellationToken).ConfigureAwait(false),
@@ -130,6 +135,8 @@ public sealed class CloudSyncService : ICloudSyncService
         await _settingsRepository.SetAsync(CloudSyncSettings.ProviderKey, settings.ProviderKind.ToString(), cancellationToken).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CloudSyncSettings.MachineIdKey, machineId, cancellationToken).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CloudSyncSettings.LockLeaseSecondsKey, Math.Clamp(settings.LockLeaseSeconds, CloudSyncSettings.MinLockLeaseSeconds, CloudSyncSettings.MaxLockLeaseSeconds).ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(CloudSyncSettings.EnableClientEncryptionKey, settings.EnableClientEncryption ? "true" : "false", cancellationToken).ConfigureAwait(false);
+        await _settingsRepository.SetAsync(CloudSyncSettings.EncryptionPassphraseKey, settings.EncryptionPassphrase ?? string.Empty, cancellationToken).ConfigureAwait(false);
 
         await _settingsRepository.SetAsync(CloudSyncSettings.S3EndpointKey, settings.S3Endpoint?.Trim() ?? string.Empty, cancellationToken).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CloudSyncSettings.S3RegionKey, string.IsNullOrWhiteSpace(settings.S3Region) ? "auto" : settings.S3Region.Trim(), cancellationToken).ConfigureAwait(false);
@@ -223,20 +230,51 @@ public sealed class CloudSyncService : ICloudSyncService
                 CoreArchiveFormat.TarGz,
                 cancellationToken).ConfigureAwait(false);
 
-            var archiveKey = GetArchiveKey(profile.Id);
-            await using (var archiveStream = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
+            var uploadPath = archivePath;
+            var uploadContentType = "application/gzip";
+            var uploadSha256 = archiveResult.ArchiveSha256;
+            var uploadSizeBytes = archiveResult.ArchiveSizeBytes;
+            var uploadSavingsPercent = archiveResult.SavingsPercent;
+            var isEncrypted = settings.EnableClientEncryption;
+
+            if (isEncrypted)
             {
+                var encryptedPath = Path.Combine(tempDir, $"{profileId:D}.tar.gz.enc");
+                await ArchiveCryptoHelper.EncryptFileAsync(
+                    archivePath,
+                    encryptedPath,
+                    settings.EncryptionPassphrase,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                uploadPath = encryptedPath;
+                uploadContentType = "application/octet-stream";
+                uploadSizeBytes = new FileInfo(encryptedPath).Length;
+                uploadSha256 = await ComputeFileSha256Async(encryptedPath, cancellationToken).ConfigureAwait(false);
+                uploadSavingsPercent = archiveResult.OriginalSizeBytes > 0
+                    ? Math.Max(0, (1.0 - (double)uploadSizeBytes / archiveResult.OriginalSizeBytes) * 100.0)
+                    : 0;
+            }
+
+            var archiveKey = GetArchiveKey(profile.Id);
+            await using (var archiveStream = new FileStream(uploadPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
+            {
+                var objectMetadata = new Dictionary<string, string>
+                {
+                    ["profile-id"] = profile.Id.ToString("D"),
+                    ["engine"] = profile.BrowserEngine.ToString(),
+                    ["machine-id"] = settings.MachineId,
+                    ["sha256"] = uploadSha256,
+                };
+                if (isEncrypted)
+                {
+                    objectMetadata["encrypted"] = "true";
+                }
+
                 await provider.PutObjectAsync(
                     archiveKey,
                     archiveStream,
-                    "application/gzip",
-                    new Dictionary<string, string>
-                    {
-                        ["profile-id"] = profile.Id.ToString("D"),
-                        ["engine"] = profile.BrowserEngine.ToString(),
-                        ["machine-id"] = settings.MachineId,
-                        ["sha256"] = archiveResult.ArchiveSha256,
-                    },
+                    uploadContentType,
+                    objectMetadata,
                     cancellationToken).ConfigureAwait(false);
             }
 
@@ -245,12 +283,13 @@ public sealed class CloudSyncService : ICloudSyncService
                 BrowserEngineType: profile.BrowserEngine,
                 MachineId: settings.MachineId,
                 SyncedAtUtc: archiveResult.Manifest.SyncedAtUtc,
-                ArchiveSha256: archiveResult.ArchiveSha256,
+                ArchiveSha256: uploadSha256,
                 ContentSha256: archiveResult.Manifest.Sha256,
-                ArchiveSizeBytes: archiveResult.ArchiveSizeBytes,
+                ArchiveSizeBytes: uploadSizeBytes,
                 OriginalSizeBytes: archiveResult.OriginalSizeBytes,
-                SavingsPercent: archiveResult.SavingsPercent,
-                ObjectKey: archiveKey);
+                SavingsPercent: uploadSavingsPercent,
+                ObjectKey: archiveKey,
+                IsEncrypted: isEncrypted);
 
             var metaBytes = JsonSerializer.SerializeToUtf8Bytes(metadata, JsonOptions);
             await using (var metaStream = new MemoryStream(metaBytes, writable: false))
@@ -262,10 +301,11 @@ public sealed class CloudSyncService : ICloudSyncService
                     cancellationToken: cancellationToken).ConfigureAwait(false);
             }
 
+            var encNote = isEncrypted ? ", mã hóa E2E" : string.Empty;
             return new CloudSyncOperationResult(
                 true,
                 profile.Id,
-                $"Pushed '{profile.Name}' ({FormatBytes(archiveResult.ArchiveSizeBytes)}, saved {archiveResult.SavingsPercent:0.0}%).",
+                $"Pushed '{profile.Name}' ({FormatBytes(uploadSizeBytes)}, saved {uploadSavingsPercent:0.0}%{encNote}).",
                 Metadata: metadata,
                 Archive: archiveResult);
         }
@@ -343,8 +383,9 @@ public sealed class CloudSyncService : ICloudSyncService
                     $"Remote backup engine '{metadata.BrowserEngineType}' does not match local profile engine '{profile.BrowserEngine}'.");
             }
 
+            var downloadPath = Path.Combine(tempDir, $"{profileId:D}.download");
             var downloaded = false;
-            await using (var destStream = new FileStream(archivePath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            await using (var destStream = new FileStream(downloadPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
                 downloaded = await provider.GetObjectAsync(metadata.ObjectKey, destStream, cancellationToken).ConfigureAwait(false);
             }
@@ -354,14 +395,57 @@ public sealed class CloudSyncService : ICloudSyncService
                 return new CloudSyncOperationResult(false, profileId, $"Remote archive '{metadata.ObjectKey}' is missing.");
             }
 
+            var isEncrypted = metadata.IsEncrypted || ArchiveCryptoHelper.IsEncryptedFile(downloadPath);
+            var archiveToExtract = downloadPath;
+            string? expectedArchiveSha = metadata.ArchiveSha256;
+
+            if (isEncrypted)
+            {
+                if (string.IsNullOrWhiteSpace(settings.EncryptionPassphrase))
+                {
+                    return new CloudSyncOperationResult(
+                        false,
+                        profileId,
+                        "Bản sao lưu trên Cloud đã được mã hóa E2E nhưng chưa nhập Passphrase giải mã trong Cài đặt.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(metadata.ArchiveSha256))
+                {
+                    var actualSha = await ComputeFileSha256Async(downloadPath, cancellationToken).ConfigureAwait(false);
+                    if (!string.Equals(actualSha, metadata.ArchiveSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new CloudSyncOperationResult(
+                            false,
+                            profileId,
+                            "Mã kiểm tra SHA-256 của bản sao lưu mã hóa không khớp; đã hủy tải về để bảo vệ dữ liệu cục bộ.");
+                    }
+                }
+
+                try
+                {
+                    await ArchiveCryptoHelper.DecryptFileAsync(
+                        downloadPath,
+                        archivePath,
+                        settings.EncryptionPassphrase,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (CryptographicException ex)
+                {
+                    return new CloudSyncOperationResult(false, profileId, ex.Message);
+                }
+
+                archiveToExtract = archivePath;
+                expectedArchiveSha = null;
+            }
+
             var targetUserDataDir = _profileStorage.GetUserDataDirectory(profile.Id, profile.BrowserEngine);
             await _archiveService.ExtractArchiveAsync(
-                archivePath,
+                archiveToExtract,
                 CoreArchiveFormat.TarGz,
                 targetUserDataDir,
                 expectedProfileId: profile.Id,
                 expectedEngineType: profile.BrowserEngine,
-                expectedArchiveSha256: metadata.ArchiveSha256,
+                expectedArchiveSha256: expectedArchiveSha,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
             return new CloudSyncOperationResult(
@@ -769,6 +853,13 @@ public sealed class CloudSyncService : ICloudSyncService
         }
 
         return $"{bytes / (1024d * 1024d):0.0} MB";
+    }
+
+    private static async Task<string> ComputeFileSha256Async(string filePath, CancellationToken cancellationToken)
+    {
+        await using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var hash = await SHA256.HashDataAsync(fs, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private static void TryDeleteDirectory(string path)

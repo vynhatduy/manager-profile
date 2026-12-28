@@ -25,6 +25,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
     private readonly IAutoProfileConfigurator? _autoProfileConfigurator;
     private readonly IBrowserDependencyService? _browserDependencyService;
     private readonly Func<string, Task<bool>>? _clipboardWriter;
+    private readonly IProxyCheckerService? _proxyChecker;
     private readonly Func<ScreenWorkArea> _screenWorkAreaProvider;
     private readonly Action<Action> _dispatchToUi;
 
@@ -53,7 +54,8 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         ICloudSyncService? cloudSyncService = null,
         IAutoProfileConfigurator? autoProfileConfigurator = null,
         IBrowserDependencyService? browserDependencyService = null,
-        Func<string, Task<bool>>? clipboardWriter = null)
+        Func<string, Task<bool>>? clipboardWriter = null,
+        IProxyCheckerService? proxyChecker = null)
     {
         ArgumentNullException.ThrowIfNull(profileRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -78,6 +80,7 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
         _autoProfileConfigurator = autoProfileConfigurator;
         _browserDependencyService = browserDependencyService;
         _clipboardWriter = clipboardWriter;
+        _proxyChecker = proxyChecker;
         _screenWorkAreaProvider = screenWorkAreaProvider ?? (() => new ScreenWorkArea(0, 0, 1920, 1080));
         _dispatchToUi = dispatchToUi ?? (action => action());
 
@@ -648,12 +651,14 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
                     var proxyDisplay = "Trực tiếp";
                     var countryCode = string.Empty;
+                    var hasProxyRotateUrl = false;
                     if (profile.ProxyId.HasValue && _proxiesById.TryGetValue(profile.ProxyId.Value, out var proxy))
                     {
                         proxyDisplay = proxy.ProxyType == ProxyType.Direct
                             ? "Trực tiếp"
                             : $"{proxy.Host}:{proxy.Port}";
                         countryCode = proxy.CountryCode ?? string.Empty;
+                        hasProxyRotateUrl = proxy.ProxyType != ProxyType.Direct && !string.IsNullOrWhiteSpace(proxy.RotateIpUrl);
                     }
 
                     var isRunning = activeSessions.Contains(profile.Id);
@@ -688,7 +693,9 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
                         lastStartedAt: profile.LastStartedAt,
                         needsResourcePackage: readyByEngine.TryGetValue(profile.BrowserEngine, out var engineReady) && !engineReady,
                         copyUuidAction: CopyUuidAsync,
-                        purgeMemoryAction: PurgeProfileMemoryAsync)
+                        purgeMemoryAction: PurgeProfileMemoryAsync,
+                        hasProxyRotateUrl: hasProxyRotateUrl,
+                        rotateProxyAction: _proxyChecker is not null ? RotateProfileProxyAsync : null)
                     {
                         IsSelected = prevSelected.Contains(profile.Id),
                         IsOverMemoryLimit = overLimit,
@@ -807,6 +814,50 @@ public sealed partial class ProfilesDashboardViewModel : ViewModelBase, IDisposa
 
     public Task CloneProfileAsync(ProfileRowViewModel row) =>
         Editor is not null ? Editor.OpenForCloneAsync(row.Id) : Task.CompletedTask;
+
+    public async Task RotateProfileProxyAsync(ProfileRowViewModel row)
+    {
+        if (_proxyChecker is null)
+        {
+            _dispatchToUi(() => FeedbackMessage = "Dịch vụ kiểm tra/đổi IP Proxy chưa được cấu hình.");
+            return;
+        }
+
+        if (!_profilesById.TryGetValue(row.Id, out var profile) || !profile.ProxyId.HasValue)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Hồ sơ '{row.Name}' chưa gắn Proxy.");
+            return;
+        }
+
+        var proxyId = profile.ProxyId.Value;
+        _dispatchToUi(() => FeedbackMessage = $"Đang đổi IP Proxy cho '{row.Name}'...");
+
+        try
+        {
+            var result = await _proxyChecker.RotateIpAsync(proxyId).ConfigureAwait(false);
+            if (result.Success)
+            {
+                var updatedProxy = await _proxyRepository.GetByIdAsync(proxyId).ConfigureAwait(false);
+                _dispatchToUi(() =>
+                {
+                    if (updatedProxy is not null)
+                    {
+                        _proxiesById[proxyId] = updatedProxy;
+                    }
+
+                    FeedbackMessage = $"Đã đổi IP Proxy cho '{row.Name}': {result.CheckResult?.ExitIp ?? "—"} ({result.CheckResult?.CountryCode ?? "N/A"}, {result.CheckResult?.LatencyMs ?? 0} ms).";
+                });
+            }
+            else
+            {
+                _dispatchToUi(() => FeedbackMessage = result.ErrorMessage ?? $"Đổi IP Proxy cho '{row.Name}' thất bại.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Lỗi đổi IP Proxy cho '{row.Name}': {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     public async Task RefreshCloudStatusesAsync()
