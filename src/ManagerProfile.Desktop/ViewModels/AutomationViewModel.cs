@@ -107,6 +107,49 @@ public sealed partial class RemoteProfileItemViewModel : ObservableObject
     public IAsyncRelayCommand StopCommand { get; }
 }
 
+public sealed partial class BatchProfileProgressItemViewModel : ObservableObject
+{
+    public BatchProfileProgressItemViewModel(BatchProfileProgress model)
+    {
+        ProfileId = model.ProfileId;
+        ProfileName = model.ProfileName;
+        Update(model);
+    }
+
+    public Guid ProfileId { get; }
+    public string ProfileName { get; }
+
+    [ObservableProperty]
+    private string _statusLabel = "Đang chờ";
+
+    [ObservableProperty]
+    private string _elapsedDisplay = "0.0s";
+
+    [ObservableProperty]
+    private string _exitCodeDisplay = "—";
+
+    [ObservableProperty]
+    private string _errorDisplay = string.Empty;
+
+    public void Update(BatchProfileProgress model)
+    {
+        StatusLabel = model.Status switch
+        {
+            BatchProfileRunStatus.Queued => "Đang chờ",
+            BatchProfileRunStatus.StartingBrowser => "Đang mở trình duyệt...",
+            BatchProfileRunStatus.RunningScript => "Đang chạy script...",
+            BatchProfileRunStatus.Succeeded => "Thành công",
+            BatchProfileRunStatus.Failed => "Lỗi",
+            BatchProfileRunStatus.TimedOut => "Quá giờ",
+            BatchProfileRunStatus.Cancelled => "Đã hủy",
+            _ => model.Status.ToString(),
+        };
+        ElapsedDisplay = $"{model.Elapsed.TotalSeconds:0.0}s";
+        ExitCodeDisplay = model.ExitCode.HasValue ? model.ExitCode.Value.ToString() : "—";
+        ErrorDisplay = model.ErrorMessage ?? string.Empty;
+    }
+}
+
 public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
 {
     private readonly IScheduledJobRepository _jobRepository;
@@ -114,7 +157,12 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
     private readonly IAutomationSchedulerService _schedulerService;
     private readonly IRemoteNodeRepository _nodeRepository;
     private readonly IRemoteNodeClient _nodeClient;
+    private readonly IProfileRepository? _profileRepository;
+    private readonly IBatchAutomationRunner? _batchRunner;
+    private readonly Func<Task<string?>>? _scriptFilePicker;
+    private readonly Func<string, Task<bool>>? _clipboardWriter;
     private readonly Action<Action> _dispatchToUi;
+    private readonly List<BatchLogEntry> _allBatchLogs = [];
     private bool _disposed;
 
     public AutomationViewModel(
@@ -123,7 +171,11 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         IAutomationSchedulerService schedulerService,
         IRemoteNodeRepository nodeRepository,
         IRemoteNodeClient nodeClient,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IProfileRepository? profileRepository = null,
+        IBatchAutomationRunner? batchRunner = null,
+        Func<Task<string?>>? scriptFilePicker = null,
+        Func<string, Task<bool>>? clipboardWriter = null)
     {
         ArgumentNullException.ThrowIfNull(jobRepository);
         ArgumentNullException.ThrowIfNull(groupRepository);
@@ -136,12 +188,258 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         _schedulerService = schedulerService;
         _nodeRepository = nodeRepository;
         _nodeClient = nodeClient;
+        _profileRepository = profileRepository;
+        _batchRunner = batchRunner;
+        _scriptFilePicker = scriptFilePicker;
+        _clipboardWriter = clipboardWriter;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
         GroupOptions.Add(new("Tất cả / Chỉ định rõ", null));
         _selectedGroupOption = GroupOptions[0];
 
+        BatchLogFilterOptions.Add(new("Tất cả hồ sơ", null));
+        _selectedBatchLogFilter = BatchLogFilterOptions[0];
+
         _schedulerService.JobCompleted += OnJobCompleted;
+        if (_batchRunner is not null)
+        {
+            _batchRunner.ProfileStatusChanged += OnBatchProfileStatusChanged;
+            _batchRunner.LogLineReceived += OnBatchLogLineReceived;
+        }
+    }
+
+    // Tab 3: Batch Multi-Thread Automation Runner
+    public ObservableCollection<SelectableGuidItem> BatchProfileItems { get; } = [];
+    public ObservableCollection<BatchProfileProgressItemViewModel> BatchProgressItems { get; } = [];
+    public ObservableCollection<FilterOption<Guid?>> BatchLogFilterOptions { get; } = [];
+    public bool HasBatchRunner => _batchRunner is not null;
+
+    [ObservableProperty]
+    private string _batchExecutablePath = string.Empty;
+
+    [ObservableProperty]
+    private string _batchArgumentsTemplate = string.Empty;
+
+    [ObservableProperty]
+    private string _batchWorkingDirectory = string.Empty;
+
+    [ObservableProperty]
+    private int _batchMaxConcurrency = BatchAutomationRequest.DefaultConcurrency;
+
+    [ObservableProperty]
+    private int _batchTimeoutSeconds = BatchAutomationRequest.DefaultTimeoutSeconds;
+
+    [ObservableProperty]
+    private bool _batchAutoStartAndStop = true;
+
+    [ObservableProperty]
+    private bool _batchHeadless;
+
+    [ObservableProperty]
+    private bool _isBatchRunning;
+
+    [ObservableProperty]
+    private FilterOption<Guid?>? _selectedBatchLogFilter;
+
+    [ObservableProperty]
+    private string _batchLiveLogText = string.Empty;
+
+    [ObservableProperty]
+    private string _batchFeedback = string.Empty;
+
+    [ObservableProperty]
+    private string _batchError = string.Empty;
+
+    partial void OnSelectedBatchLogFilterChanged(FilterOption<Guid?>? value) => RebuildBatchLogText();
+
+    [RelayCommand]
+    public void SelectAllBatchProfiles()
+    {
+        foreach (var item in BatchProfileItems) item.IsSelected = true;
+    }
+
+    [RelayCommand]
+    public void ClearBatchProfilesSelection()
+    {
+        foreach (var item in BatchProfileItems) item.IsSelected = false;
+    }
+
+    [RelayCommand]
+    public async Task BrowseBatchScriptAsync()
+    {
+        if (_scriptFilePicker is null) return;
+        var path = await _scriptFilePicker().ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _dispatchToUi(() =>
+            {
+                if (string.IsNullOrWhiteSpace(BatchExecutablePath))
+                {
+                    var ext = Path.GetExtension(path).ToLowerInvariant();
+                    BatchExecutablePath = ext switch
+                    {
+                        ".py" => OperatingSystem.IsWindows() ? "python" : "python3",
+                        ".js" or ".mjs" or ".cjs" => "node",
+                        ".sh" => "/bin/sh",
+                        _ => path,
+                    };
+                    if (ext is ".py" or ".js" or ".mjs" or ".cjs" or ".sh")
+                    {
+                        BatchArgumentsTemplate = $"\"{path}\" --id {{profile_id}} --ws {{ws_endpoint}}";
+                    }
+                }
+                else
+                {
+                    BatchArgumentsTemplate = $"\"{path}\" --id {{profile_id}} --ws {{ws_endpoint}}";
+                }
+            });
+        }
+    }
+
+    [RelayCommand]
+    public async Task RunBatchAsync()
+    {
+        if (_batchRunner is null || IsBatchRunning)
+        {
+            return;
+        }
+
+        BatchError = string.Empty;
+        var selectedIds = BatchProfileItems.Where(p => p.IsSelected).Select(p => p.Value).ToArray();
+        if (selectedIds.Length == 0)
+        {
+            BatchError = "Vui lòng chọn ít nhất một hồ sơ để chạy hàng loạt.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(BatchExecutablePath))
+        {
+            BatchError = "Vui lòng nhập tệp thực thi / trình thông dịch (VD: python3, node, /bin/sh).";
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsBatchRunning = true;
+            BatchProgressItems.Clear();
+            BatchLogFilterOptions.Clear();
+            BatchLogFilterOptions.Add(new("Tất cả hồ sơ", null));
+            foreach (var item in BatchProfileItems.Where(p => p.IsSelected))
+            {
+                BatchLogFilterOptions.Add(new(item.Label, item.Value));
+            }
+            SelectedBatchLogFilter = BatchLogFilterOptions[0];
+            _allBatchLogs.Clear();
+            BatchLiveLogText = string.Empty;
+            BatchFeedback = $"Đang chạy {selectedIds.Length} hồ sơ (tối đa {BatchMaxConcurrency} luồng đồng thời)...";
+        });
+
+        try
+        {
+            var summary = await _batchRunner.RunAsync(new BatchAutomationRequest
+            {
+                ProfileIds = selectedIds,
+                ExecutablePath = BatchExecutablePath.Trim(),
+                ArgumentsTemplate = BatchArgumentsTemplate ?? string.Empty,
+                WorkingDirectory = string.IsNullOrWhiteSpace(BatchWorkingDirectory) ? null : BatchWorkingDirectory.Trim(),
+                MaxConcurrency = Math.Clamp(BatchMaxConcurrency, BatchAutomationRequest.MinConcurrency, BatchAutomationRequest.MaxAllowedConcurrency),
+                TimeoutPerProfileSeconds = Math.Clamp(BatchTimeoutSeconds, BatchAutomationRequest.MinTimeoutSeconds, BatchAutomationRequest.MaxTimeoutSeconds),
+                AutoStartAndStopProfile = BatchAutoStartAndStop,
+                Headless = BatchHeadless,
+            }).ConfigureAwait(false);
+
+            _dispatchToUi(() =>
+                BatchFeedback = $"Hoàn tất {summary.TotalCount} hồ sơ trong {summary.TotalDuration.TotalSeconds:0.0}s — " +
+                                $"Thành công: {summary.SucceededCount}, Lỗi: {summary.FailedCount}, " +
+                                $"Quá giờ: {summary.TimedOutCount}, Đã hủy: {summary.CancelledCount}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => BatchError = ex.Message);
+        }
+        finally
+        {
+            _dispatchToUi(() => IsBatchRunning = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CancelBatchAsync()
+    {
+        if (_batchRunner is null) return;
+        await _batchRunner.CancelAllAsync().ConfigureAwait(false);
+        _dispatchToUi(() => BatchFeedback = "Đang gửi tín hiệu dừng tất cả luồng...");
+    }
+
+    [RelayCommand]
+    public void ClearBatchLogs()
+    {
+        _batchRunner?.ClearLogs();
+        _allBatchLogs.Clear();
+        BatchLiveLogText = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task CopyBatchLogsAsync()
+    {
+        if (_clipboardWriter is null || string.IsNullOrWhiteSpace(BatchLiveLogText))
+        {
+            return;
+        }
+
+        var ok = await _clipboardWriter(BatchLiveLogText).ConfigureAwait(false);
+        _dispatchToUi(() => BatchFeedback = ok ? "Đã sao chép nhật ký chạy hàng loạt." : "Không sao chép tự động được log.");
+    }
+
+    private void OnBatchProfileStatusChanged(object? sender, BatchProfileProgress progress)
+    {
+        _dispatchToUi(() =>
+        {
+            var existing = BatchProgressItems.FirstOrDefault(p => p.ProfileId == progress.ProfileId);
+            if (existing is null)
+            {
+                BatchProgressItems.Add(new BatchProfileProgressItemViewModel(progress));
+            }
+            else
+            {
+                existing.Update(progress);
+            }
+        });
+    }
+
+    private void OnBatchLogLineReceived(object? sender, BatchLogEntry entry)
+    {
+        _dispatchToUi(() =>
+        {
+            _allBatchLogs.Add(entry);
+            while (_allBatchLogs.Count > BatchAutomationRequest.DefaultMaxLogLines)
+            {
+                _allBatchLogs.RemoveAt(0);
+            }
+
+            if (SelectedBatchLogFilter?.Value is null || SelectedBatchLogFilter.Value == entry.ProfileId)
+            {
+                var line = FormatLogLine(entry);
+                BatchLiveLogText = string.IsNullOrEmpty(BatchLiveLogText)
+                    ? line
+                    : $"{BatchLiveLogText}{Environment.NewLine}{line}";
+            }
+        });
+    }
+
+    private void RebuildBatchLogText()
+    {
+        var filterId = SelectedBatchLogFilter?.Value;
+        var filtered = filterId.HasValue
+            ? _allBatchLogs.Where(l => l.ProfileId == filterId.Value)
+            : _allBatchLogs;
+        BatchLiveLogText = string.Join(Environment.NewLine, filtered.Select(FormatLogLine));
+    }
+
+    private static string FormatLogLine(BatchLogEntry entry)
+    {
+        var streamTag = entry.IsError ? "ERR" : "OUT";
+        return $"[{entry.TimestampUtc.ToLocalTime():HH:mm:ss}] [{entry.ProfileName}] [{streamTag}] {entry.Line}";
     }
 
     // Tab 1: Cron Jobs
@@ -288,9 +586,18 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
         var groupMap = groups.ToDictionary(g => g.Id, g => g.Name);
         var jobs = await _jobRepository.GetAllAsync().ConfigureAwait(false);
         var nodes = await _nodeRepository.GetAllAsync().ConfigureAwait(false);
+        var profiles = _profileRepository is not null
+            ? await _profileRepository.GetAllAsync().ConfigureAwait(false)
+            : [];
 
         _dispatchToUi(() =>
         {
+            var prevBatchSelected = BatchProfileItems.Where(p => p.IsSelected).Select(p => p.Value).ToHashSet();
+            BatchProfileItems.Clear();
+            foreach (var p in profiles)
+            {
+                BatchProfileItems.Add(new SelectableGuidItem(p.Id, p.Name, prevBatchSelected.Contains(p.Id)));
+            }
             var prevGroupId = SelectedGroupOption?.Value;
             GroupOptions.Clear();
             GroupOptions.Add(new("Tất cả / Chỉ định rõ", null));
@@ -681,5 +988,10 @@ public sealed partial class AutomationViewModel : ViewModelBase, IDisposable
 
         _disposed = true;
         _schedulerService.JobCompleted -= OnJobCompleted;
+        if (_batchRunner is not null)
+        {
+            _batchRunner.ProfileStatusChanged -= OnBatchProfileStatusChanged;
+            _batchRunner.LogLineReceived -= OnBatchLogLineReceived;
+        }
     }
 }

@@ -229,5 +229,158 @@
                 </Border>
             </Grid>
         </TabItem>
+
+        <!-- TAB 3: BATCH MULTI-THREAD AUTOMATION RUNNER -->
+        <TabItem Header="Chạy hàng loạt" FontSize="13" IsVisible="{Binding HasBatchRunner}">
+            <Grid ColumnDefinitions="1*,1.25*" ColumnSpacing="14" Margin="0,12,0,0">
+                <!-- Left: Profile Selection & Runner Config -->
+                <Border Grid.Column="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                    <ScrollViewer>
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Cấu hình chạy kịch bản đa luồng" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                            <Border IsVisible="{Binding BatchError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    Background="{DynamicResource DangerBgBrush}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
+                                <TextBlock Text="{Binding BatchError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                <TextBlock Grid.Column="0" Text="Chọn các hồ sơ mục tiêu" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="Chọn hết" Command="{Binding SelectAllBatchProfilesCommand}" MinHeight="28" Padding="8,2" CornerRadius="6" FontSize="11" />
+                                <Button Grid.Column="2" Content="Bỏ chọn" Command="{Binding ClearBatchProfilesSelectionCommand}" MinHeight="28" Padding="8,2" CornerRadius="6" FontSize="11" />
+                            </Grid>
+
+                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="8" MaxHeight="160">
+                                <ScrollViewer>
+                                    <ItemsControl ItemsSource="{Binding BatchProfileItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SelectableGuidItem">
+                                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" FontSize="12" Margin="0,0,0,3" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Tệp thực thi / Trình thông dịch" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <TextBox Grid.Column="0" Text="{Binding BatchExecutablePath}" FontSize="12" Watermark="python3 / node / /bin/sh" />
+                                    <Button Grid.Column="1" Content="Chọn script..." Command="{Binding BrowseBatchScriptCommand}" MinHeight="36" Padding="10,4" CornerRadius="8" FontSize="11" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Mẫu tham số ({profile_id}, {ws_endpoint}, {debug_port})" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding BatchArgumentsTemplate}" FontSize="12" Watermark="script.py --id {profile_id} --ws {ws_endpoint}" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Thư mục làm việc (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Text="{Binding BatchWorkingDirectory}" FontSize="12" />
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <StackPanel Grid.Column="0" Spacing="3">
+                                    <TextBlock Text="Số luồng đồng thời (1–20)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <NumericUpDown Value="{Binding BatchMaxConcurrency}"
+                                                   Minimum="1"
+                                                   Maximum="20"
+                                                   Increment="1"
+                                                   FormatString="0"
+                                                   AllowSpin="True"
+                                                   ClipValueToMinMax="True"
+                                                   FontSize="12" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="3">
+                                    <TextBlock Text="Timeout / hồ sơ (giây)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <NumericUpDown Value="{Binding BatchTimeoutSeconds}"
+                                                   Minimum="5"
+                                                   Maximum="86400"
+                                                   Increment="30"
+                                                   FormatString="0"
+                                                   AllowSpin="True"
+                                                   ClipValueToMinMax="True"
+                                                   FontSize="12" />
+                                </StackPanel>
+                            </Grid>
+
+                            <WrapPanel Orientation="Horizontal">
+                                <CheckBox Content="Tự mở &amp; đóng trình duyệt" IsChecked="{Binding BatchAutoStartAndStop}" Margin="0,0,14,4" FontSize="12" />
+                                <CheckBox Content="Chạy headless" IsChecked="{Binding BatchHeadless}" Margin="0,0,0,4" FontSize="12" />
+                            </WrapPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding RunBatchCommand}"
+                                        IsEnabled="{Binding !IsBatchRunning}"
+                                        MinHeight="36"
+                                        Padding="16,6"
+                                        CornerRadius="10"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Background="{DynamicResource AccentButtonBrush}"
+                                        Foreground="{DynamicResource AccentForegroundBrush}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Terminal}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Chạy hàng loạt" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Content="Dừng tất cả"
+                                        Command="{Binding CancelBatchCommand}"
+                                        IsEnabled="{Binding IsBatchRunning}"
+                                        MinHeight="36"
+                                        Padding="14,6"
+                                        CornerRadius="10"
+                                        FontSize="12"
+                                        Background="{DynamicResource DangerBgBrush}"
+                                        Foreground="{DynamicResource DangerBrush}"
+                                        FontWeight="SemiBold" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding BatchFeedback}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- Right: Progress Grid & Live Log Viewer -->
+                <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,1.1*" RowSpacing="8">
+                    <TextBlock Grid.Row="0" Text="Tiến độ từng hồ sơ" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                        <DataGrid ItemsSource="{Binding BatchProgressItems}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  GridLinesVisibility="Horizontal"
+                                  RowHeight="34"
+                                  BorderThickness="0"
+                                  Background="Transparent">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Hồ sơ" Binding="{Binding ProfileName}" Width="140" x:DataType="vm:BatchProfileProgressItemViewModel" />
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusLabel}" Width="145" x:DataType="vm:BatchProfileProgressItemViewModel" />
+                                <DataGridTextColumn Header="Thời gian" Binding="{Binding ElapsedDisplay}" Width="75" x:DataType="vm:BatchProfileProgressItemViewModel" />
+                                <DataGridTextColumn Header="Thoát" Binding="{Binding ExitCodeDisplay}" Width="60" x:DataType="vm:BatchProfileProgressItemViewModel" />
+                                <DataGridTextColumn Header="Ghi chú / Lỗi" Binding="{Binding ErrorDisplay}" Width="*" x:DataType="vm:BatchProfileProgressItemViewModel" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="Nhật ký thời gian thực" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding BatchLogFilterOptions}" SelectedItem="{Binding SelectedBatchLogFilter}" MinWidth="160" HorizontalAlignment="Left" FontSize="11" />
+                        <Button Grid.Column="2" Content="Sao chép log" Command="{Binding CopyBatchLogsCommand}" MinHeight="30" Padding="10,3" CornerRadius="8" FontSize="11" />
+                        <Button Grid.Column="3" Content="Xóa log" Command="{Binding ClearBatchLogsCommand}" MinHeight="30" Padding="10,3" CornerRadius="8" FontSize="11" />
+                    </Grid>
+
+                    <TextBox Grid.Row="3"
+                             Text="{Binding BatchLiveLogText}"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             FontFamily="Consolas, Menlo, monospace"
+                             FontSize="11"
+                             VerticalContentAlignment="Top"
+                             Padding="10,8"
+                             Watermark="Log stdout/stderr sẽ hiển thị theo thời gian thực khi chạy..." />
+                </Grid>
+            </Grid>
+        </TabItem>
     </TabControl>
 </UserControl>

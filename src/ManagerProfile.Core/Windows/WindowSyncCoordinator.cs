@@ -159,6 +159,10 @@ public sealed class WindowSyncCoordinator : IWindowSynchronizer
 
         await StopAsync(CancellationToken.None).ConfigureAwait(false);
         _hook.Dispose();
+        if (_dispatcher is IDisposable disposableDispatcher)
+        {
+            disposableDispatcher.Dispose();
+        }
     }
 
     internal Task ProcessInputForTestingAsync(SyncInputEvent inputEvent) => HandleInputAsync(inputEvent);
