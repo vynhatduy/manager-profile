@@ -1,6 +1,7 @@
 using ManagerProfile.Api;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
+using ManagerProfile.Core.Models;
 using ManagerProfile.Core.Phones;
 using ManagerProfile.Core.Security;
 using ManagerProfile.Infrastructure.Automation;
@@ -98,6 +99,16 @@ public sealed class AppServices : IAsyncDisposable
             ProfileArchive,
             CloudStorageFactory,
             BrowserLauncher);
+        BulkTransfer = new ProfileBulkTransferService(
+            Profiles,
+            Groups,
+            Tags,
+            Proxies,
+            ProfileStorage,
+            FingerprintGenerator,
+            BrowserCores);
+        CacheCleaner = new ProfileCacheCleanerService(Profiles, ProfileStorage, BrowserLauncher);
+        ProxyAutoAssign = new ProxyAutoAssignService(Profiles, Proxies);
 
         MobileDeviceSpecGenerator = new MobileDeviceSpecGenerator();
         PhoneAppCatalog = new PhoneAppCatalogService(AppSettings);
@@ -145,6 +156,7 @@ public sealed class AppServices : IAsyncDisposable
             FingerprintGenerator = FingerprintGenerator,
             BrowserLauncher = BrowserLauncher,
             ProxyChecker = ProxyChecker,
+            CacheCleaner = CacheCleaner,
             BrowserDependencyService = BrowserDependencyService,
             PhoneProviders = PhoneProviders,
             PhoneProfiles = PhoneProfiles,
@@ -197,6 +209,9 @@ public sealed class AppServices : IAsyncDisposable
     public IProfileArchiveService ProfileArchive { get; }
     public ICloudStorageProviderFactory CloudStorageFactory { get; }
     public ICloudSyncService CloudSync { get; }
+    public IProfileBulkTransferService BulkTransfer { get; }
+    public IProfileCacheCleanerService CacheCleaner { get; }
+    public IProxyAutoAssignService ProxyAutoAssign { get; }
     public IPhoneProviderRepository PhoneProviders { get; }
     public IPhoneProfileRepository PhoneProfiles { get; }
     public IMobileDeviceSpecGenerator MobileDeviceSpecGenerator { get; }
@@ -230,6 +245,34 @@ public sealed class AppServices : IAsyncDisposable
             .ResolveConfiguredCoresDirectoryAsync(AppSettings, cancellationToken)
             .ConfigureAwait(false);
         CoreManagerOptions.UpdateCoresDirectory(configuredCoresDir);
+
+        // Gently purge expired profiles from Trash (if trash.retention_days > 0) after profiles root is resolved.
+        try
+        {
+            var retentionRaw = await AppSettings.GetAsync(TrashSettings.RetentionDaysSettingKey, cancellationToken).ConfigureAwait(false);
+            var retentionDays = TrashSettings.ParseRetentionDays(retentionRaw);
+            if (retentionDays > 0)
+            {
+                var cutoffUtc = DateTime.UtcNow.AddDays(-retentionDays);
+                var expiredProfiles = await Profiles.PurgeExpiredTrashAsync(cutoffUtc, cancellationToken).ConfigureAwait(false);
+                foreach (var expired in expiredProfiles)
+                {
+                    try
+                    {
+                        await ProfileStorage.DeleteUserDataDirectoryAsync(expired.Id, expired.BrowserEngine, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Ignore individual directory deletion errors on startup.
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Non-fatal on startup; expired trash cleanup retries on next launch.
+        }
 
         // Ensure system browser entries exist in SQLite before first profile creation.
         try

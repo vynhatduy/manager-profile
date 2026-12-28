@@ -8,6 +8,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/bulk-ops-trash-and-cache-cleaner` (2026-12-28):** Hoàn thành **Đợt 2 — Tăng tốc vận hành số lượng lớn** (phạm vi Antidetect Browser & lõi hệ thống; giữ nguyên mã nguồn sản xuất phân hệ Box Cloud Phone):
+  - **Thùng rác & Khôi phục Profile (Soft Delete — Migration `V009`):**
+    - `V009AddProfileSoftDelete`: thêm cột `DeletedAtUtc TEXT NULL` và index `IX_Profiles_DeletedAtUtc` vào bảng `Profiles`, nâng `app.schema_version = '9'`, seed `trash.retention_days = '30'`.
+    - `Profile.DeletedAtUtc` & `SqliteProfileRepository`: các truy vấn mặc định (`GetAllAsync`, `GetByGroupAsync`, `GetByTagAsync`, `GetByEngineAsync`, `GetByStatusAsync`, `SearchAsync`) loại trừ bản ghi đã xóa mềm; bổ sung `SoftDeleteAsync(Guid, DateTime)`, `RestoreAsync(Guid)`, `GetDeletedAsync()`, `PurgeExpiredTrashAsync(DateTime)` và `HardDeleteAsync(Guid)`.
+    - `AppServices.InitializeAsync` tự dọn profile quá hạn (khi `trash.retention_days > 0`) và xóa kèm `user-data-dir` sau khi áp dụng `storage.profiles_root`.
+    - REST API: thêm `GET /api/v1/profiles/trash`, `DELETE /api/v1/profiles/trash`, `POST /api/v1/profiles/{id}/restore`, hỗ trợ `?permanent=true` trên `DELETE /api/v1/profiles/{id}` (mặc định soft delete giữ nguyên `user-data-dir`), trả `404` cho profile trong Thùng rác trên các endpoint đang hoạt động.
+    - UI: tab **`Thùng rác (N)`** trên `ProfilesDashboardView` kèm nút **`Khôi phục`**, **`Xóa vĩnh viễn`**, **`Dọn sạch Thùng rác`** (có xác nhận), và ô chỉnh `trash.retention_days` trong `SettingsView`.
+  - **Nhập / Xuất Profile hàng loạt (`CSV` RFC 4180 & `JSON`):**
+    - Di chuyển `ProxyBulkParser` sang `ManagerProfile.Core.Proxies` và bổ sung `ProxyBulkParser.Format(...)` (`type://host:port:user:pass` / `type://host:port`, hỗ trợ IPv6).
+    - Thêm `CsvRfc4180` thuần .NET 8 BCL (ngoặc kép, escape `""`, dấu phẩy, xuống dòng CR/LF/CRLF, UTF-8 BOM, theo dõi số dòng vật lý).
+    - `IProfileBulkTransferService` / `ProfileBulkTransferService`: xuất JSON (tùy chọn kèm `Cookies`) & CSV; nhập tương thích GPM Login / BitBrowser / AdsPower, tự tạo `Group`/`Tag`/`ProxyServer`, sinh `Fingerprint` nhất quán, validate trước khi ghi DB và trả `ProfileBulkImportResult` chi tiết tiếng Việt.
+    - Tích hợp **`Nhập CSV / JSON...`**, **`Xuất JSON (kèm Cookie)...`**, **`Xuất JSON...`**, **`Xuất CSV...`** trong menu **`+ Tạo hồ sơ ▾`**, **`Thêm ▾`** và **`Xuất ▾`** trên thanh hành động hàng loạt.
+  - **Dọn rác Cache 1 chạm (`IProfileCacheCleanerService`):**
+    - `ProfileCacheCleanerService` tái sử dụng trực tiếp `ProfileArchiveExcludeRules`, xóa an toàn thư mục cache và symlink lock hỏng (`SingletonLock`), bỏ qua tuyệt đối profile `Running`, bảo toàn 100% `Cookies`, `Local Storage`, `IndexedDB`, `Login Data`, `Bookmarks`, `Preferences`, `Extensions` và `Service Worker/ScriptCache`.
+    - API: thêm `POST /api/v1/profiles/{id}/clean-cache` (`409` khi đang chạy) và `POST /api/v1/profiles/clean-cache` (dọn hàng loạt); nối trong cả `AppServices` lẫn `ManagerProfile.Node`.
+    - UI: nút **`Dọn Cache`** trong menu **`⋮`**, thanh hành động hàng loạt và **`Dọn Cache toàn hệ thống`** trong `SettingsView` (hiện rõ `B`/`KB`/`MB`/`GB` giải phóng).
+  - **Gắn Proxy tự động (`IProxyAutoAssignService`):**
+    - `ProxyAutoAssignService` lọc Proxy `ProxyStatus.Online` (không phải `Direct`), hỗ trợ `UnusedOnly` (1-1) và `LeastUsedBalanced` (ưu tiên chưa dùng trước, xoay vòng ít dùng nhất), tùy chọn `OverwriteExistingProxy`.
+    - Tích hợp trong menu **`Gắn Proxy tự động ▾`** trên `ProfilesDashboardView` và nút **`Gắn Proxy tự động`** trong `ProxiesView`.
+  - **Thao tác Cookie nhanh hàng loạt (không cần mở trình duyệt):**
+    - Thêm **`Nhập Cookie...`** và **`Xuất Cookie...`** (JSON / Netscape `cookies.txt`, chặn nhẹ nếu profile đang chạy) trong menu **`⋮`** của dòng profile, dùng chung `CookieSerializer.DetectFormat(...)`.
+    - Thêm **`Xuất Cookie hàng loạt...`** trong menu **`Xuất ▾`** trên thanh hành động hàng loạt (xuất từng file `<safe_name>_<shortId>.json` vào thư mục đích).
+  - **Cập nhật tài liệu đồng bộ:** cập nhật `docs/vi/` & `docs/en/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`) cho `V009`, `trash.retention_days`, các endpoint mới và 5 tính năng Đợt 2 (**0 link gãy**).
+  - **Verification:** `dotnet build ManagerProfile.sln -c Release -warnaserror` (**0 Warning(s), 0 Error(s)**), `dotnet test ManagerProfile.sln -c Release --no-build` (**450/450 passed**: `Core` 202, `Desktop` 76, `Infra` 172), `ZERO_HARDCODED_COLORS: PASS`, 0 link markdown gãy.
+
+### Changed
+- **`DELETE /api/v1/profiles/{id}` và nút `Xóa` trên `ProfilesDashboardView`:** mặc định chuyển sang Soft Delete (đưa vào Thùng rác, giữ nguyên `user-data-dir`); dùng `?permanent=true` hoặc xóa trong tab `Thùng rác` để xóa vĩnh viễn cả SQLite lẫn dữ liệu đĩa.
+- **Di chuyển `ProxyBulkParser`** từ `ManagerProfile.Desktop.Services` sang `ManagerProfile.Core.Proxies` để dùng chung giữa Desktop và Infrastructure.
+
+### Fixed
+- **Cookie JSON mất dữ liệu khi `ExportToJsonAsync` → `ImportFromJsonAsync` trong `ProfileBulkTransferService`:** nguyên nhân gốc rễ do `JsonSerializer` xuất `BrowserCookie` với khóa PascalCase (`Domain`, `Name`, ...) và `ExpiresUnixSeconds`, trong khi `CookieSerializer.DeserializeJson` trước đây tra khóa phân biệt hoa/thường (`domain`, `name`) và chỉ nhận `expirationDate`/`expires`. Đã chuyển `ProfileBulkTransferService.JsonOptions` sang `JsonNamingPolicy.CamelCase`, nâng cấp `CookieSerializer.DeserializeJson` tra khóa không phân biệt hoa/thường (`TryGetPropertyIgnoreCase`) và hỗ trợ thêm `expiresUnixSeconds`; bảo vệ bởi test hồi quy `ProfileBulkTransferService_ExportsAndImportsJsonAndCsv_WithCookiesAndExternalAliases`.
+- **`ProxyAutoAssignService` gắn Proxy theo thứ tự ngược (`CreatedAt DESC`):** nguyên nhân do `SqliteProfileRepository.GetAllAsync()` trả về mới nhất trước, khiến `UnusedOnly` gắn cho profile tạo sau trước profile tạo trước khi `ProfileIds == null`. Đã sắp xếp xác định `CreatedAt ASC, Name ASC` cho tập đích mặc định (và giữ nguyên thứ tự truyền vào khi có `ProfileIds`); bảo vệ bởi test hồi quy `ProxyAutoAssignService_SupportsUnusedOnly_AndLeastUsedBalanced`.
+- **Legacy migration test `PhoneRepositoryAndMigrationTests.V004ToV005Migration_PreservesBrowserData_AndSeedsBuiltInProviders` lỗi `no column named DeletedAtUtc`:** nguyên nhân do test khởi tạo schema `V001..V004` nhưng lại gọi `SqliteProfileRepository.CreateAsync` hiện tại trước khi chạy `V005..V009`. Đã chuyển bước seed dòng V4 sang raw SQL khớp schema V4 (đồng nhất với `DatabaseMigrationTests`); bảo vệ bởi chính test `V004ToV005Migration_PreservesBrowserData_AndSeedsBuiltInProviders`.
+- **`LocalApiServerTests.ErrorResponses_AndForceDelete_WorkCleanly` kỳ vọng xóa cứng khi gọi `?force=true` không kèm `?permanent=true`:** đã cập nhật để xác nhận `?force=true` dừng tiến trình & soft delete (giữ đĩa), sau đó `?permanent=true` mới xóa hẳn SQLite và `user-data-dir`.
+
+### Added
 - **`feat/core-security-and-proxy-safety` (2026-12-28):** Hoàn thành **Đợt 1 — Gia cố bảo mật, nối cấu hình thư mục lõi & nâng cấp an toàn Proxy** (phạm vi Antidetect Browser & lõi hệ thống; giữ nguyên phân hệ Box Cloud Phone):
   - **Nối hoàn chỉnh `storage.cores_dir`:**
     - `CoreManagerOptions` bổ sung `CoresDirSettingKey = "storage.cores_dir"`, lưu đường dẫn bằng `volatile`/thread-safe `UpdateCoresDirectory(...)`, thêm `GetDefaultCoresDirectory()`, `TryNormalizeDirectory(...)` và `ResolveConfiguredCoresDirectoryAsync(...)`.

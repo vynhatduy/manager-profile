@@ -2,7 +2,7 @@ using System.Globalization;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 
-namespace ManagerProfile.Desktop.Services;
+namespace ManagerProfile.Core.Proxies;
 
 public sealed record ProxyBulkParseError(int LineNumber, string RawLine, string Reason);
 
@@ -76,6 +76,7 @@ public static class ProxyBulkParser
         {
             body = line.Trim();
         }
+
         if (string.IsNullOrEmpty(body))
         {
             error = "Thiếu host và cổng Proxy.";
@@ -153,6 +154,36 @@ public static class ProxyBulkParser
         };
 
         return true;
+    }
+
+    /// <summary>
+    /// Formats a proxy as <c>type://host:port:user:pass</c> or <c>type://host:port</c> (IPv6 hosts are bracketed).
+    /// Returns empty string for null or Direct proxies.
+    /// </summary>
+    public static string Format(ProxyServer? proxy)
+    {
+        if (proxy is null || proxy.ProxyType == ProxyType.Direct || string.IsNullOrWhiteSpace(proxy.Host))
+        {
+            return string.Empty;
+        }
+
+        var scheme = proxy.ProxyType switch
+        {
+            ProxyType.Https => "https",
+            ProxyType.Socks5 => "socks5",
+            _ => "http",
+        };
+
+        var host = proxy.Host.Contains(':') && !proxy.Host.StartsWith('[')
+            ? $"[{proxy.Host}]"
+            : proxy.Host;
+
+        if (!string.IsNullOrEmpty(proxy.Username))
+        {
+            return $"{scheme}://{host}:{proxy.Port.ToString(CultureInfo.InvariantCulture)}:{proxy.Username}:{proxy.Password ?? string.Empty}";
+        }
+
+        return $"{scheme}://{host}:{proxy.Port.ToString(CultureInfo.InvariantCulture)}";
     }
 
     private static bool TryParseScheme(string scheme, out ProxyType proxyType)

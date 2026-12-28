@@ -17,6 +17,28 @@ public static class CookieSerializer
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    public static CookieFormat DetectFormat(string content, string? filePath = null)
+    {
+        if (!string.IsNullOrWhiteSpace(filePath))
+        {
+            var ext = Path.GetExtension(filePath);
+            if (string.Equals(ext, ".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                return CookieFormat.Netscape;
+            }
+
+            if (string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase))
+            {
+                return CookieFormat.Json;
+            }
+        }
+
+        var trimmed = content.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        return trimmed.StartsWith('[') || trimmed.StartsWith('{')
+            ? CookieFormat.Json
+            : CookieFormat.Netscape;
+    }
+
     public static string Serialize(IReadOnlyList<BrowserCookie> cookies, CookieFormat format)
     {
         ArgumentNullException.ThrowIfNull(cookies);
@@ -73,7 +95,7 @@ public static class CookieSerializer
             arrayElement = doc.RootElement;
         }
         else if (doc.RootElement.ValueKind == JsonValueKind.Object &&
-                 doc.RootElement.TryGetProperty("cookies", out var nestedCookies) &&
+                 TryGetPropertyIgnoreCase(doc.RootElement, "cookies", out var nestedCookies) &&
                  nestedCookies.ValueKind == JsonValueKind.Array)
         {
             // Playwright storageState.json compatibility.
@@ -99,7 +121,7 @@ public static class CookieSerializer
             var httpOnly = GetOptionalBool(item, "httpOnly");
             var secure = GetOptionalBool(item, "secure");
             var sameSite = NormalizeSameSite(GetOptionalString(item, "sameSite"));
-            var hostOnly = item.TryGetProperty("hostOnly", out var hostOnlyEl) && hostOnlyEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+            var hostOnly = TryGetPropertyIgnoreCase(item, "hostOnly", out var hostOnlyEl) && hostOnlyEl.ValueKind is JsonValueKind.True or JsonValueKind.False
                 ? hostOnlyEl.GetBoolean()
                 : !domain.StartsWith('.');
 
@@ -240,8 +262,10 @@ public static class CookieSerializer
 
     private static double? TryGetExpiration(JsonElement item)
     {
-        // EditThisCookie uses "expirationDate"; Playwright uses "expires".
-        if (TryReadDouble(item, "expirationDate", out var editExp) || TryReadDouble(item, "expires", out editExp))
+        // EditThisCookie uses "expirationDate"; Playwright uses "expires"; BrowserCookie uses "expiresUnixSeconds".
+        if (TryReadDouble(item, "expirationDate", out var editExp) ||
+            TryReadDouble(item, "expires", out editExp) ||
+            TryReadDouble(item, "expiresUnixSeconds", out editExp))
         {
             return editExp > 0 ? editExp : null;
         }
@@ -252,7 +276,7 @@ public static class CookieSerializer
     private static bool TryReadDouble(JsonElement item, string propertyName, out double value)
     {
         value = 0;
-        if (!item.TryGetProperty(propertyName, out var prop) || prop.ValueKind == JsonValueKind.Null)
+        if (!TryGetPropertyIgnoreCase(item, propertyName, out var prop) || prop.ValueKind == JsonValueKind.Null)
         {
             return false;
         }
@@ -267,7 +291,7 @@ public static class CookieSerializer
 
     private static string GetRequiredString(JsonElement item, string propertyName)
     {
-        if (!item.TryGetProperty(propertyName, out var prop) || prop.ValueKind != JsonValueKind.String)
+        if (!TryGetPropertyIgnoreCase(item, propertyName, out var prop) || prop.ValueKind != JsonValueKind.String)
         {
             throw new FormatException($"Cookie JSON entry is missing required string property '{propertyName}'.");
         }
@@ -283,7 +307,7 @@ public static class CookieSerializer
 
     private static string? GetOptionalString(JsonElement item, string propertyName)
     {
-        if (!item.TryGetProperty(propertyName, out var prop) || prop.ValueKind == JsonValueKind.Null)
+        if (!TryGetPropertyIgnoreCase(item, propertyName, out var prop) || prop.ValueKind == JsonValueKind.Null)
         {
             return null;
         }
@@ -293,12 +317,32 @@ public static class CookieSerializer
 
     private static bool GetOptionalBool(JsonElement item, string propertyName)
     {
-        if (!item.TryGetProperty(propertyName, out var prop))
+        if (!TryGetPropertyIgnoreCase(item, propertyName, out var prop))
         {
             return false;
         }
 
         return prop.ValueKind == JsonValueKind.True;
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string propertyName, out JsonElement value)
+    {
+        if (obj.TryGetProperty(propertyName, out value))
+        {
+            return true;
+        }
+
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     private static string NormalizeSameSite(string? raw)

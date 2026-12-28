@@ -67,14 +67,52 @@ public partial class App : Application
                     await clipboard.SetTextAsync(text);
                     return true;
                 },
-                proxyChecker: services.ProxyChecker);
+                proxyChecker: services.ProxyChecker,
+                bulkTransfer: services.BulkTransfer,
+                cacheCleaner: services.CacheCleaner,
+                proxyAutoAssign: services.ProxyAutoAssign,
+                bulkImportFilePicker: () => PickFileAsync(
+                    mainWindow,
+                    "Nhập danh sách hồ sơ (CSV / JSON)",
+                    [
+                        new FilePickerFileType("Profile Bulk Files (*.csv, *.json)") { Patterns = ["*.csv", "*.json"] },
+                        new FilePickerFileType("CSV Files (*.csv)") { Patterns = ["*.csv"] },
+                        new FilePickerFileType("JSON Files (*.json)") { Patterns = ["*.json"] },
+                    ]),
+                bulkExportFilePicker: (suggestedName, ext) => SaveFileAsync(
+                    mainWindow,
+                    "Xuất danh sách hồ sơ",
+                    suggestedName,
+                    ext,
+                    ext == "json"
+                        ? [new FilePickerFileType("JSON Files (*.json)") { Patterns = ["*.json"] }]
+                        : [new FilePickerFileType("CSV Files (*.csv)") { Patterns = ["*.csv"] }]),
+                cookieOpenFilePicker: () => PickFileAsync(
+                    mainWindow,
+                    "Chọn tệp Cookie (JSON / Netscape)",
+                    [
+                        new FilePickerFileType("Cookie Files (*.json, *.txt)") { Patterns = ["*.json", "*.txt"] },
+                        new FilePickerFileType("JSON Cookies (*.json)") { Patterns = ["*.json"] },
+                        new FilePickerFileType("Netscape Cookies (*.txt)") { Patterns = ["*.txt"] },
+                    ]),
+                cookieSaveFilePicker: suggestedName => SaveFileAsync(
+                    mainWindow,
+                    "Xuất Cookie hồ sơ",
+                    suggestedName,
+                    "json",
+                    [
+                        new FilePickerFileType("JSON Cookies (*.json)") { Patterns = ["*.json"] },
+                        new FilePickerFileType("Netscape Cookies (*.txt)") { Patterns = ["*.txt"] },
+                    ]),
+                folderPicker: () => PickFolderAsync(mainWindow, "Chọn thư mục xuất Cookie hàng loạt"));
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
                 services.Groups,
                 services.Profiles,
                 services.ProxyChecker,
-                dispatchToUi: action => Dispatcher.UIThread.Post(action));
+                dispatchToUi: action => Dispatcher.UIThread.Post(action),
+                proxyAutoAssign: services.ProxyAutoAssign);
 
             var extensionsVm = new ExtensionsViewModel(
                 services.Extensions,
@@ -112,7 +150,8 @@ public partial class App : Application
 
                     await clipboard.SetTextAsync(text);
                     return true;
-                });
+                },
+                cacheCleaner: services.CacheCleaner);
 
             var cloudPhonesVm = new CloudPhonesViewModel(
                 services.PhoneManager,
@@ -313,6 +352,49 @@ public partial class App : Application
         }).ConfigureAwait(true);
 
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    private static async Task<string?> PickFileAsync(
+        MainWindow? owner,
+        string title,
+        IReadOnlyList<FilePickerFileType> fileTypes)
+    {
+        if (owner is null)
+        {
+            return null;
+        }
+
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = fileTypes,
+        }).ConfigureAwait(true);
+
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    private static async Task<string?> SaveFileAsync(
+        MainWindow? owner,
+        string title,
+        string suggestedFileName,
+        string defaultExtension,
+        IReadOnlyList<FilePickerFileType> fileTypes)
+    {
+        if (owner is null)
+        {
+            return null;
+        }
+
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedFileName,
+            DefaultExtension = defaultExtension,
+            FileTypeChoices = fileTypes,
+        }).ConfigureAwait(true);
+
+        return file?.TryGetLocalPath();
     }
 
     private static async Task InitializeServicesAsync(

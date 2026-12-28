@@ -15,12 +15,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public const string ApiKeyKey = LocalApiOptions.ApiKeySettingKey;
     public const string ApiRequireAuthKey = LocalApiOptions.RequireAuthSettingKey;
     public const string ProxyKillSwitchEnabledKey = ProxySafetySettings.KillSwitchEnabledSettingKey;
+    public const string TrashRetentionDaysKey = TrashSettings.RetentionDaysSettingKey;
     public const string ThemeKey = "ui.theme";
     public const string ProfilesDirKey = "storage.profiles_dir";
     public const string CoresDirKey = "storage.cores_dir";
 
     private readonly IAppSettingsRepository _settingsRepository;
     private readonly ICloudSyncService? _cloudSyncService;
+    private readonly IProfileCacheCleanerService? _cacheCleaner;
     private readonly string _defaultProfilesDir;
     private readonly string _defaultCoresDir;
     private readonly Action<bool>? _onThemeChanged;
@@ -42,12 +44,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         Func<Task<string?>>? coresFolderPicker = null,
         Action<string>? onCoresDirectoryChanged = null,
         Action<bool, string?>? onApiAuthChanged = null,
-        Func<string, Task<bool>>? clipboardWriter = null)
+        Func<string, Task<bool>>? clipboardWriter = null,
+        IProfileCacheCleanerService? cacheCleaner = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
 
         _settingsRepository = settingsRepository;
         _cloudSyncService = cloudSyncService;
+        _cacheCleaner = cacheCleaner;
         _defaultProfilesDir = defaultProfilesDir;
         _defaultCoresDir = defaultCoresDir;
         _onThemeChanged = onThemeChanged;
@@ -104,6 +108,53 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _proxyKillSwitchEnabled = true;
+
+    [ObservableProperty]
+    private int _trashRetentionDays = TrashSettings.DefaultRetentionDays;
+
+    [ObservableProperty]
+    private bool _isCleaningCache;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCacheCleanFeedback))]
+    private string _cacheCleanFeedback = string.Empty;
+
+    public bool HasCacheCleaner => _cacheCleaner is not null;
+    public bool HasCacheCleanFeedback => !string.IsNullOrWhiteSpace(CacheCleanFeedback);
+
+    [RelayCommand]
+    public async Task CleanAllCachesAsync()
+    {
+        if (_cacheCleaner is null || IsCleaningCache)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsCleaningCache = true;
+            CacheCleanFeedback = "Đang quét và dọn bộ nhớ đệm...";
+        });
+
+        try
+        {
+            var result = await _cacheCleaner.CleanProfilesAsync(profileIds: null).ConfigureAwait(false);
+            var freedText = StorageSizeFormatter.FormatBytes(result.FreedBytes);
+            var skipNote = result.SkippedRunningCount > 0
+                ? $" (bỏ qua {result.SkippedRunningCount} hồ sơ đang chạy)"
+                : string.Empty;
+            _dispatchToUi(() =>
+                CacheCleanFeedback = $"Đã dọn Cache {result.CleanedProfilesCount} hồ sơ: xóa {result.DeletedFilesCount} tệp, giải phóng {freedText}{skipNote}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => CacheCleanFeedback = $"Dọn Cache thất bại: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsCleaningCache = false);
+        }
+    }
 
     public char ApiKeyPasswordChar => IsApiKeyVisible ? '\0' : '•';
     public string ApiKeyToggleLabel => IsApiKeyVisible ? "Ẩn" : "Hiện";
@@ -397,6 +448,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var apiRequireAuthRaw = await _settingsRepository.GetAsync(ApiRequireAuthKey, cancellationToken).ConfigureAwait(false);
         var apiKeyRaw = await _settingsRepository.GetAsync(ApiKeyKey, cancellationToken).ConfigureAwait(false);
         var killSwitchRaw = await _settingsRepository.GetAsync(ProxyKillSwitchEnabledKey, cancellationToken).ConfigureAwait(false);
+        var trashRetentionRaw = await _settingsRepository.GetAsync(TrashRetentionDaysKey, cancellationToken).ConfigureAwait(false);
         var themeRaw = await _settingsRepository.GetAsync(ThemeKey, cancellationToken).ConfigureAwait(false);
         var profilesRaw = await _settingsRepository.GetAsync(ProfilesDirKey, cancellationToken).ConfigureAwait(false);
         var coresRaw = await _settingsRepository.GetAsync(CoresDirKey, cancellationToken).ConfigureAwait(false);
@@ -415,6 +467,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ApiRequireAuth = string.Equals(apiRequireAuthRaw, "true", StringComparison.OrdinalIgnoreCase);
             ApiKey = apiKeyRaw ?? string.Empty;
             ProxyKillSwitchEnabled = !string.Equals(killSwitchRaw, "false", StringComparison.OrdinalIgnoreCase);
+            TrashRetentionDays = TrashSettings.ParseRetentionDays(trashRetentionRaw);
             // Light is the default; only an explicitly saved "Dark" selects dark mode.
             SelectedThemeOption = string.Equals(themeRaw, "Dark", StringComparison.OrdinalIgnoreCase)
                 ? ThemeOptions[1]
@@ -542,10 +595,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var trimmedCoresDir = CoresDirectory.Trim();
         var trimmedApiKey = ApiKey?.Trim() ?? string.Empty;
 
+        var clampedRetention = Math.Clamp(TrashRetentionDays, 0, TrashSettings.MaxRetentionDays);
+        TrashRetentionDays = clampedRetention;
+
         await _settingsRepository.SetAsync(ApiPortKey, ApiPort.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ApiRequireAuthKey, ApiRequireAuth ? "true" : "false").ConfigureAwait(false);
         await _settingsRepository.SetAsync(ApiKeyKey, trimmedApiKey).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProxyKillSwitchEnabledKey, ProxyKillSwitchEnabled ? "true" : "false").ConfigureAwait(false);
+        await _settingsRepository.SetAsync(TrashRetentionDaysKey, clampedRetention.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ThemeKey, normalizedTheme).ConfigureAwait(false);
         await _settingsRepository.SetAsync(ProfilesDirKey, ProfilesDirectory.Trim()).ConfigureAwait(false);
         await _settingsRepository.SetAsync(CoresDirKey, trimmedCoresDir).ConfigureAwait(false);

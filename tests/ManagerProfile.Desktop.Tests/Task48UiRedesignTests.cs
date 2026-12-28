@@ -3,6 +3,7 @@ using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Fingerprint;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
+using ManagerProfile.Core.Proxies;
 using ManagerProfile.Desktop.Services;
 using ManagerProfile.Desktop.ViewModels;
 using ManagerProfile.Infrastructure.Data;

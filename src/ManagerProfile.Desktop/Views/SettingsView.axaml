@@ -202,6 +202,81 @@
                 </StackPanel>
             </Border>
 
+            <!-- Trash & Cache Maintenance -->
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="16">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Thùng rác &amp; Bảo trì bộ nhớ đệm" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Số ngày giữ hồ sơ trong Thùng rác (0 = tắt tự động dọn)"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Hồ sơ quá hạn sẽ tự động bị xóa vĩnh viễn cùng thư mục user-data-dir khi khởi động ứng dụng."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <NumericUpDown Grid.Column="1"
+                                       Value="{Binding TrashRetentionDays}"
+                                       Minimum="0"
+                                       Maximum="3650"
+                                       Increment="1"
+                                       FormatString="0"
+                                       AllowSpin="True"
+                                       ClipValueToMinMax="True"
+                                       MinWidth="140"
+                                       FontSize="12" />
+                    </Grid>
+                    <Border IsVisible="{Binding HasCacheCleaner}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="0,12,0,0">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Dọn Cache toàn hệ thống"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Chỉ xóa Cache/GPUCache/Code Cache/Crashpad trên hồ sơ đang dừng. Giữ nguyên Cookie, Local Storage, IndexedDB, Login Data, Bookmarks và Extension."
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Command="{Binding CleanAllCachesCommand}"
+                                        IsEnabled="{Binding !IsCleaningCache}"
+                                        MinHeight="36"
+                                        Padding="14,6"
+                                        CornerRadius="10"
+                                        FontSize="12"
+                                        Background="{DynamicResource AccentBgBrush}"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        FontWeight="SemiBold">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon Width="13" Height="13"
+                                                          Data="{x:Static vm:AppIconCatalog.CleanCache}"
+                                                          Foreground="{DynamicResource AccentBrush}"
+                                                          VerticalAlignment="Center" />
+                                        <TextBlock Text="Dọn Cache toàn hệ thống" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <TextBlock IsVisible="{Binding HasCacheCleanFeedback}"
+                                       Text="{Binding CacheCleanFeedback}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource SuccessBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <!-- Cloud Sync (S3 / Cloudflare R2 / SFTP) -->
             <Border IsVisible="{Binding HasCloudSync}"
                     Background="{DynamicResource CardBgBrush}"

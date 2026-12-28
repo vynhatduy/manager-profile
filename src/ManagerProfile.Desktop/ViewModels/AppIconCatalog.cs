@@ -26,6 +26,10 @@ public static class AppIconCatalog
     public const string Edit = "M16.5,3.5 A2.1,2.1 0 0,1 19.5,6.5 L7,19 L3,20 L4,16 Z";
     public const string Copy = "M9,9 H19 V21 H9 Z M5,15 H3 V3 H15 V5";
     public const string Trash = "M3,6 H21 M8,6 V4 H16 V6 M6,6 L7,21 H17 L18,6 M10,11 V17 M14,11 V17";
+    public const string Restore = "M3,12 A9,9 0 1,0 5.64,5.64 L3,8 M3,3 V8 H8";
+    public const string CleanCache = "M19,4 L11,12 M13,10 L14,11 M9,10 L14,15 L7,21 L3,17 Z";
+    public const string ImportFile = "M14,2 H6 A2,2 0 0,0 4,4 V20 A2,2 0 0,0 6,22 H18 A2,2 0 0,0 20,20 V8 Z M14,2 V8 H20 M12,18 V12 M9,15 L12,18 L15,15";
+    public const string ExportFile = "M14,2 H6 A2,2 0 0,0 4,4 V20 A2,2 0 0,0 6,22 H18 A2,2 0 0,0 20,20 V8 Z M14,2 V8 H20 M12,12 V18 M9,15 L12,12 L15,15";
     public const string TileGrid = "M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z";
     public const string SyncLink = "M10,13 A5,5 0 0,0 17.54,13.54 L20.54,10.54 A5,5 0 0,0 13.46,3.46 L11.75,5.17 M14,11 A5,5 0 0,0 6.46,10.46 L3.46,13.46 A5,5 0 0,0 10.54,20.54 L12.25,18.83";
     public const string CloudUp = "M6.5,19 A4.5,4.5 0 0,1 6,10.03 A6,6 0 0,1 17.7,8.4 A4.5,4.5 0 0,1 17.5,19 Z M12,16 V9 M9,12 L12,9 L15,12";

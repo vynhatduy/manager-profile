@@ -34,20 +34,30 @@ public sealed class PhoneRepositoryAndMigrationTests : IAsyncLifetime
             Assert.Equal(4, await v4Migrator.GetCurrentSchemaVersionAsync());
 
             var legacyProfileRepo = new SqliteProfileRepository(factory);
-            var existingProfile = await legacyProfileRepo.CreateAsync(new Profile
+            var existingProfileId = Guid.NewGuid();
+            await using (var conn = await factory.OpenConnectionAsync())
             {
-                Name = "Browser V4 Profile",
-                BrowserEngine = BrowserEngineType.Chrome,
-                UserDataDir = "/tmp/browser-v4",
-                FingerprintSeed = "seed-browser",
-            });
+                await using var insertCmd = conn.CreateCommand();
+                insertCmd.CommandText = """
+                    INSERT INTO Profiles (
+                        Id, Name, BrowserEngine, UserDataDir, FingerprintSeed, FingerprintJson,
+                        ResourceLimitJson, ExtensionIdsJson, StartupUrlsJson, Status, CreatedAt, UpdatedAt
+                    ) VALUES (
+                        $id, 'Browser V4 Profile', 'Chrome', '/tmp/browser-v4', 'seed-browser', '{}',
+                        '{}', '[]', '[]', 'Stopped', $now, $now
+                    );
+                    """;
+                insertCmd.Parameters.AddWithValue("$id", existingProfileId.ToString("D"));
+                insertCmd.Parameters.AddWithValue("$now", SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow));
+                await insertCmd.ExecuteNonQueryAsync();
+            }
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(8, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(9, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             // Browser profile preserved intact.
-            var loadedBrowser = await legacyProfileRepo.GetByIdAsync(existingProfile.Id);
+            var loadedBrowser = await legacyProfileRepo.GetByIdAsync(existingProfileId);
             Assert.NotNull(loadedBrowser);
             Assert.Equal("Browser V4 Profile", loadedBrowser!.Name);
 

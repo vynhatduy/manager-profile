@@ -104,7 +104,7 @@ var phoneManager = new PhoneManagerService(
     scrcpyLauncher,
     phoneAppPackageManager);
 await using var processManager = ProcessManagerFactory.Create();
-await using var launcher = new ChromiumLauncher(
+var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
     options: ChromiumLauncherOptions.FromEnvironment(),
     processManager: processManager,
@@ -112,6 +112,8 @@ await using var launcher = new ChromiumLauncher(
     proxyChecker: proxyChecker,
     settingsRepository: settings,
     proxyRepository: proxies);
+await using var launcherScope = launcher;
+var cacheCleaner = new ProfileCacheCleanerService(profiles, storage, launcher);
 
 await detector.SyncSystemBrowsersAsync(shutdownCts.Token).ConfigureAwait(false);
 
@@ -138,6 +140,7 @@ await using var apiServer = new LocalApiServer(new LocalApiDependencies
     FingerprintGenerator = fingerprint,
     BrowserLauncher = launcher,
     ProxyChecker = proxyChecker,
+    CacheCleaner = cacheCleaner,
     BrowserDependencyService = dependencyService,
     PhoneProviders = phoneProviders,
     PhoneProfiles = phoneProfiles,

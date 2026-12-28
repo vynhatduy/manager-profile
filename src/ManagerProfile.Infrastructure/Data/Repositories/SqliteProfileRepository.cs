@@ -12,7 +12,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
         p.Id, p.Name, p.GroupId, p.ProxyId, p.BrowserCoreId, p.BrowserEngine,
         p.UserDataDir, p.FingerprintSeed, p.FingerprintJson, p.ResourceLimitJson, p.ExtensionIdsJson,
         p.StartupUrl, p.StartupUrlsJson, p.Notes, p.Status, p.LastStartedAt, p.LastStoppedAt,
-        p.CreatedAt, p.UpdatedAt
+        p.DeletedAtUtc, p.CreatedAt, p.UpdatedAt
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -42,12 +42,12 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 Id, Name, GroupId, ProxyId, BrowserCoreId, BrowserEngine,
                 UserDataDir, FingerprintSeed, FingerprintJson, ResourceLimitJson, ExtensionIdsJson,
                 StartupUrl, StartupUrlsJson, Notes, Status, LastStartedAt, LastStoppedAt,
-                CreatedAt, UpdatedAt
+                DeletedAtUtc, CreatedAt, UpdatedAt
             ) VALUES (
                 $id, $name, $groupId, $proxyId, $browserCoreId, $browserEngine,
                 $userDataDir, $fingerprintSeed, $fingerprintJson, $resourceLimitJson, $extensionIdsJson,
                 $startupUrl, $startupUrlsJson, $notes, $status, $lastStartedAt, $lastStoppedAt,
-                $createdAt, $updatedAt
+                $deletedAtUtc, $createdAt, $updatedAt
             );
             """;
         BindCommon(cmd, profile);
@@ -71,7 +71,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
     {
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p ORDER BY p.CreatedAt DESC;";
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.DeletedAtUtc IS NULL ORDER BY p.CreatedAt DESC;";
         return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
     }
 
@@ -79,7 +79,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
     {
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.GroupId = $groupId ORDER BY p.Name COLLATE NOCASE;";
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.GroupId = $groupId AND p.DeletedAtUtc IS NULL ORDER BY p.Name COLLATE NOCASE;";
         cmd.Parameters.AddWithValue("$groupId", SqliteValueHelper.ToGuidString(groupId));
         return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
     }
@@ -92,7 +92,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
             SELECT {SelectColumns}
             FROM Profiles p
             INNER JOIN ProfileTags pt ON pt.ProfileId = p.Id
-            WHERE pt.TagId = $tagId
+            WHERE pt.TagId = $tagId AND p.DeletedAtUtc IS NULL
             ORDER BY p.Name COLLATE NOCASE;
             """;
         cmd.Parameters.AddWithValue("$tagId", SqliteValueHelper.ToGuidString(tagId));
@@ -103,7 +103,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
     {
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.BrowserEngine = $engine ORDER BY p.Name COLLATE NOCASE;";
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.BrowserEngine = $engine AND p.DeletedAtUtc IS NULL ORDER BY p.Name COLLATE NOCASE;";
         cmd.Parameters.AddWithValue("$engine", engineType.ToString());
         return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
     }
@@ -112,7 +112,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
     {
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.Status = $status ORDER BY p.Name COLLATE NOCASE;";
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.Status = $status AND p.DeletedAtUtc IS NULL ORDER BY p.Name COLLATE NOCASE;";
         cmd.Parameters.AddWithValue("$status", status.ToString());
         return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
     }
@@ -130,8 +130,9 @@ public sealed class SqliteProfileRepository : IProfileRepository
         cmd.CommandText = $"""
             SELECT {SelectColumns}
             FROM Profiles p
-            WHERE p.Name LIKE $pattern ESCAPE '\'
-               OR COALESCE(p.Notes, '') LIKE $pattern ESCAPE '\'
+            WHERE p.DeletedAtUtc IS NULL
+              AND (p.Name LIKE $pattern ESCAPE '\'
+                   OR COALESCE(p.Notes, '') LIKE $pattern ESCAPE '\')
             ORDER BY p.Name COLLATE NOCASE;
             """;
         cmd.Parameters.AddWithValue("$pattern", escaped);
@@ -163,6 +164,7 @@ public sealed class SqliteProfileRepository : IProfileRepository
                 Status = $status,
                 LastStartedAt = $lastStartedAt,
                 LastStoppedAt = $lastStoppedAt,
+                DeletedAtUtc = $deletedAtUtc,
                 UpdatedAt = $updatedAt
             WHERE Id = $id;
             """;
@@ -170,7 +172,95 @@ public sealed class SqliteProfileRepository : IProfileRepository
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default) =>
+        HardDeleteAsync(id, cancellationToken);
+
+    public async Task<bool> SoftDeleteAsync(Guid id, DateTime deletedAtUtc, CancellationToken cancellationToken = default)
+    {
+        var utc = NormalizeUtc(deletedAtUtc);
+        var now = DateTimeOffset.UtcNow;
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Profiles
+            SET DeletedAtUtc = $deletedAtUtc,
+                Status = 'Stopped',
+                UpdatedAt = $updatedAt
+            WHERE Id = $id AND DeletedAtUtc IS NULL;
+            """;
+        cmd.Parameters.AddWithValue("$id", SqliteValueHelper.ToGuidString(id));
+        cmd.Parameters.AddWithValue("$deletedAtUtc", SqliteValueHelper.ToIsoUtc(utc));
+        cmd.Parameters.AddWithValue("$updatedAt", SqliteValueHelper.ToIsoUtc(now));
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    public async Task<bool> RestoreAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Profiles
+            SET DeletedAtUtc = NULL,
+                UpdatedAt = $updatedAt
+            WHERE Id = $id AND DeletedAtUtc IS NOT NULL;
+            """;
+        cmd.Parameters.AddWithValue("$id", SqliteValueHelper.ToGuidString(id));
+        cmd.Parameters.AddWithValue("$updatedAt", SqliteValueHelper.ToIsoUtc(now));
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    public async Task<IReadOnlyList<Profile>> GetDeletedAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM Profiles p WHERE p.DeletedAtUtc IS NOT NULL ORDER BY p.DeletedAtUtc DESC;";
+        return await ReadListAsync(cmd, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Profile>> PurgeExpiredTrashAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)
+    {
+        var cutoffIso = SqliteValueHelper.ToIsoUtc(NormalizeUtc(cutoffUtc));
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var selectCmd = connection.CreateCommand();
+            selectCmd.Transaction = transaction;
+            selectCmd.CommandText = $"""
+                SELECT {SelectColumns}
+                FROM Profiles p
+                WHERE p.DeletedAtUtc IS NOT NULL AND p.DeletedAtUtc <= $cutoffUtc;
+                """;
+            selectCmd.Parameters.AddWithValue("$cutoffUtc", cutoffIso);
+            var expired = await ReadListAsync(selectCmd, cancellationToken).ConfigureAwait(false);
+
+            if (expired.Count > 0)
+            {
+                await using var deleteCmd = connection.CreateCommand();
+                deleteCmd.Transaction = transaction;
+                deleteCmd.CommandText = """
+                    DELETE FROM Profiles
+                    WHERE DeletedAtUtc IS NOT NULL AND DeletedAtUtc <= $cutoffUtc;
+                    """;
+                deleteCmd.Parameters.AddWithValue("$cutoffUtc", cutoffIso);
+                await deleteCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return expired;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<bool> HardDeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = connection.CreateCommand();
@@ -294,8 +384,16 @@ public sealed class SqliteProfileRepository : IProfileRepository
         cmd.Parameters.AddWithValue("$status", profile.Status.ToString());
         cmd.Parameters.AddWithValue("$lastStartedAt", SqliteValueHelper.ToNullableIsoUtcParam(profile.LastStartedAt));
         cmd.Parameters.AddWithValue("$lastStoppedAt", SqliteValueHelper.ToNullableIsoUtcParam(profile.LastStoppedAt));
+        cmd.Parameters.AddWithValue("$deletedAtUtc", SqliteValueHelper.ToNullableIsoUtcParam(profile.DeletedAtUtc));
         cmd.Parameters.AddWithValue("$updatedAt", SqliteValueHelper.ToIsoUtc(profile.UpdatedAt));
     }
+
+    private static DateTimeOffset NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime(), TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc), TimeSpan.Zero),
+    };
 
     private static async Task<IReadOnlyList<Profile>> ReadListAsync(SqliteCommand cmd, CancellationToken cancellationToken)
     {
@@ -328,7 +426,8 @@ public sealed class SqliteProfileRepository : IProfileRepository
         Status = SqliteValueHelper.ParseEnum<ProfileStatus>(reader.GetString(14), "Status"),
         LastStartedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 15),
         LastStoppedAt = SqliteValueHelper.GetNullableIsoUtc(reader, 16),
-        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(17)),
-        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(18)),
+        DeletedAtUtc = SqliteValueHelper.GetNullableIsoUtc(reader, 17),
+        CreatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(18)),
+        UpdatedAt = SqliteValueHelper.ParseIsoUtc(reader.GetString(19)),
     };
 }

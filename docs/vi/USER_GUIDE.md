@@ -157,6 +157,20 @@ Trong `ProfileEditorDialog` → mục **`Tùy chọn & Tài nguyên`** → mở 
   2. Chọn `Nhà cung cấp` (`S3 / Cloudflare R2 / MinIO` hoặc `SFTP / VPS`), kiểm tra `ID máy`, `Thời gian giữ khóa (giây)` (30–86400s), điền thông tin kết nối. Có thể bật thêm **`Mã hóa đầu-cuối (E2E AES-256-GCM)`** và nhập `Passphrase E2E` để mã hóa gói nén ngay trên máy trước khi upload (mặc định tắt để tương thích bản sao lưu cũ). Bấm **`Kiểm tra kết nối`** → **`Lưu cài đặt`**.
   3. Tại trang **`Hồ sơ`**, dùng menu **`⋮`** (`Cloud Push`, `Cloud Pull`) hoặc menu **`Thêm`** (`Cloud Push đã chọn`, `Cloud Pull đã chọn`, `Mở khóa Cloud đã chọn` khi máy khác bị treo khóa). Profile phải đang **Dừng** trước khi Push/Pull.
 - **Bảo mật Local REST API (`X-API-Key`):** Trong **`Cài đặt` → `Chung & Local API (REST)`**, bạn có thể bật/tắt **`Yêu cầu xác thực X-API-Key`**, **Ẩn/Hiện**, **`Tạo khóa`** ngẫu nhiên 256-bit và **`Sao chép`**. Thay đổi có hiệu lực ngay sau khi nhấn **`Lưu cài đặt`**.
+- **Thùng rác & Khôi phục (`Thùng rác (N)`):**
+  - Khi bấm **`Xóa`** (hoặc **`Chuyển vào Thùng rác`** trong menu **`⋮`**), hồ sơ được chuyển sang tab **`Thùng rác (N)`** và **giữ nguyên thư mục `user-data-dir`** (Cookie/phiên đăng nhập).
+  - Trong tab **`Thùng rác (N)`**, có thể bấm **`Khôi phục`**, **`Xóa vĩnh viễn`** trên từng dòng, hoặc **`Dọn sạch Thùng rác`** (có xác nhận).
+  - Thời gian tự động giữ trong Thùng rác chỉnh tại **`Cài đặt` → `Thùng rác & Bảo trì bộ nhớ đệm`** (`trash.retention_days`, mặc định `30` ngày, `0` = tắt tự động dọn).
+- **Nhập / Xuất Profile hàng loạt (`CSV` & `JSON`):**
+  - Trong menu **`+ Tạo hồ sơ ▾`** hoặc **`Thêm ▾`** → **`Nhập CSV / JSON...`**. Parser CSV chuẩn RFC 4180 tương thích file từ GPM Login / BitBrowser / AdsPower (chấp nhận tên cột linh hoạt như `profile_name`, `browser`, `open_url`, `note`, `cookie`/`cookies`), tự tạo `Group`, `Tag`, `ProxyServer` mới và nạp luôn Cookie nếu có.
+  - Xuất danh sách đã chọn (hoặc toàn bộ hồ sơ đang hoạt động) qua menu **`Thêm ▾`** hoặc **`Xuất ▾`** trên thanh hành động hàng loạt: **`Xuất JSON (kèm Cookie)...`**, **`Xuất JSON...`**, **`Xuất CSV...`**.
+- **Dọn rác Cache 1 chạm:**
+  - Dùng mục **`Dọn Cache`** trong menu **`⋮`** của từng hồ sơ đang dừng, nút **`Dọn Cache`** trên thanh hành động hàng loạt, hoặc **`Dọn Cache toàn hệ thống`** trong **`Cài đặt`**. Chỉ xóa cache nặng (`Cache`, `Code Cache`, `GPUCache`, `GrShaderCache`, `DawnCache`, `ShaderCache`, `Crashpad`, `Service Worker/CacheStorage`...), bỏ qua hồ sơ đang chạy và giữ nguyên 100% Cookie/Local Storage/IndexedDB/Login Data/Bookmarks/Preferences/Extensions.
+- **Gắn Proxy tự động:**
+  - Trên thanh hành động hàng loạt của trang **`Hồ sơ`** (`Gắn Proxy tự động ▾`) hoặc trong trang **`Kho Proxy`** (`Gắn Proxy tự động`), chọn chiến lược **`Chưa dùng (1-1)`** hoặc **`Cân bằng ít dùng nhất`** (chỉ chọn Proxy đang `Hoạt động`).
+- **Thao tác Cookie nhanh (không cần mở trình duyệt):**
+  - Menu **`⋮`** của từng hồ sơ dừng có **`Nhập Cookie...`** và **`Xuất Cookie...`** (hỗ trợ cả JSON và Netscape `cookies.txt`).
+  - Thanh hành động hàng loạt → **`Xuất ▾` → `Xuất Cookie hàng loạt...`** cho phép chọn thư mục đích và xuất mỗi hồ sơ thành `<safe_name>_<shortId>.json`.
 - **`Automation & Nodes`:**
   - Tab **`Tác vụ Cron`**: bấm **`Tạo Job mới`**, đặt `Tên job`, biểu thức `Cron` 5 trường (ví dụ `*/30 * * * *`), `Nhóm đích`, `Tệp thực thi / Trình thông dịch` (`python3`, `node`...), `Tham số`, `Thư mục làm việc`, `Thời gian chờ tối đa (giây)` (5–86400s). Khi chạy, tiến trình nhận 3 biến môi trường: `MANAGER_PROFILE_API_URL`, `MANAGER_PROFILE_IDS`, `MANAGER_PROFILE_GROUP_ID`. Xem kết quả tại bảng `Nhật ký thực thi` hoặc chạy thử bằng **`Chạy ngay`**.
   - Tab **`Remote Node`**: bấm **`Thêm Node mới`**, nhập `Tên Node`, `URL gốc` (`http://<ip-vps>:19995`), `X-API-Key`, rồi bấm **`Kiểm tra kết nối`**, **`Tải danh sách hồ sơ`**, và điều khiển **`Bắt đầu`** / **`Dừng`** (tùy chọn **`Chạy headless (không giao diện)`**).
