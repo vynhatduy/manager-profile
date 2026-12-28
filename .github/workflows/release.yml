@@ -35,7 +35,7 @@ jobs:
       version: ${{ steps.resolve_version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve and validate release version
         id: resolve_version
@@ -82,7 +82,7 @@ jobs:
     needs: test
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -111,7 +111,7 @@ jobs:
           ls -lh dist/release/
 
       - name: Upload Linux release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-x64-packages
           path: |
@@ -126,7 +126,7 @@ jobs:
     needs: test
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -160,7 +160,7 @@ jobs:
           Get-ChildItem dist\release | Format-Table Name, Length
 
       - name: Upload Windows release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: win-x64-packages
           path: |
@@ -197,7 +197,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Create GitHub Release and upload assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.test.outputs.version }}
           name: ManagerProfile v${{ needs.test.outputs.version }}
