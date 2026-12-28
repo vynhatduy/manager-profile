@@ -74,7 +74,19 @@ public sealed class VpnCoreTests
         Assert.Equal(SamplePsk, peer.GetProperty("pre_shared_key").GetString());
         Assert.Equal([12, 34, 56], peer.GetProperty("reserved").EnumerateArray().Select(e => e.GetInt32()).ToArray());
         Assert.Equal("vpn-out", root.GetProperty("route").GetProperty("final").GetString());
-        Assert.Equal("1.1.1.1", root.GetProperty("dns").GetProperty("servers")[0].GetProperty("address").GetString());
+        var dns = root.GetProperty("dns");
+        var servers = dns.GetProperty("servers").EnumerateArray().ToArray();
+        Assert.Equal(2, servers.Length);
+        Assert.Equal("direct-dns", servers[0].GetProperty("tag").GetString());
+        Assert.Equal("local", servers[0].GetProperty("address").GetString());
+        Assert.Equal("direct", servers[0].GetProperty("detour").GetString());
+        Assert.Equal("vpn-dns", servers[1].GetProperty("tag").GetString());
+        Assert.Equal("1.1.1.1", servers[1].GetProperty("address").GetString());
+        Assert.Equal("vpn-out", servers[1].GetProperty("detour").GetString());
+        var dnsRule = dns.GetProperty("rules")[0];
+        Assert.Equal("any", dnsRule.GetProperty("outbound").GetString());
+        Assert.Equal("direct-dns", dnsRule.GetProperty("server").GetString());
+        Assert.Equal("vpn-dns", dns.GetProperty("final").GetString());
     }
 
     [Fact]
@@ -243,7 +255,7 @@ public sealed class VpnCoreTests
     [Fact]
     public void GenerateJson_IncludesValidSingBox111DnsBlock_ForDomainEndpointsAndAllProtocols()
     {
-        // 1. WireGuard with DNS + domain endpoint -> keeps vpn-dns at [0], adds local/direct DNS, routes endpoint domain to local-dns.
+        // 1. WireGuard with DNS + domain endpoint -> direct-dns (local/direct), vpn-dns (1.1.1.1/vpn-out), outbound:"any" + domain rule -> direct-dns.
         var wgDomainConf = $"""
             [Interface]
             PrivateKey = {SamplePrivKey}
@@ -259,25 +271,24 @@ public sealed class VpnCoreTests
         {
             var dns = doc.RootElement.GetProperty("dns");
             var servers = dns.GetProperty("servers").EnumerateArray().ToArray();
-            Assert.Equal("vpn-dns", servers[0].GetProperty("tag").GetString());
-            Assert.Equal("1.1.1.1", servers[0].GetProperty("address").GetString());
-            Assert.Equal("vpn-out", servers[0].GetProperty("detour").GetString());
-            Assert.Contains(servers, s =>
-                s.GetProperty("tag").GetString() == "local-dns" &&
-                s.GetProperty("address").GetString() == "local" &&
-                s.GetProperty("detour").GetString() == "direct");
-            Assert.Contains(servers, s =>
-                s.GetProperty("tag").GetString() == "direct-dns" &&
-                s.GetProperty("address").GetString() == "1.1.1.1" &&
-                s.GetProperty("detour").GetString() == "direct");
+            Assert.Equal(2, servers.Length);
+            Assert.Equal("direct-dns", servers[0].GetProperty("tag").GetString());
+            Assert.Equal("local", servers[0].GetProperty("address").GetString());
+            Assert.Equal("direct", servers[0].GetProperty("detour").GetString());
+            Assert.Equal("vpn-dns", servers[1].GetProperty("tag").GetString());
+            Assert.Equal("1.1.1.1", servers[1].GetProperty("address").GetString());
+            Assert.Equal("vpn-out", servers[1].GetProperty("detour").GetString());
             Assert.Equal("vpn-dns", dns.GetProperty("final").GetString());
 
-            var rule = dns.GetProperty("rules")[0];
-            Assert.Equal("engage.cloudflareclient.com", rule.GetProperty("domain")[0].GetString());
-            Assert.Equal("local-dns", rule.GetProperty("server").GetString());
+            var rules = dns.GetProperty("rules").EnumerateArray().ToArray();
+            Assert.Equal(2, rules.Length);
+            Assert.Equal("any", rules[0].GetProperty("outbound").GetString());
+            Assert.Equal("direct-dns", rules[0].GetProperty("server").GetString());
+            Assert.Equal("engage.cloudflareclient.com", rules[1].GetProperty("domain")[0].GetString());
+            Assert.Equal("direct-dns", rules[1].GetProperty("server").GetString());
         }
 
-        // 2. WireGuard with IPv4 endpoint + DNS -> no domain bootstrap rule needed.
+        // 2. WireGuard with IPv4 endpoint + DNS -> outbound:"any" rule only (no redundant domain rule).
         var wgIpConf = $"""
             [Interface]
             PrivateKey = {SamplePrivKey}
@@ -291,42 +302,90 @@ public sealed class VpnCoreTests
         using (var doc = JsonDocument.Parse(_generator.GenerateJson(_parser.ParseSingle(wgIpConf).Config!, 19011)))
         {
             var dns = doc.RootElement.GetProperty("dns");
-            Assert.False(dns.TryGetProperty("rules", out _));
+            var rules = dns.GetProperty("rules").EnumerateArray().ToArray();
+            Assert.Single(rules);
+            Assert.Equal("any", rules[0].GetProperty("outbound").GetString());
+            Assert.Equal("direct-dns", rules[0].GetProperty("server").GetString());
             Assert.Equal("vpn-dns", dns.GetProperty("final").GetString());
         }
 
-        // 3. WireGuard without DNS and domain-based proxy protocols -> local-dns + direct-dns with detour "direct".
-        var wgNoDnsConf = $"""
-            [Interface]
-            PrivateKey = {SamplePrivKey}
-            Address = 172.16.0.2/32
-
-            [Peer]
-            PublicKey = {SamplePubKey}
-            Endpoint = 162.159.192.1:2408
-            """;
-        string[] samples =
+        // 3. Domain-based proxy protocols -> direct-dns (local/direct) + outbound:"any" -> direct-dns.
+        string[] proxySamples =
         [
-            wgNoDnsConf,
             "vless://b831381d-6324-4d53-ad4f-8cda98b3f811@vpn.example.com:443?security=tls#VL",
             "vmess://" + Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"v":"2","ps":"VM","add":"vm.example.com","port":"443","id":"11111111-2222-3333-4444-555555555555","aid":"0","net":"tcp"}""")),
             "trojan://secret@tj.example.com:443?sni=tj.example.com#TJ",
             $"ss://{Convert.ToBase64String(Encoding.UTF8.GetBytes("aes-128-gcm:pass@ss.example.com:8388"))}#SS",
         ];
 
-        foreach (var raw in samples)
+        foreach (var raw in proxySamples)
         {
             var parsed = _parser.ParseSingle(raw);
             Assert.True(parsed.Success, parsed.ErrorMessage);
             using var doc = JsonDocument.Parse(_generator.GenerateJson(parsed.Config!, 19012));
             var dns = doc.RootElement.GetProperty("dns");
             var servers = dns.GetProperty("servers").EnumerateArray().ToArray();
-            Assert.Equal(2, servers.Length);
+            Assert.Single(servers);
+            Assert.Equal("direct-dns", servers[0].GetProperty("tag").GetString());
             Assert.Equal("local", servers[0].GetProperty("address").GetString());
             Assert.Equal("direct", servers[0].GetProperty("detour").GetString());
-            Assert.Equal("1.1.1.1", servers[1].GetProperty("address").GetString());
-            Assert.Equal("direct", servers[1].GetProperty("detour").GetString());
-            Assert.Equal("local-dns", dns.GetProperty("final").GetString());
+            var rules = dns.GetProperty("rules").EnumerateArray().ToArray();
+            Assert.Single(rules);
+            Assert.Equal("any", rules[0].GetProperty("outbound").GetString());
+            Assert.Equal("direct-dns", rules[0].GetProperty("server").GetString());
+            Assert.Equal("direct-dns", dns.GetProperty("final").GetString());
         }
+    }
+
+    [Fact]
+    public void GenerateJson_WireGuardDefaults_AndTimeouts_MatchSingBox111Spec()
+    {
+        var wg = new WireGuardVpnConfig(
+            PrivateKey: SamplePrivKey,
+            Addresses: ["172.16.0.2", "2606:4700:110:8bd5::2"],
+            DnsServers: [],
+            Mtu: null,
+            PeerPublicKey: SamplePubKey,
+            PresharedKey: null,
+            EndpointHost: "engage.cloudflareclient.com",
+            EndpointPort: 2408,
+            AllowedIps: [],
+            Reserved: [1, 2, 3]);
+        var config = new ParsedVpnConfig(VpnProtocolType.WireGuard, "WARP-Defaults", wg.EndpointHost, wg.EndpointPort, string.Empty, WireGuard: wg);
+
+        using var doc = JsonDocument.Parse(_generator.GenerateJson(config, 19013));
+        var endpoint = doc.RootElement.GetProperty("endpoints")[0];
+        Assert.Equal("wireguard", endpoint.GetProperty("type").GetString());
+        Assert.Equal("vpn-out", endpoint.GetProperty("tag").GetString());
+        Assert.False(endpoint.GetProperty("system").GetBoolean());
+        Assert.Equal(1280, endpoint.GetProperty("mtu").GetInt32());
+        Assert.Equal(
+            ["172.16.0.2/32", "2606:4700:110:8bd5::2/128"],
+            endpoint.GetProperty("address").EnumerateArray().Select(e => e.GetString()!).ToArray());
+
+        var peer = endpoint.GetProperty("peers")[0];
+        Assert.Equal(
+            ["0.0.0.0/0", "::/0"],
+            peer.GetProperty("allowed_ips").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal([1, 2, 3], peer.GetProperty("reserved").EnumerateArray().Select(e => e.GetInt32()).ToArray());
+
+        var dns = doc.RootElement.GetProperty("dns");
+        var servers = dns.GetProperty("servers").EnumerateArray().ToArray();
+        Assert.Equal("direct-dns", servers[0].GetProperty("tag").GetString());
+        Assert.Equal("local", servers[0].GetProperty("address").GetString());
+        Assert.Equal("direct", servers[0].GetProperty("detour").GetString());
+        Assert.Equal("vpn-dns", servers[1].GetProperty("tag").GetString());
+        Assert.Equal("1.1.1.1", servers[1].GetProperty("address").GetString());
+        Assert.Equal("vpn-out", servers[1].GetProperty("detour").GetString());
+        Assert.Equal("vpn-dns", dns.GetProperty("final").GetString());
+
+        var rules = dns.GetProperty("rules").EnumerateArray().ToArray();
+        Assert.Equal("any", rules[0].GetProperty("outbound").GetString());
+        Assert.Equal("direct-dns", rules[0].GetProperty("server").GetString());
+        Assert.Equal("engage.cloudflareclient.com", rules[1].GetProperty("domain")[0].GetString());
+        Assert.Equal("direct-dns", rules[1].GetProperty("server").GetString());
+
+        Assert.Equal(TimeSpan.FromSeconds(12), VpnSafetySettings.DefaultVpnKillSwitchTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(12), VpnSafetySettings.DefaultVpnCheckTimeout);
     }
 }

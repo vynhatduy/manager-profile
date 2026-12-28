@@ -30,7 +30,7 @@ public sealed class VpnCheckerService : IVpnCheckerService
 
         _tunnelManager = tunnelManager;
         _vpnRepository = vpnRepository;
-        _options = options ?? new ProxyCheckerOptions();
+        _options = options ?? new ProxyCheckerOptions { Timeout = VpnSafetySettings.DefaultVpnCheckTimeout };
         _geoIpProvider = geoIpProvider ?? new IpWhoIsGeoIpProvider(_options.GeoIpEndpoint);
         _handlerFactory = handlerFactory ?? CreateDefaultHandler;
         _singBoxEngineManager = singBoxEngineManager;
