@@ -8,6 +8,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`feat/vpn-providers-templates-oneclick` (2026-12-28):** Bổ sung tính năng **VPN Mẫu, Đồng bộ Nhà cung cấp VPN, Tạo VPN bên thứ 3 (Cloudflare WARP / ProtonVPN / Mullvad) và Tự cấu hình VPN 1 chạm**:
+  - **Core Models, Curve25519 (X25519) & Kho Mẫu (`ManagerProfile.Core`):**
+    - Enum `VpnProviderType` (`Manual`, `SubscriptionUrl`, `CloudflareWarp`, `ProtonVpn`, `Mullvad`), entity `VpnProvider`, mở rộng `VpnProfile` (`ProviderId`, `ExternalId`), và `EntityValidator.ValidateVpnProvider`.
+    - `WireGuardKeyGenerator` thuần .NET 8 BCL (RFC 7748 Montgomery ladder + clamping trên `BigInteger`), xuất cặp khóa Base64 44 ký tự (khớp 100% test vector chuẩn RFC 7748 Section 6.1).
+    - `VpnConfigTemplates`: 6 mẫu cấu hình hợp lệ phủ đủ 5 giao thức (`wireguard-standard`, `vless-reality`, `vless-ws-tls`, `vmess-ws-tls`, `trojan-tls`, `shadowsocks-sip002`).
+    - Mở rộng `VpnSafetySettings` (`vpn.warp_api_url`, `vpn.mullvad_wg_api_url`, `vpn.mullvad_relays_url`) và thêm interface `IVpnProviderRepository`, `ICloudflareWarpProvisioner`, `IVpnProviderSyncService`, `IVpnAutoConfigurator`.
+  - **SQLite Migration `V011` & Repositories (`ManagerProfile.Infrastructure`):**
+    - `V011AddVpnProviders`: tạo bảng `VpnProviders`, thêm `ProviderId` và `ExternalId` vào `VpnProfiles` kèm partial unique index `UX_VpnProfiles_Provider_ExternalId`, nâng `app.schema_version = '11'`.
+    - `SqliteVpnProviderRepository`: mã hóa `SubscriptionUrl` và `ApiKeyOrToken` qua `ISecretProtector` (`enc:v1:`); khi xóa mặc định gỡ liên kết `ProviderId = NULL` và luôn bảo vệ VPN đang chạy.
+    - Mở rộng `SqliteVpnProfileRepository` đọc/ghi `ProviderId`, `ExternalId` và bổ sung `UpsertByExternalIdAsync` chống trùng lặp khi đồng bộ lại.
+  - **Tạo VPN Bên Thứ 3, Đồng bộ Nhà cung cấp & Tự cấu hình 1 chạm (`ManagerProfile.Infrastructure`):**
+    - `CloudflareWarpProvisioner`: sinh khóa X25519, đăng ký thiết bị qua `vpn.warp_api_url` (mặc định `https://api.cloudflareclient.com/v0a2158/reg`), hỗ trợ nâng cấp `WARP+ License Key` (`PUT /reg/{id}/account`), chuyển `client_id` thành `Reserved`, sinh WireGuard `.conf` và lưu mã hóa vào `VpnProfiles`.
+    - `VpnProviderSyncService`: đồng bộ `SubscriptionUrl` (Base64/Base64URL & plaintext nhiều dòng URI, chống trùng bằng SHA-256 `ExternalId`), `CloudflareWarp`, `Mullvad` (đăng ký khóa WireGuard + kéo relay, ghi đè qua `vpn.mullvad_*`), và nhập gói `ProtonVPN` `.conf`/`.zip` (chống Zip-Slip, symlink, giới hạn số lượng/kích thước file).
+    - `VpnAutoConfigurator`: ưu tiên chọn VPN `Live` ít profile dùng nhất (fallback VPN đã đồng bộ chưa `Dead`), nếu kho trống tự gọi `CloudflareWarpProvisioner` tạo mới.
+  - **Local REST API (`ManagerProfile.Api`) & DI (`Desktop` / `Node`):**
+    - Bổ sung `/api/v1/vpns/templates`, `/api/v1/vpns/auto-provision`, `/api/v1/vpns/auto-configure`, `GET/POST /api/v1/vpns/providers`, `DELETE /api/v1/vpns/providers/{id}`, `POST /api/v1/vpns/providers/{id}/sync` (metadata-only, không lộ `SubscriptionUrl`/`ApiKeyOrToken` ở `GET`).
+    - Đăng ký đầy đủ DI trong `AppServices.cs` và `ManagerProfile.Node/Program.cs`.
+  - **Giao diện Native Avalonia (`ManagerProfile.Desktop`):**
+    - Tab **`Kho VPN`** trong `ProxiesView` / `ProxiesViewModel`: thêm nút **`Tạo nhanh 1 chạm (Cloudflare WARP)`**, panel **`Nhà cung cấp & Đồng bộ`** (Subscription URL / Mullvad / WARP, `Đồng bộ ngay`, `Xóa`, nhập `ProtonVPN (.conf / .zip)` kèm nút mở trang tải), và dropdown **`Chèn cấu hình mẫu`** trong form **`+ Thêm VPN`**.
+    - `ProfileEditorDialog` / `ProfileEditorViewModel` mục 3 (`Mạng`): bổ sung nút nổi bật **`Tự cấu hình VPN (1 chạm)`** kèm thông báo nguồn đã chọn.
+  - **Cập nhật tài liệu đồng bộ:** cập nhật `docs/vi/` & `docs/en/` (`API_REFERENCE.md`, `USER_GUIDE.md`, `MAINTENANCE_AND_OPS.md`) cho schema `V011`, khóa `vpn.warp_api_url` / `vpn.mullvad_*`, nhóm endpoint mới và hướng dẫn sử dụng.
+  - **Verification:** `dotnet build ManagerProfile.sln -c Release -warnaserror` (**0 Warning(s), 0 Error(s)**), `dotnet test ManagerProfile.sln -c Release --no-build` (**485/485 passed**: `Core` 214, `Desktop` 82, `Infra` 189), `Task49IconStrokeTests` (`0 <PathIcon>`), `Task50UiAlignmentValidationTests` (`ZERO_HARDCODED_COLORS: PASS`), `Task56VpnProvidersAndTemplatesUiTests` (PASS).
+
+### Fixed
+- **`CloudflareWarpProvisioner` lỗi biên dịch `CS0117` khi gọi `VpnConfigParser.TryParseHostPort`:** nguyên nhân gốc rễ do `VpnConfigParser.TryParseHostPort` được khai báo `internal static` trong `ManagerProfile.Core` nên `ManagerProfile.Infrastructure` không truy cập được. Đã mở phạm vi thành `public static bool TryParseHostPort` để tái sử dụng trực tiếp mà không lặp logic; bảo vệ bởi `VpnProvidersIntegrationTests.CloudflareWarpProvisioner_GeneratesValidWireGuardConf_WithReservedAndLicense_AndEncryptsInDb`.
+- **`VpnProvidersIntegrationTests.VpnProviderSyncService_SyncsSubscriptionWithoutDuplicates_Mullvad_AndProtonZipWithZipSlipGuard` lỗi `IOException` khi tạo file ZIP test:** nguyên nhân gốc rễ do `using var s1 = ...Open()` giữ stream entry mở đến hết khối `using (var zip = ...)` khiến `zip.CreateEntry("jp-free-02.conf")` không thể ghi entry thứ hai. Đã thu hẹp phạm vi `using (...)` riêng cho từng stream entry; bảo vệ bởi chính test `VpnProviderSyncService_SyncsSubscriptionWithoutDuplicates_Mullvad_AndProtonZipWithZipSlipGuard`.
+
+### Added
 - **`feat/optional-profile-vpn-singbox` (2026-12-28):** Bổ sung tính năng **VPN tùy chọn theo từng Profile** (hỗ trợ **WireGuard `.conf`** + **VLESS / VMess / Trojan / Shadowsocks** qua lõi userspace `sing-box` `v1.11.15`, **không dùng TUN toàn hệ thống, không cần quyền Root/Admin**):
   - **Core Models, Parser & Generator (`ManagerProfile.Core`):**
     - Enums & Entities: `ProfileNetworkMode` (`Direct`, `Proxy`, `Vpn`), `VpnProtocolType` (`WireGuard`, `Vless`, `Vmess`, `Trojan`, `Shadowsocks`), `VpnStatus` (`Unknown`, `Live`, `Dead`), entity `VpnProfile`, mở rộng `Profile` (`NetworkMode`, `VpnProfileId`) và `EntityValidator.ValidateVpnProfile`.

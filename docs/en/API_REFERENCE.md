@@ -372,13 +372,20 @@ Host: 127.0.0.1:19995
 
 ## 2B. VPN Vault API (`/api/v1/vpns/*`)
 
-All `/api/v1/vpns/*` responses expose **metadata only** and intentionally omit `raw_config_or_uri` (private keys, UUIDs, and passwords are never returned). Secrets are encrypted at rest in SQLite via `ISecretProtector` (`enc:v1:`).
+All `/api/v1/vpns/*` and `/api/v1/vpns/providers*` responses expose **metadata only** and intentionally omit `raw_config_or_uri`, private keys, UUIDs, passwords, `subscription_url`, and `api_key_or_token`. Secrets are encrypted at rest in SQLite via `ISecretProtector` (`enc:v1:`).
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/vpns` | List VPN vault entries (`id`, `name`, `protocol`, `server_address`, `server_port`, `country_code`, `timezone`, `locale`, `last_checked_ip`, `latency_ms`, `status`, `notes`, `usage_count`) |
+| `GET` | `/api/v1/vpns/templates` | List 6 built-in valid VPN templates across all 5 protocols (`id`, `name`, `protocol`, `description`, `content`) |
 | `POST` | `/api/v1/vpns` | Create one VPN from `{ "name"?, "raw_config_or_uri", "notes"? }` (WireGuard `.conf`, `vless://`, `vmess://`, `trojan://`, `ss://`) |
 | `POST` | `/api/v1/vpns/import` | Bulk import multiple URI lines or `.conf` content via `{ "content", "fallback_name"?, "notes"? }`, returning `{ "imported": [...], "errors": [...] }` |
+| `POST` | `/api/v1/vpns/auto-provision` | One-click provision via a 3rd-party provider (`{ "provider": "cloudflare_warp", "name"?, "license_key"?, "check_live"? }`), returning HTTP `201` (or `502` `vpn_provision_failed`) |
+| `POST` | `/api/v1/vpns/auto-configure` | One-click auto-configure (`{ "prefer_existing_live"?, "run_live_check"? }`): picks least-used `Live` VPN or falls back to provisioning Cloudflare WARP |
+| `GET` | `/api/v1/vpns/providers` | List VPN providers (**metadata-only**: `has_subscription_url`, `has_api_key_or_token`, `auto_sync_enabled`, `last_synced_at_utc`, `last_sync_status`, `synced_count`) |
+| `POST` | `/api/v1/vpns/providers` | Create a VPN provider (`{ "name", "provider_type", "subscription_url"?, "api_key_or_token"?, "auto_sync_enabled"? }`) |
+| `DELETE` | `/api/v1/vpns/providers/{id}` | Delete a VPN provider (optional `?delete_vpns=true\|false`, default `false`: unlinks `ProviderId = NULL` and preserves VPNs in active use) |
+| `POST` | `/api/v1/vpns/providers/{id}/sync` | Sync a provider immediately (`SubscriptionUrl` Base64/plaintext with `ExternalId` dedupe, `CloudflareWarp`, or `Mullvad`) |
 | `PUT` | `/api/v1/vpns/{id}` | Update `name`, `notes`, and/or `raw_config_or_uri` |
 | `DELETE` | `/api/v1/vpns/{id}` | Delete a VPN entry (`409` `vpn_in_use` if actively used by a running profile; otherwise resets referencing profiles to `direct` and `vpn_profile_id = null`) |
 | `POST` | `/api/v1/vpns/{id}/check` | Launch a temporary userspace `sing-box` tunnel to verify live connectivity, latency, and GeoIP, then clean up automatically |

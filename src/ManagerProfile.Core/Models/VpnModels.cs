@@ -13,9 +13,17 @@ public static class VpnSafetySettings
     public const string SingBoxBinaryPathSettingKey = "vpn.singbox_binary_path";
     public const string SingBoxDownloadUrlSettingKey = "vpn.singbox_download_url";
     public const string SingBoxSha256SettingKey = "vpn.singbox_sha256";
+    public const string WarpApiUrlSettingKey = "vpn.warp_api_url";
+    public const string DefaultWarpApiUrl = "https://api.cloudflareclient.com/v0a2158/reg";
+    public const string MullvadWgApiUrlSettingKey = "vpn.mullvad_wg_api_url";
+    public const string DefaultMullvadWgApiUrl = "https://api.mullvad.net/wg/";
+    public const string MullvadRelaysUrlSettingKey = "vpn.mullvad_relays_url";
+    public const string DefaultMullvadRelaysUrl = "https://api.mullvad.net/public/relays/wireguard/v1/";
+    public const string ProtonVpnDownloadPageUrl = "https://account.protonvpn.com/downloads#wireguard-configuration";
 
     public static readonly TimeSpan DefaultTunnelReadyTimeout = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan DefaultVpnKillSwitchTimeout = TimeSpan.FromSeconds(8);
+    public static readonly TimeSpan DefaultProviderSyncTimeout = TimeSpan.FromSeconds(15);
 }
 
 public sealed class VpnUnreachableException : InvalidOperationException
@@ -164,3 +172,26 @@ public sealed record VpnCheckResult(
     string? Locale,
     string? ErrorMessage,
     DateTimeOffset CheckedAt);
+
+public sealed record VpnProvisionResult(
+    bool Success,
+    ManagerProfile.Core.Entities.VpnProfile? VpnProfile,
+    string? DeviceId,
+    string? ErrorMessage);
+
+public sealed record VpnProviderSyncResult(
+    bool Success,
+    Guid ProviderId,
+    int AddedCount,
+    int UpdatedCount,
+    int SkippedErrorCount,
+    IReadOnlyList<string> Errors,
+    string Summary);
+
+public sealed record VpnAutoConfigureResult(
+    bool Success,
+    ManagerProfile.Core.Entities.VpnProfile? VpnProfile,
+    bool CreatedNew,
+    string SourceSummary,
+    VpnCheckResult? CheckResult,
+    string? ErrorMessage);

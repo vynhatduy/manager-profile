@@ -514,7 +514,28 @@
                                 <Border Classes="section-card">
                                     <StackPanel Spacing="12">
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="Chế độ mạng" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Grid.Column="0" Text="Chế độ mạng" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <Button Grid.Column="1"
+                                                        Command="{Binding AutoConfigureVpnOneClickCommand}"
+                                                        IsVisible="{Binding HasVpnAutoConfigurator}"
+                                                        IsEnabled="{Binding CanAutoConfigureVpn}"
+                                                        MinHeight="32"
+                                                        Padding="12,4"
+                                                        CornerRadius="8"
+                                                        FontSize="12"
+                                                        FontWeight="SemiBold"
+                                                        Background="{DynamicResource TealBgBrush}"
+                                                        Foreground="{DynamicResource TealBrush}"
+                                                        ToolTip.Tip="Tự chọn VPN Live ít dùng nhất hoặc tự tạo mới Cloudflare WARP chỉ bằng 1 chạm">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <controls:AppIcon Width="12" Height="12" VerticalAlignment="Center"
+                                                                          Data="{x:Static vm:AppIconCatalog.Sparkles}"
+                                                                          Foreground="{DynamicResource TealBrush}" />
+                                                        <TextBlock Text="Tự cấu hình VPN (1 chạm)" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
                                             <WrapPanel Orientation="Horizontal">
                                                 <RadioButton Content="Trực tiếp (Không Proxy/VPN)"
                                                              GroupName="NetworkModeGroup"

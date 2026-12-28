@@ -24,6 +24,40 @@ public interface IVpnProfileRepository
     Task<bool> UpdateAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<Guid, int>> GetUsageCountsAsync(CancellationToken cancellationToken = default);
+    Task<(VpnProfile Profile, bool Inserted)> UpsertByExternalIdAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default);
+}
+
+public interface IVpnProviderRepository
+{
+    Task<VpnProvider> CreateAsync(VpnProvider provider, CancellationToken cancellationToken = default);
+    Task<VpnProvider?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<VpnProvider>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task<bool> UpdateAsync(VpnProvider provider, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid id, bool deleteVpnProfiles = false, CancellationToken cancellationToken = default);
+}
+
+public interface ICloudflareWarpProvisioner
+{
+    Task<VpnProvisionResult> ProvisionAsync(
+        string? name = null,
+        string? licenseKey = null,
+        Guid? providerId = null,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IVpnProviderSyncService
+{
+    Task<VpnProviderSyncResult> SyncProviderAsync(Guid providerId, CancellationToken cancellationToken = default);
+    Task<VpnProviderSyncResult> ImportProtonVpnFileAsync(string filePath, string? providerName = null, CancellationToken cancellationToken = default);
+    Task<VpnProviderSyncResult> ImportProtonVpnStreamAsync(Stream stream, string fileName, string? providerName = null, CancellationToken cancellationToken = default);
+}
+
+public interface IVpnAutoConfigurator
+{
+    Task<VpnAutoConfigureResult> AutoConfigureForProfileAsync(
+        bool preferExistingLive = true,
+        bool runLiveCheck = true,
+        CancellationToken cancellationToken = default);
 }
 
 public interface ISingBoxEngineManager

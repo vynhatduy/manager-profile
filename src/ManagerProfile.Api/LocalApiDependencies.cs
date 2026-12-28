@@ -16,8 +16,12 @@ public sealed class LocalApiDependencies
     public required IBrowserLauncher BrowserLauncher { get; init; }
     public IProxyCheckerService? ProxyChecker { get; init; }
     public IVpnProfileRepository? VpnProfiles { get; init; }
+    public IVpnProviderRepository? VpnProviders { get; init; }
     public IVpnConfigParser? VpnConfigParser { get; init; }
     public IVpnCheckerService? VpnChecker { get; init; }
+    public ICloudflareWarpProvisioner? CloudflareWarpProvisioner { get; init; }
+    public IVpnProviderSyncService? VpnProviderSyncService { get; init; }
+    public IVpnAutoConfigurator? VpnAutoConfigurator { get; init; }
     public IProfileCacheCleanerService? CacheCleaner { get; init; }
     public IBrowserDependencyService? BrowserDependencyService { get; init; }
     public IPhoneProviderRepository? PhoneProviders { get; init; }

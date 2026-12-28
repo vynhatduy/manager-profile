@@ -12,7 +12,7 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
     private const string SelectColumns = """
         Id, Name, Protocol, RawConfigOrUri, ServerAddress, ServerPort,
         CountryCode, Timezone, Locale, LastCheckedIp, LatencyMs,
-        Status, Notes, CreatedAtUtc, UpdatedAtUtc
+        Status, Notes, CreatedAtUtc, UpdatedAtUtc, ProviderId, ExternalId
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -45,11 +45,11 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
             INSERT INTO VpnProfiles (
                 Id, Name, Protocol, RawConfigOrUri, ServerAddress, ServerPort,
                 CountryCode, Timezone, Locale, LastCheckedIp, LatencyMs,
-                Status, Notes, CreatedAtUtc, UpdatedAtUtc
+                Status, Notes, CreatedAtUtc, UpdatedAtUtc, ProviderId, ExternalId
             ) VALUES (
                 $id, $name, $protocol, $rawConfigOrUri, $serverAddress, $serverPort,
                 $countryCode, $timezone, $locale, $lastCheckedIp, $latencyMs,
-                $status, $notes, $createdAtUtc, $updatedAtUtc
+                $status, $notes, $createdAtUtc, $updatedAtUtc, $providerId, $externalId
             );
             """;
         BindCommon(cmd, vpnProfile);
@@ -98,7 +98,9 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
                 LatencyMs = $latencyMs,
                 Status = $status,
                 Notes = $notes,
-                UpdatedAtUtc = $updatedAtUtc
+                UpdatedAtUtc = $updatedAtUtc,
+                ProviderId = $providerId,
+                ExternalId = $externalId
             WHERE Id = $id;
             """;
         BindCommon(cmd, vpnProfile);
@@ -187,6 +189,56 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
         return counts;
     }
 
+    public async Task<(VpnProfile Profile, bool Inserted)> UpsertByExternalIdAsync(
+        VpnProfile vpnProfile,
+        CancellationToken cancellationToken = default)
+    {
+        EntityValidator.ValidateVpnProfile(vpnProfile);
+        if (!vpnProfile.ProviderId.HasValue || string.IsNullOrWhiteSpace(vpnProfile.ExternalId))
+        {
+            var created = await CreateAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
+            return (created, true);
+        }
+
+        var normalizedExternalId = vpnProfile.ExternalId.Trim();
+        vpnProfile.ExternalId = normalizedExternalId;
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var findCmd = connection.CreateCommand();
+        findCmd.CommandText = $"""
+            SELECT {SelectColumns}
+            FROM VpnProfiles
+            WHERE ProviderId = $providerId AND ExternalId = $externalId
+            LIMIT 1;
+            """;
+        findCmd.Parameters.AddWithValue("$providerId", SqliteValueHelper.ToGuidString(vpnProfile.ProviderId.Value));
+        findCmd.Parameters.AddWithValue("$externalId", normalizedExternalId);
+
+        VpnProfile? existing = null;
+        await using (var reader = await findCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                existing = Map(reader);
+            }
+        }
+
+        if (existing is not null)
+        {
+            existing.Name = vpnProfile.Name.Trim();
+            existing.Protocol = vpnProfile.Protocol;
+            existing.RawConfigOrUri = vpnProfile.RawConfigOrUri;
+            existing.ServerAddress = vpnProfile.ServerAddress.Trim();
+            existing.ServerPort = vpnProfile.ServerPort;
+            existing.Notes = vpnProfile.Notes ?? existing.Notes;
+            await UpdateAsync(existing, cancellationToken).ConfigureAwait(false);
+            return (existing, false);
+        }
+
+        var inserted = await CreateAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
+        return (inserted, true);
+    }
+
     private void BindCommon(SqliteCommand cmd, VpnProfile vpn)
     {
         var rawToStore = !string.IsNullOrEmpty(vpn.RawConfigOrUri) && _secretProtector is not null
@@ -207,6 +259,8 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
         cmd.Parameters.AddWithValue("$status", vpn.Status.ToString());
         cmd.Parameters.AddWithValue("$notes", SqliteValueHelper.ToNullableParam(vpn.Notes));
         cmd.Parameters.AddWithValue("$updatedAtUtc", SqliteValueHelper.ToIsoUtc(vpn.UpdatedAtUtc));
+        cmd.Parameters.AddWithValue("$providerId", SqliteValueHelper.ToNullableGuidParam(vpn.ProviderId));
+        cmd.Parameters.AddWithValue("$externalId", SqliteValueHelper.ToNullableParam(string.IsNullOrWhiteSpace(vpn.ExternalId) ? null : vpn.ExternalId.Trim()));
     }
 
     private async Task<IReadOnlyList<VpnProfile>> ReadListAsync(SqliteCommand cmd, CancellationToken cancellationToken)
@@ -245,6 +299,8 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
             Notes = SqliteValueHelper.GetNullableString(reader, 12),
             CreatedAtUtc = SqliteValueHelper.ParseIsoUtc(reader.GetString(13)),
             UpdatedAtUtc = SqliteValueHelper.ParseIsoUtc(reader.GetString(14)),
+            ProviderId = SqliteValueHelper.GetNullableGuid(reader, 15),
+            ExternalId = SqliteValueHelper.GetNullableString(reader, 16),
         };
     }
 }

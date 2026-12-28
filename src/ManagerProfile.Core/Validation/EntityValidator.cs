@@ -136,6 +136,33 @@ public static class EntityValidator
         }
     }
 
+    public static void ValidateVpnProvider(VpnProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        RequireNonEmpty(provider.Name, nameof(provider.Name));
+
+        if (!Enum.IsDefined(provider.ProviderType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider.ProviderType), provider.ProviderType, "Unsupported VPN provider type.");
+        }
+
+        if (provider.SyncedCount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider.SyncedCount), provider.SyncedCount, "SyncedCount cannot be negative.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(provider.SubscriptionUrl))
+        {
+            var trimmedUrl = provider.SubscriptionUrl.Trim();
+            if (!Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                string.IsNullOrWhiteSpace(uri.Host))
+            {
+                throw new ArgumentException("SubscriptionUrl must be a valid HTTP or HTTPS URL.", nameof(provider));
+            }
+        }
+    }
+
     public static void ValidatePhoneProvider(PhoneProviderConfig provider)
     {
         ArgumentNullException.ThrowIfNull(provider);

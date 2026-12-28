@@ -31,6 +31,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
             "SchemaMigrations",
             "Tags",
             "VpnProfiles",
+            "VpnProviders",
         }.OrderBy(name => name, StringComparer.Ordinal).ToArray();
 
         await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
@@ -54,13 +55,13 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
         await _db.Migrator.InitializeAsync();
 
         var version = await _db.Migrator.GetCurrentSchemaVersionAsync();
-        Assert.Equal(10, version);
+        Assert.Equal(11, version);
 
         await using var connection = await _db.ConnectionFactory.OpenConnectionAsync();
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM SchemaMigrations;";
         var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        Assert.Equal(10, count);
+        Assert.Equal(11, count);
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
     {
         Assert.Equal("19995", await _db.Settings.GetAsync("api.port"));
         Assert.Equal("Light", await _db.Settings.GetAsync("ui.theme"));
-        Assert.Equal("10", await _db.Settings.GetAsync("app.schema_version"));
+        Assert.Equal("11", await _db.Settings.GetAsync("app.schema_version"));
         Assert.Equal("30", await _db.Settings.GetAsync("trash.retention_days"));
     }
 
@@ -130,10 +131,10 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
                 await insertCmd.ExecuteNonQueryAsync();
             }
 
-            // Upgrade using default migrations (V001..V010).
+            // Upgrade using default migrations (V001..V011).
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(10, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(11, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             var profileRepo = new ManagerProfile.Infrastructure.Data.Repositories.SqliteProfileRepository(factory);
             var migrated = await profileRepo.GetByIdAsync(legacyId);
@@ -142,7 +143,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
             Assert.Equal("{}", migrated.ResourceLimitJson);
             Assert.Equal("[]", migrated.StartupUrlsJson);
             Assert.Null(migrated.DeletedAtUtc);
-            Assert.Equal("10", await new ManagerProfile.Infrastructure.Data.Repositories.SqliteAppSettingsRepository(factory).GetAsync("app.schema_version"));
+            Assert.Equal("11", await new ManagerProfile.Infrastructure.Data.Repositories.SqliteAppSettingsRepository(factory).GetAsync("app.schema_version"));
         }
         finally
         {
@@ -188,7 +189,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(10, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(11, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             var repo = new ManagerProfile.Infrastructure.Data.Repositories.SqliteProfileRepository(factory);
             var migrated = await repo.GetByIdAsync(profileWithQuotes);

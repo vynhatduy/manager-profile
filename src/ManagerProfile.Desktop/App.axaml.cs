@@ -109,7 +109,8 @@ public partial class App : Application
                 vpnProfileRepository: services.VpnProfiles,
                 vpnChecker: services.VpnChecker,
                 singBoxEngineManager: services.SingBoxEngineManager,
-                navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab());
+                navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab(),
+                vpnAutoConfigurator: services.VpnAutoConfigurator);
 
             var proxiesVm = new ProxiesViewModel(
                 services.Proxies,
@@ -127,7 +128,19 @@ public partial class App : Application
                     [
                         new FilePickerFileType("WireGuard Config (*.conf)") { Patterns = ["*.conf"] },
                         new FilePickerFileType("All Files (*.*)") { Patterns = ["*.*"] },
-                    ]));
+                    ]),
+                vpnProviderRepository: services.VpnProviders,
+                warpProvisioner: services.CloudflareWarpProvisioner,
+                vpnProviderSyncService: services.VpnProviderSyncService,
+                protonFilePicker: () => PickFileAsync(
+                    mainWindow,
+                    "Chọn gói cấu hình ProtonVPN (.conf / .zip)",
+                    [
+                        new FilePickerFileType("ProtonVPN Config (*.conf, *.zip)") { Patterns = ["*.conf", "*.zip"] },
+                        new FilePickerFileType("WireGuard Config (*.conf)") { Patterns = ["*.conf"] },
+                        new FilePickerFileType("ZIP Archive (*.zip)") { Patterns = ["*.zip"] },
+                    ]),
+                openUrlAction: OpenExternalHttpUrl);
 
             var extensionsVm = new ExtensionsViewModel(
                 services.Extensions,
