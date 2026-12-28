@@ -1007,15 +1007,36 @@ DOC_META.forEach(function(d){ FILE_TO_SLUG[d.file] = d.slug; });
 function resolveLink(href, ctx){
   var clean = href.replace(/&amp;/g,"&");
   if (/^(https?:|mailto:)/i.test(clean)) return { href:clean, ext:true };
-  if (clean.charAt(0) === "#") return { href:"#docs/" + ctx.slug + "/" + slugify(decodeURIComponent(clean.slice(1))) };
+  /* GitHub anchors (incl. Vietnamese diacritics) map onto the heading
+     ids this renderer generates, so cross-doc anchor links land on
+     the right heading in the synced content too. */
+  function anchorSuffix(hash){
+    if (!hash || hash === "#") return "";
+    var a = hash.slice(1);
+    try{ a = decodeURIComponent(a); }catch(e){}
+    return "/" + slugify(a);
+  }
+  if (clean.charAt(0) === "#") return { href:"#docs/" + ctx.slug + anchorSuffix(clean) };
   var m = clean.match(/^(?:\.\.\/)?(en|vi)\/([A-Z_]+\.md)(#.*)?$/);
-  if (m && FILE_TO_SLUG[m[2]]) return { href:"#docs/" + FILE_TO_SLUG[m[2]], lang:m[1] };
+  if (m && FILE_TO_SLUG[m[2]]) return { href:"#docs/" + FILE_TO_SLUG[m[2]] + anchorSuffix(m[3]), lang:m[1] };
   m = clean.match(/^(?:\.\/)?([A-Z_]+\.md)(#.*)?$/);
-  if (m && FILE_TO_SLUG[m[1]]) return { href:"#docs/" + FILE_TO_SLUG[m[1]] };
+  if (m && FILE_TO_SLUG[m[1]]) return { href:"#docs/" + FILE_TO_SLUG[m[1]] + anchorSuffix(m[2]) };
   if (/README(\.vi)?\.md$/.test(clean)) return { href:REPO + "/blob/main/" + clean.split("/").pop(), ext:true };
   if (/CHANGELOG\.md$/.test(clean)) return { href:REPO + "/blob/main/docs/CHANGELOG.md", ext:true };
   if (/\.md(#.*)?$/.test(clean)) return { href:REPO + "/blob/main/docs/" + ctx.lang + "/" + clean.replace(/^(\.\.\/|\.\/)+/,""), ext:true };
   return { href:REPO + "/blob/main/" + clean.replace(/^(\.\.\/|\.\/)+/,""), ext:true };
+}
+
+/* Relative images in a synced doc resolve against the repo layout
+   (docs/{lang}/…), not against this page. */
+function resolveDocAsset(src, ctx){
+  if (/^(https?:|data:)/i.test(src)) return src;
+  var parts = src.charAt(0) === "/" ? [] : ["docs", ctx.lang];
+  src.split("/").forEach(function(p){
+    if (p === "..") parts.pop();
+    else if (p && p !== ".") parts.push(p);
+  });
+  return "https://raw.githubusercontent.com/vynhatduy/manager-profile/main/" + parts.join("/");
 }
 
 function renderInline(text, ctx){
@@ -1026,7 +1047,7 @@ function renderInline(text, ctx){
   });
   s = escHtml(s);
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function(_, alt, src){
-    return '<img src="' + src + '" alt="' + alt + '" loading="lazy" />';
+    return '<img src="' + escHtml(resolveDocAsset(src.replace(/&amp;/g,"&"), ctx)) + '" alt="' + alt + '" loading="lazy" />';
   });
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;.*?&quot;)?\)/g, function(_, label, href){
     var r = resolveLink(href, ctx);
@@ -1211,11 +1232,23 @@ function renderMarkdown(md, ctx){
   return { html:html, toc:toc };
 }
 
-/* Headings index for search (per language, built once). */
+/* Synced docs overlay: markdown fetched from the repo (see the docs
+   sync block in the app script) lands in LIVE_DOCS and replaces the
+   embedded DOCS_MD copy for rendering, TOC and search. DOCS_MD stays
+   untouched as the offline/error fallback. */
+var LIVE_DOCS = { en:{}, vi:{} };
+function docMarkdown(lang, slug){
+  var live = (LIVE_DOCS[lang] || {})[slug];
+  if (typeof live === "string" && live) return live;
+  return (DOCS_MD[lang] || {})[slug] || (DOCS_MD.en || {})[slug] || "";
+}
+
+/* Headings index for search (per language; rebuilt whenever a synced
+   doc replaces the embedded copy). */
 function buildSearchIndex(lang){
   var out = [];
   DOC_META.forEach(function(d){
-    var md = (DOCS_MD[lang] || {})[d.slug] || "";
+    var md = docMarkdown(lang, d.slug);
     var inFence = false;
     md.split("\n").forEach(function(line){
       if (/^```/.test(line)){ inFence = !inFence; return; }
@@ -1496,12 +1529,133 @@ function scrollToHeading(anchor){
   return true;
 }
 
-function openDoc(slug, anchor, keepScroll){
+/* ---------- Docs sync (dynamic) ----------
+   Same pattern as the latest-release sync above: opening the docs
+   reader (or switching language/document) fetches the newest
+   markdown for every doc of the current language from the repo's
+   main branch — the open doc first — so editing docs on GitHub
+   updates this page by itself, and cross-doc search runs on the
+   synced content. Each doc is cached in localStorage for 1 hour
+   (with its fetch time); a stale or corrupt cache is dropped and
+   refetched. The embedded DOCS_MD copy renders immediately and is
+   kept whenever the fetch fails, is offline, or 404s. */
+var DOCS_RAW_BASE = "https://raw.githubusercontent.com/vynhatduy/manager-profile/main/docs/";
+var DOC_CACHE_PREFIX = "mp-doc-";
+var DOC_CACHE_TTL_MS = 60 * 60 * 1000;
+var docSyncInFlight = {};
+var docSyncedAt = {};
+
+function docCacheKey(lang, slug){ return DOC_CACHE_PREFIX + lang + "-" + slug; }
+function isUsableMarkdown(md){
+  return typeof md === "string" && md.trim().length > 0 &&
+    /^#{1,6}\s/m.test(md) && !/^\s*<(?:!doctype|html)/i.test(md);
+}
+/* Returns the fresh (< 1h) cached doc, or null after dropping a
+   stale/corrupt cache entry. */
+function readFreshDocCache(lang, slug){
+  var raw = store(docCacheKey(lang, slug));
+  if (!raw) return null;
+  try{
+    var cached = JSON.parse(raw);
+    var age = Date.now() - cached.fetchedAt;
+    if (!(age >= 0 && age < DOC_CACHE_TTL_MS) || !isUsableMarkdown(cached.markdown)){
+      throw new Error("stale or invalid cache");
+    }
+    return cached;
+  }catch(e){
+    try{ localStorage.removeItem(docCacheKey(lang, slug)); }catch(e2){}
+    return null;
+  }
+}
+/* Put synced markdown into the overlay; returns true when it differs
+   from what rendering/search would have used before. */
+function applyLiveDoc(lang, slug, markdown, fetchedAt, quiet){
+  var changed = docMarkdown(lang, slug) !== markdown;
+  if (!LIVE_DOCS[lang]) LIVE_DOCS[lang] = {};
+  LIVE_DOCS[lang][slug] = markdown;
+  docSyncedAt[lang + ":" + slug] = fetchedAt;
+  if (changed){
+    delete state.searchIndex[lang];
+    if (!quiet && state.lang === lang && state.view === "docs") runSearch();
+  }
+  return changed;
+}
+/* Load fresh cached docs synchronously so the first render (and the
+   search index) already uses synced content, with no network call. */
+function primeDocsFromCache(lang){
+  DOC_META.forEach(function(m){
+    var syncedAt = docSyncedAt[lang + ":" + m.slug];
+    if (syncedAt && Date.now() - syncedAt < DOC_CACHE_TTL_MS) return;
+    var cached = readFreshDocCache(lang, m.slug);
+    if (cached) applyLiveDoc(lang, m.slug, cached.markdown, cached.fetchedAt, true);
+  });
+}
+function syncDoc(lang, meta, onUpdated){
+  var key = lang + ":" + meta.slug;
+  var syncedAt = docSyncedAt[key];
+  if (syncedAt && Date.now() - syncedAt < DOC_CACHE_TTL_MS &&
+      typeof (LIVE_DOCS[lang] || {})[meta.slug] === "string") return;
+  var cached = readFreshDocCache(lang, meta.slug);
+  if (cached){
+    if (applyLiveDoc(lang, meta.slug, cached.markdown, cached.fetchedAt) && onUpdated) onUpdated();
+    return;
+  }
+  if (!window.fetch) return;
+  if (docSyncInFlight[key]){
+    if (onUpdated) docSyncInFlight[key].push(onUpdated);
+    return;
+  }
+  var callbacks = onUpdated ? [onUpdated] : [];
+  docSyncInFlight[key] = callbacks;
+  var request;
+  try{
+    request = fetch(DOCS_RAW_BASE + lang + "/" + meta.file,
+                    { headers:{ "Accept":"text/plain" } });
+  }catch(e){
+    delete docSyncInFlight[key];
+    return;
+  }
+  request
+    .then(function(res){
+      if (!res.ok) throw new Error("GitHub raw " + res.status);
+      return res.text();
+    })
+    .then(function(markdown){
+      if (!isUsableMarkdown(markdown)) return;
+      var now = Date.now();
+      store(docCacheKey(lang, meta.slug),
+            JSON.stringify({ fetchedAt:now, markdown:markdown }));
+      if (applyLiveDoc(lang, meta.slug, markdown, now)){
+        callbacks.forEach(function(cb){ cb(); });
+      }
+    })
+    .catch(function(){ /* offline / 404: keep the embedded copy */ })
+    .then(function(){ delete docSyncInFlight[key]; });
+}
+function syncDocs(lang, currentSlug, anchor){
+  var scrollAtOpen = window.scrollY;
+  var ordered = DOC_META.filter(function(m){ return m.slug === currentSlug; })
+    .concat(DOC_META.filter(function(m){ return m.slug !== currentSlug; }));
+  ordered.forEach(function(meta){
+    syncDoc(lang, meta, meta.slug === currentSlug ? function(){
+      /* The reader may have moved on while fetching; only re-render
+         when it still shows this exact doc in this language. */
+      if (state.view !== "docs" || state.lang !== lang || state.doc !== currentSlug) return;
+      var y = window.scrollY;
+      openDoc(currentSlug, null, true, true);
+      if (anchor && Math.abs(y - scrollAtOpen) < 4 && scrollToHeading(anchor)) return;
+      window.scrollTo(0, y);
+    } : null);
+  });
+}
+
+function openDoc(slug, anchor, keepScroll, skipSync){
   var meta = DOC_META.filter(function(m){ return m.slug === slug; })[0] || DOC_META[0];
   state.doc = meta.slug;
   state.view = "docs";
   document.body.classList.add("view-docs");
-  var md = (DOCS_MD[state.lang] || {})[meta.slug] || (DOCS_MD.en || {})[meta.slug] || "";
+  primeDocsFromCache(state.lang);
+  var md = docMarkdown(state.lang, meta.slug);
   var rendered = renderMarkdown(md, { lang:state.lang, slug:meta.slug, copyLabel:t().copy });
   $("#docContent").innerHTML = rendered.html;
   $("#docFileLabel").textContent = "docs/" + state.lang + "/" + meta.file;
@@ -1539,6 +1693,8 @@ function openDoc(slug, anchor, keepScroll){
   if (!keepScroll){
     if (!anchor || !scrollToHeading(anchor)) window.scrollTo(0, 0);
   }
+  runSearch();
+  if (!skipSync) syncDocs(state.lang, meta.slug, anchor);
 }
 
 function showLanding(section){
