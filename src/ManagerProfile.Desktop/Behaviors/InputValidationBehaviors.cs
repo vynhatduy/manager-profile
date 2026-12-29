@@ -285,6 +285,6 @@ public sealed class InputValidationBehaviors
         public NumericInputMode Mode { get; set; }
         public EventHandler<TemplateAppliedEventArgs> TemplateAppliedHandler { get; set; } = (_, _) => { };
         public EventHandler<RoutedEventArgs> LoadedHandler { get; set; } = (_, _) => { };
-        public EventHandler<RoutedEventArgs> LostFocusHandler { get; set; } = (_, _) => { };
+        public EventHandler<FocusChangedEventArgs> LostFocusHandler { get; set; } = (_, _) => { };
     }
 }

@@ -44,7 +44,7 @@
                                  Text="{Binding SelectedPath}"
                                  IsReadOnly="True"
                                  CornerRadius="10"
-                                 Watermark="Nhấn 'Chọn thư mục...' để chọn nơi lưu Profile"
+                                 PlaceholderText="Nhấn 'Chọn thư mục...' để chọn nơi lưu Profile"
                                  FontSize="12" />
                         <Button Grid.Column="1"
                                 Content="Chọn thư mục..."

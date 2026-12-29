@@ -305,7 +305,7 @@
                                                         <TextBox Grid.Column="0"
                                                                  Text="{Binding Name}"
                                                                  MaxLength="100"
-                                                                 Watermark="Nhập tên hồ sơ..."
+                                                                 PlaceholderText="Nhập tên hồ sơ..."
                                                                  BorderThickness="0"
                                                                  Background="Transparent"
                                                                  MinHeight="34"
@@ -374,7 +374,7 @@
                                             <StackPanel Grid.Row="1" Grid.Column="1" Spacing="5">
                                                 <TextBlock Text="Ghi chú (Remark)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 <TextBox Text="{Binding Notes}"
-                                                         Watermark="Ghi chú ngắn cho hồ sơ..."
+                                                         PlaceholderText="Ghi chú ngắn cho hồ sơ..."
                                                          FontSize="13" />
                                             </StackPanel>
                                         </Grid>
@@ -393,7 +393,7 @@
                                                          MinHeight="78"
                                                          VerticalContentAlignment="Top"
                                                          Padding="12,8"
-                                                         Watermark="1. Chỉ hỗ trợ tiền tố http:// hoặc https://&#10;2. Nhấn Enter để xuống dòng cho mỗi URL"
+                                                         PlaceholderText="1. Chỉ hỗ trợ tiền tố http:// hoặc https://&#10;2. Nhấn Enter để xuống dòng cho mỗi URL"
                                                          FontSize="12" />
                                                 <Button Grid.Column="1"
                                                         Command="{Binding NormalizeStartupUrlsCommand}"
@@ -466,7 +466,7 @@
                                                  MinHeight="92"
                                                  VerticalContentAlignment="Top"
                                                  Padding="12,8"
-                                                 Watermark="Tùy chọn: dán mảng JSON [{&quot;name&quot;:&quot;...&quot;,&quot;value&quot;:&quot;...&quot;,&quot;domain&quot;:&quot;...&quot;}] hoặc định dạng Netscape cookies.txt"
+                                                 PlaceholderText="Tùy chọn: dán mảng JSON [{&quot;name&quot;:&quot;...&quot;,&quot;value&quot;:&quot;...&quot;,&quot;domain&quot;:&quot;...&quot;}] hoặc định dạng Netscape cookies.txt"
                                                  FontSize="12" />
 
                                         <Grid ColumnDefinitions="185,*,Auto,Auto" ColumnSpacing="8">
@@ -476,7 +476,7 @@
                                                       FontSize="12" />
                                             <TextBox Grid.Column="1"
                                                      Text="{Binding CookieFilePath}"
-                                                     Watermark="Hoặc chọn đường dẫn file cookies.json / cookies.txt..."
+                                                     PlaceholderText="Hoặc chọn đường dẫn file cookies.json / cookies.txt..."
                                                      FontSize="12" />
                                             <Button Grid.Column="2"
                                                     Content="Nhập file"
@@ -597,7 +597,7 @@
                                                     <TextBox Text="{Binding QuickProxyPortText}"
                                                              behaviors:InputValidationBehaviors.NumericMode="IntegerOnly"
                                                              MaxLength="5"
-                                                             Watermark="VD: 8080"
+                                                             PlaceholderText="VD: 8080"
                                                              FontSize="12" />
                                                     <TextBlock Text="{Binding QuickProxyPortError}"
                                                                IsVisible="{Binding HasQuickProxyPortError}"
@@ -607,7 +607,7 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Spacing="4">
                                                     <TextBlock Text="Máy chủ (Host / IP) *" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                    <TextBox Text="{Binding QuickProxyHost}" Watermark="VD: 123.45.67.89 hoặc proxy.domain.com" FontSize="12" />
+                                                    <TextBox Text="{Binding QuickProxyHost}" PlaceholderText="VD: 123.45.67.89 hoặc proxy.domain.com" FontSize="12" />
                                                     <TextBlock Text="{Binding QuickProxyHostError}"
                                                                IsVisible="{Binding HasQuickProxyHostError}"
                                                                Foreground="{DynamicResource DangerBrush}"
@@ -715,7 +715,7 @@
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                         <TextBox Grid.Column="0"
                                                                  Text="{Binding InlineVpnName}"
-                                                                 Watermark="Tên VPN (tùy chọn)"
+                                                                 PlaceholderText="Tên VPN (tùy chọn)"
                                                                  FontSize="12" />
                                                         <Button Grid.Column="1"
                                                                 Click="OnPickInlineVpnConfFileClick"
@@ -764,7 +764,7 @@
                                                              MaxHeight="180"
                                                              VerticalContentAlignment="Top"
                                                              Padding="10,8"
-                                                             Watermark="Dán nội dung WireGuard (.conf) hoặc link vless://, vmess://, trojan://, ss://..."
+                                                             PlaceholderText="Dán nội dung WireGuard (.conf) hoặc link vless://, vmess://, trojan://, ss://..."
                                                              FontSize="12" />
 
                                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -947,7 +947,7 @@
                                                              MinHeight="54"
                                                              VerticalContentAlignment="Top"
                                                              Padding="12,8"
-                                                             Watermark="*doubleclick.net*&#10;*googletagmanager.com*"
+                                                             PlaceholderText="*doubleclick.net*&#10;*googletagmanager.com*"
                                                              FontSize="11" />
                                                 </StackPanel>
 
@@ -1175,11 +1175,11 @@
                                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" Margin="0,12,0,0">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="Múi giờ (Timezone)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding Timezone}" Watermark="Auto (theo OS / Proxy)" FontSize="12" />
+                                            <TextBox Text="{Binding Timezone}" PlaceholderText="Auto (theo OS / Proxy)" FontSize="12" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="Ngôn ngữ (Locale)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding Locale}" Watermark="Auto (theo OS / Proxy)" FontSize="12" />
+                                            <TextBox Text="{Binding Locale}" PlaceholderText="Auto (theo OS / Proxy)" FontSize="12" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4">
                                             <TextBlock Text="Chính sách WebRTC" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />

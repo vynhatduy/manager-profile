@@ -24,7 +24,7 @@
                                  Text="{Binding ExtensionPathInput}"
                                  IsReadOnly="True"
                                  CornerRadius="10"
-                                 Watermark="Nhấn 'Chọn thư mục...' (chứa manifest.json)"
+                                 PlaceholderText="Nhấn 'Chọn thư mục...' (chứa manifest.json)"
                                  FontSize="12" />
                         <Button Grid.Column="1"
                                 Content="Chọn thư mục..."
@@ -36,7 +36,7 @@
                     </Grid>
                     <TextBox Grid.Column="1"
                              Text="{Binding NameOverrideInput}"
-                             Watermark="Tên tùy chỉnh (không bắt buộc)"
+                             PlaceholderText="Tên tùy chỉnh (không bắt buộc)"
                              FontSize="12" />
                     <CheckBox Grid.Column="2"
                               Content="Bật mặc định"
