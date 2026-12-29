@@ -138,3 +138,10 @@ Migrations in `src/ManagerProfile.Infrastructure/Data/Migrations/`:
 - Planned hardening: Proxy credentials, Cloud Sync secrets, and Remote Node API keys are currently stored locally in SQLite (`AppSettings`); OS keychain integration is planned.
 - Engineering standards: [AGENTS.md](AGENTS.md) · Master specification: [docs/project_spec_master_prompt.md](docs/project_spec_master_prompt.md)
 - Licensed under **Apache License 2.0** — see [LICENSE](LICENSE).
+
+## Code Signing Policy
+
+- Release artifacts are built exclusively by GitHub Actions from tagged source in this public repository; locally built binaries are never distributed as official releases.
+- Windows artifacts (installer and portable builds) are the only artifacts submitted for code signing. An application to the [SignPath Foundation](https://signpath.org) free open-source code signing program was submitted on 2026-12-29; until it is approved, Windows downloads are unsigned and may show an "unknown publisher" warning — always verify downloads against `SHA256SUMS.txt` on the [releases page](https://github.com/vynhatduy/manager-profile/releases).
+- Roles: author, reviewer and approver for signing requests is the sole maintainer, Vy Nhật Duy ([@vynhatduy](https://github.com/vynhatduy)).
+- Suspected tampered binaries or signing misuse: report privately via [GitHub Security Advisories](https://github.com/vynhatduy/manager-profile/security/advisories/new) (see [SECURITY.md](SECURITY.md)).

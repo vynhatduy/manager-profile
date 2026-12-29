@@ -149,3 +149,10 @@ Các migration trong `src/ManagerProfile.Infrastructure/Data/Migrations/`:
 - SQL tham số hóa toàn bộ; bảo vệ Path Traversal / Zip-Slip / Tar-Slip / symlink; `X-API-Key` so sánh constant-time trên non-loopback bind; `SSH.NET 2026.0.0`.
 - Kế hoạch tăng cường bảo mật: mật khẩu Proxy, secret Cloud Sync và API key Remote Node hiện lưu cục bộ trong bảng `AppSettings` (SQLite); dự kiến tích hợp OS keychain.
 - Phát hành theo giấy phép **Apache License 2.0** — xem [LICENSE](LICENSE).
+
+## Chính sách ký số (Code Signing Policy)
+
+- File phát hành chỉ được build bởi GitHub Actions từ mã nguồn gắn tag trong repo công khai này; bản build cục bộ không bao giờ được phát hành chính thức.
+- Chỉ các file Windows (bộ cài và bản portable) mới được gửi ký số. Hồ sơ xin ký số miễn phí cho mã nguồn mở của [SignPath Foundation](https://signpath.org) đã nộp ngày 2026-12-29; trong lúc chờ duyệt, bản tải Windows chưa có chữ ký và có thể hiện cảnh báo "unknown publisher" — luôn đối chiếu file tải với `SHA256SUMS.txt` trên [trang releases](https://github.com/vynhatduy/manager-profile/releases).
+- Vai trò: tác giả, người rà soát và người phê duyệt yêu cầu ký số đều là maintainer duy nhất, Vy Nhật Duy ([@vynhatduy](https://github.com/vynhatduy)).
+- Nghi ngờ file bị giả mạo hoặc lạm dụng chữ ký: báo cáo riêng tư qua [GitHub Security Advisories](https://github.com/vynhatduy/manager-profile/security/advisories/new) (xem [SECURITY.md](SECURITY.md)).
