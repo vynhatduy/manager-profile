@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **CodeQL `cs/zipslip` alerts #1/#2:** `ResolveSafeTargetPath` trong `CoreArchiveExtractor` và `ProfileArchiveService` nay kiểm tra `StartsWith` thư mục đích đã `GetFullPath` ngay tại chỗ (mẫu chuẩn CodeQL nhận diện được) thay vì qua hàm phụ trợ `CorePathSafety.IsPathInsideDirectory`; hành vi chống path traversal giữ nguyên.
+
+
 ### Changed
 - **Avalonia 11.3 → 12.2.2** (DataGrid 12.1.2): nâng đồng bộ toàn bộ gói Avalonia; gỡ `Avalonia.Diagnostics` (Avalonia 12 đã xóa gói này và code không dùng DevTools); `TextBox.Watermark` → `PlaceholderText` (63 chỗ), clipboard extension method và `FocusChangedEventArgs` theo API mới. Build yêu cầu .NET SDK 10 (Roslyn 4.14) — CI/release workflow chuyển `dotnet-version` lên `10.0.x`, target framework vẫn `net8.0`.
 

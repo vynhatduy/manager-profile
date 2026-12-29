@@ -638,10 +638,11 @@ public sealed class CoreArchiveExtractor
     {
         var platformRelative = normalizedEntryPath.Replace('/', Path.DirectorySeparatorChar);
         var combined = Path.GetFullPath(Path.Combine(destinationDirectory, platformRelative));
+        var fullDestinationDirectory = Path.GetFullPath(destinationDirectory + Path.DirectorySeparatorChar);
         var rootTrimmed = Path.GetFullPath(destinationDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         if (!string.Equals(combined, rootTrimmed, StringComparison.Ordinal) &&
-            !CorePathSafety.IsPathInsideDirectory(combined, rootTrimmed))
+            !combined.StartsWith(fullDestinationDirectory, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"Archive entry escapes extraction directory (path traversal detected): '{normalizedEntryPath}'.");
         }
