@@ -69,14 +69,14 @@
 
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Tên job" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBox Text="{Binding JobName}" FontSize="12" Watermark="VD: Warmup hằng ngày" />
+                                <TextBox Text="{Binding JobName}" FontSize="12" PlaceholderText="VD: Warmup hằng ngày" />
                                 <TextBlock Text="{Binding JobNameError}" IsVisible="{Binding HasJobNameError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <StackPanel Grid.Column="0" Spacing="3">
                                     <TextBlock Text="Cron (5 trường: phút giờ ngày tháng thứ)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <TextBox Text="{Binding JobCronExpression}" FontSize="12" Watermark="*/30 * * * *" />
+                                    <TextBox Text="{Binding JobCronExpression}" FontSize="12" PlaceholderText="*/30 * * * *" />
                                     <TextBlock Text="{Binding JobCronError}" IsVisible="{Binding HasJobCronError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <CheckBox Grid.Column="1" Content="Bật" IsChecked="{Binding JobEnabled}" VerticalAlignment="Bottom" Margin="0,0,0,6" FontSize="12" />
@@ -89,13 +89,13 @@
 
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Tệp thực thi / Trình thông dịch" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBox Text="{Binding JobExecutablePath}" FontSize="12" Watermark="python3 hoặc node hoặc /duong/dan/toi/bin" />
+                                <TextBox Text="{Binding JobExecutablePath}" FontSize="12" PlaceholderText="python3 hoặc node hoặc /duong/dan/toi/bin" />
                                 <TextBlock Text="{Binding JobExecutableError}" IsVisible="{Binding HasJobExecutableError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
                             </StackPanel>
 
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Tham số" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBox Text="{Binding JobArguments}" FontSize="12" Watermark="agent.py --mode warmup" />
+                                <TextBox Text="{Binding JobArguments}" FontSize="12" PlaceholderText="agent.py --mode warmup" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="*,155" ColumnSpacing="10">
@@ -201,13 +201,13 @@
 
                         <StackPanel Spacing="3">
                             <TextBlock Text="Tên Node" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBox Text="{Binding NodeName}" FontSize="12" Watermark="VPS-SG-01" />
+                            <TextBox Text="{Binding NodeName}" FontSize="12" PlaceholderText="VPS-SG-01" />
                             <TextBlock Text="{Binding NodeNameError}" IsVisible="{Binding HasNodeNameError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <StackPanel Spacing="3">
                             <TextBlock Text="URL gốc" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBox Text="{Binding NodeBaseUrl}" FontSize="12" Watermark="http://203.0.113.10:19995" />
+                            <TextBox Text="{Binding NodeBaseUrl}" FontSize="12" PlaceholderText="http://203.0.113.10:19995" />
                             <TextBlock Text="{Binding NodeBaseUrlError}" IsVisible="{Binding HasNodeBaseUrlError}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
 
@@ -265,14 +265,14 @@
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Tệp thực thi / Trình thông dịch" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                    <TextBox Grid.Column="0" Text="{Binding BatchExecutablePath}" FontSize="12" Watermark="python3 / node / /bin/sh" />
+                                    <TextBox Grid.Column="0" Text="{Binding BatchExecutablePath}" FontSize="12" PlaceholderText="python3 / node / /bin/sh" />
                                     <Button Grid.Column="1" Content="Chọn script..." Command="{Binding BrowseBatchScriptCommand}" MinHeight="36" Padding="10,4" CornerRadius="8" FontSize="11" />
                                 </Grid>
                             </StackPanel>
 
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Mẫu tham số ({profile_id}, {ws_endpoint}, {debug_port})" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBox Text="{Binding BatchArgumentsTemplate}" FontSize="12" Watermark="script.py --id {profile_id} --ws {ws_endpoint}" />
+                                <TextBox Text="{Binding BatchArgumentsTemplate}" FontSize="12" PlaceholderText="script.py --id {profile_id} --ws {ws_endpoint}" />
                             </StackPanel>
 
                             <StackPanel Spacing="3">
@@ -378,7 +378,7 @@
                              FontSize="11"
                              VerticalContentAlignment="Top"
                              Padding="10,8"
-                             Watermark="Log stdout/stderr sẽ hiển thị theo thời gian thực khi chạy..." />
+                             PlaceholderText="Log stdout/stderr sẽ hiển thị theo thời gian thực khi chạy..." />
                 </Grid>
             </Grid>
         </TabItem>

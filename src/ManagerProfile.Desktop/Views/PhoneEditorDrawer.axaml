@@ -164,7 +164,7 @@
 
                                     <StackPanel>
                                         <TextBlock Classes="field-label" Text="Tên Cloud Phone" />
-                                        <TextBox Text="{Binding Name}" Watermark="Tự sinh UUID v4 nếu tạo mới..." />
+                                        <TextBox Text="{Binding Name}" PlaceholderText="Tự sinh UUID v4 nếu tạo mới..." />
                                         <TextBlock Classes="inline-error" Text="{Binding NameError}" IsVisible="{Binding HasNameError}" />
                                     </StackPanel>
 
@@ -238,7 +238,7 @@
                                         <TextBox Text="{Binding Notes}"
                                                  AcceptsReturn="True"
                                                  MinHeight="64"
-                                                 Watermark="Ghi chú quản lý thiết bị..." />
+                                                 PlaceholderText="Ghi chú quản lý thiết bị..." />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -265,16 +265,16 @@
                                     <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="10">
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Classes="field-label" Text="Nhà mạng (Carrier)" />
-                                            <TextBox Text="{Binding CarrierName}" Watermark="Viettel / T-Mobile..." />
+                                            <TextBox Text="{Binding CarrierName}" PlaceholderText="Viettel / T-Mobile..." />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Classes="field-label" Text="MCC (3 số)" />
-                                            <TextBox Text="{Binding Mcc}" Watermark="452" />
+                                            <TextBox Text="{Binding Mcc}" PlaceholderText="452" />
                                             <TextBlock Classes="inline-error" Text="{Binding MccError}" IsVisible="{Binding HasMccError}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Classes="field-label" Text="MNC (2–3 số)" />
-                                            <TextBox Text="{Binding Mnc}" Watermark="04" />
+                                            <TextBox Text="{Binding Mnc}" PlaceholderText="04" />
                                             <TextBlock Classes="inline-error" Text="{Binding MncError}" IsVisible="{Binding HasMncError}" />
                                         </StackPanel>
                                     </Grid>
@@ -282,12 +282,12 @@
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Classes="field-label" Text="Vĩ độ GPS (Latitude)" />
-                                            <TextBox Text="{Binding LatitudeText}" Watermark="10.8231" />
+                                            <TextBox Text="{Binding LatitudeText}" PlaceholderText="10.8231" />
                                             <TextBlock Classes="inline-error" Text="{Binding LatitudeError}" IsVisible="{Binding HasLatitudeError}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Classes="field-label" Text="Kinh độ GPS (Longitude)" />
-                                            <TextBox Text="{Binding LongitudeText}" Watermark="106.6297" />
+                                            <TextBox Text="{Binding LongitudeText}" PlaceholderText="106.6297" />
                                             <TextBlock Classes="inline-error" Text="{Binding LongitudeError}" IsVisible="{Binding HasLongitudeError}" />
                                         </StackPanel>
                                     </Grid>
@@ -335,7 +335,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Classes="field-label" Text="Seed (Xác định)" />
-                                            <TextBox Text="{Binding SeedText}" Watermark="Số nguyên dương" />
+                                            <TextBox Text="{Binding SeedText}" PlaceholderText="Số nguyên dương" />
                                             <TextBlock Classes="inline-error" Text="{Binding SeedError}" IsVisible="{Binding HasSeedError}" />
                                         </StackPanel>
                                     </Grid>

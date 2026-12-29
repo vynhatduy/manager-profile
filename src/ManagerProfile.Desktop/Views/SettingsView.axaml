@@ -237,7 +237,7 @@
                                             <TextBox Grid.Column="0"
                                                      Text="{Binding ApiKey}"
                                                      PasswordChar="{Binding ApiKeyPasswordChar}"
-                                                     Watermark="Nhấn 'Tạo khóa' hoặc nhập khóa bí mật..."
+                                                     PlaceholderText="Nhấn 'Tạo khóa' hoặc nhập khóa bí mật..."
                                                      MinHeight="36"
                                                      VerticalContentAlignment="Center"
                                                      CornerRadius="10"
@@ -325,7 +325,7 @@
                                                  Text="{Binding ProfilesDirectory}"
                                                  IsReadOnly="True"
                                                  CornerRadius="10"
-                                                 Watermark="Nhấn 'Chọn thư mục...' để chọn nơi lưu hồ sơ"
+                                                 PlaceholderText="Nhấn 'Chọn thư mục...' để chọn nơi lưu hồ sơ"
                                                  FontSize="12" />
                                         <Button Grid.Column="1"
                                                 Content="Chọn thư mục..."
@@ -348,7 +348,7 @@
                                                  Text="{Binding CoresDirectory}"
                                                  IsReadOnly="True"
                                                  CornerRadius="10"
-                                                 Watermark="Nhấn 'Chọn thư mục...' để chọn nơi lưu gói trình duyệt"
+                                                 PlaceholderText="Nhấn 'Chọn thư mục...' để chọn nơi lưu gói trình duyệt"
                                                  FontSize="12" />
                                         <Button Grid.Column="1"
                                                 Content="Chọn thư mục..."
@@ -504,7 +504,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="4">
                                         <TextBlock Text="ID máy" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBox Text="{Binding CloudMachineId}" FontSize="12" Watermark="tự động tạo" />
+                                        <TextBox Text="{Binding CloudMachineId}" FontSize="12" PlaceholderText="tự động tạo" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
                                         <TextBlock Text="Thời gian giữ khóa phiên (giây)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
@@ -525,7 +525,7 @@
                                     <Grid ColumnDefinitions="1.6*,*" ColumnSpacing="14">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="Endpoint URL" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding S3Endpoint}" FontSize="12" Watermark="https://&lt;account&gt;.r2.cloudflarestorage.com" />
+                                            <TextBox Text="{Binding S3Endpoint}" FontSize="12" PlaceholderText="https://&lt;account&gt;.r2.cloudflarestorage.com" />
                                             <TextBlock Text="{Binding S3EndpointError}"
                                                        IsVisible="{Binding HasS3EndpointError}"
                                                        Foreground="{DynamicResource DangerBrush}"
@@ -534,17 +534,17 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="Vùng (Region)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding S3Region}" FontSize="12" Watermark="auto" />
+                                            <TextBox Text="{Binding S3Region}" FontSize="12" PlaceholderText="auto" />
                                         </StackPanel>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="Bucket" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding S3Bucket}" FontSize="12" Watermark="manager-profiles" />
+                                            <TextBox Text="{Binding S3Bucket}" FontSize="12" PlaceholderText="manager-profiles" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="Tiền tố khóa (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding S3KeyPrefix}" FontSize="12" Watermark="team-a" />
+                                            <TextBox Text="{Binding S3KeyPrefix}" FontSize="12" PlaceholderText="team-a" />
                                         </StackPanel>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
@@ -567,7 +567,7 @@
                                     <Grid ColumnDefinitions="1.6*,Auto,*" ColumnSpacing="14">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="Máy chủ SFTP" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding SftpHost}" FontSize="12" Watermark="vps.example.com" />
+                                            <TextBox Text="{Binding SftpHost}" FontSize="12" PlaceholderText="vps.example.com" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="Cổng SFTP (1–65535)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -583,7 +583,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4">
                                             <TextBlock Text="Đường dẫn gốc" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding SftpBasePath}" FontSize="12" Watermark="/manager-profile" />
+                                            <TextBox Text="{Binding SftpBasePath}" FontSize="12" PlaceholderText="/manager-profile" />
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Text="{Binding SftpPortError}"
@@ -604,7 +604,7 @@
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="Khóa riêng tư (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBox Text="{Binding SftpPrivateKeyPath}" FontSize="12" Watermark="/home/user/.ssh/id_ed25519" />
+                                            <TextBox Text="{Binding SftpPrivateKeyPath}" FontSize="12" PlaceholderText="/home/user/.ssh/id_ed25519" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="Mật khẩu khóa (tùy chọn)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -641,7 +641,7 @@
                                                      VerticalContentAlignment="Center"
                                                      CornerRadius="10"
                                                      FontSize="12"
-                                                     Watermark="Nhập mật khẩu mã hóa mạnh..." />
+                                                     PlaceholderText="Nhập mật khẩu mã hóa mạnh..." />
                                             <TextBlock Text="{Binding CloudEncryptionPassphraseError}"
                                                        IsVisible="{Binding HasCloudEncryptionPassphraseError}"
                                                        Foreground="{DynamicResource DangerBrush}"
@@ -855,7 +855,7 @@
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                         <TextBox Grid.Column="0"
                                                  Text="{Binding UpdateFeedUrl}"
-                                                 Watermark="https://api.github.com/repos/vynhatduy/manager-profile/releases/latest"
+                                                 PlaceholderText="https://api.github.com/repos/vynhatduy/manager-profile/releases/latest"
                                                  MinHeight="36"
                                                  VerticalContentAlignment="Center"
                                                  CornerRadius="10"

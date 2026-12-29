@@ -126,7 +126,7 @@
                              MinHeight="72"
                              VerticalContentAlignment="Top"
                              Padding="12,8"
-                             Watermark="socks5://1.2.3.4:1080:user:pass&#10;http://user:pass@5.6.7.8:8080"
+                             PlaceholderText="socks5://1.2.3.4:1080:user:pass&#10;http://user:pass@5.6.7.8:8080"
                              FontSize="12" />
                     <TextBlock Text="{Binding ImportErrorDetails}"
                                IsVisible="{Binding ImportErrorDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -250,7 +250,7 @@
                                  MinHeight="36"
                                  VerticalContentAlignment="Center"
                                  CornerRadius="10"
-                                 Watermark="https://api.provider.com/rotate?key=..."
+                                 PlaceholderText="https://api.provider.com/rotate?key=..."
                                  FontSize="12" />
                         <Button Grid.Column="2"
                                 Content="Lưu Link đổi IP"
@@ -589,11 +589,11 @@
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                         <TextBox Grid.Column="0"
                                  Text="{Binding VpnNameInput}"
-                                 Watermark="Tên cấu hình (tùy chọn khi nhập hàng loạt)"
+                                 PlaceholderText="Tên cấu hình (tùy chọn khi nhập hàng loạt)"
                                  FontSize="12" />
                         <TextBox Grid.Column="1"
                                  Text="{Binding VpnNotesInput}"
-                                 Watermark="Ghi chú (tùy chọn)"
+                                 PlaceholderText="Ghi chú (tùy chọn)"
                                  FontSize="12" />
                     </Grid>
 
@@ -603,7 +603,7 @@
                              MaxHeight="200"
                              VerticalContentAlignment="Top"
                              Padding="12,8"
-                             Watermark="Dán nội dung WireGuard (.conf) hoặc nhiều dòng liên kết:&#10;vless://uuid@host:443?security=reality&amp;pbk=...&amp;sni=...#Ten-Node&#10;vmess://eyJ...&#10;trojan://pass@host:443?sni=...#Trojan-SG&#10;ss://base64(method:pass)@host:8388#SS-JP"
+                             PlaceholderText="Dán nội dung WireGuard (.conf) hoặc nhiều dòng liên kết:&#10;vless://uuid@host:443?security=reality&amp;pbk=...&amp;sni=...#Ten-Node&#10;vmess://eyJ...&#10;trojan://pass@host:443?sni=...#Trojan-SG&#10;ss://base64(method:pass)@host:8388#SS-JP"
                              FontSize="12" />
 
                     <TextBlock Text="{Binding VpnImportErrorDetails}"
@@ -653,7 +653,7 @@
                     <Grid ColumnDefinitions="1.1*,1.3*,1.4*,1.2*,Auto" ColumnSpacing="8">
                         <TextBox Grid.Column="0"
                                  Text="{Binding NewProviderName}"
-                                 Watermark="Tên (VD: Sub 3X-UI)"
+                                 PlaceholderText="Tên (VD: Sub 3X-UI)"
                                  FontSize="12" />
                         <ComboBox Grid.Column="1"
                                   ItemsSource="{Binding VpnProviderTypeOptions}"
@@ -663,12 +663,12 @@
                         <TextBox Grid.Column="2"
                                  Text="{Binding NewProviderSubscriptionUrl}"
                                  IsEnabled="{Binding IsProviderSubscriptionUrl}"
-                                 Watermark="https://sub.domain/link..."
+                                 PlaceholderText="https://sub.domain/link..."
                                  FontSize="12" />
                         <TextBox Grid.Column="3"
                                  Text="{Binding NewProviderToken}"
                                  PasswordChar="•"
-                                 Watermark="{Binding ProviderTokenLabel}"
+                                 PlaceholderText="{Binding ProviderTokenLabel}"
                                  FontSize="12" />
                         <Button Grid.Column="4"
                                 Content="Thêm"

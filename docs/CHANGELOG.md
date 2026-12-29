@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Avalonia 11.3 → 12.2.2** (DataGrid 12.1.2): nâng đồng bộ toàn bộ gói Avalonia; gỡ `Avalonia.Diagnostics` (Avalonia 12 đã xóa gói này và code không dùng DevTools); `TextBox.Watermark` → `PlaceholderText` (63 chỗ), clipboard extension method và `FocusChangedEventArgs` theo API mới. Build yêu cầu .NET SDK 10 (Roslyn 4.14) — CI/release workflow chuyển `dotnet-version` lên `10.0.x`, target framework vẫn `net8.0`.
+
+
 ### Fixed
 - **`fix/windows-browser-download-detect-loop` (2026-12-28):** Sửa triệt để vòng lặp tải và không tự nhận diện trình duyệt trên **Windows** (áp dụng đồng bộ `storage.cores_dir`, tái sử dụng cache, tự chạy bộ cài, quét Registry `App Paths` và tự khôi phục lõi trong `cores/`):
   1. **Thư mục tải cache tách rời `storage.cores_dir` & tên file tạm/đích không chuẩn:**
