@@ -686,10 +686,11 @@ public sealed class ProfileArchiveService : IProfileArchiveService
     {
         var platformRelative = normalizedEntryPath.Replace('/', Path.DirectorySeparatorChar);
         var combined = Path.GetFullPath(Path.Combine(stagingDir, platformRelative));
+        var fullDestinationDirectory = Path.GetFullPath(stagingDir + Path.DirectorySeparatorChar);
         var rootTrimmed = Path.GetFullPath(stagingDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         if (!string.Equals(combined, rootTrimmed, StringComparison.Ordinal) &&
-            !CorePathSafety.IsPathInsideDirectory(combined, rootTrimmed))
+            !combined.StartsWith(fullDestinationDirectory, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"Archive entry escapes extraction directory (path traversal detected): '{normalizedEntryPath}'.");
         }
