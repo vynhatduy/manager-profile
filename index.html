@@ -276,6 +276,16 @@ html[data-theme="dark"] .step .n{color:#081020}
 .faq .a{padding:0 20px 18px;color:var(--muted);font-size:.95rem}
 .faq .a p{margin:0}
 
+/* Code signing policy */
+.policy-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:28px;box-shadow:var(--shadow);max-width:820px}
+.policy-list{gap:18px}
+.policy-list svg{color:var(--accent-ink)}
+.policy-list a{font-weight:600;overflow-wrap:anywhere}
+.policy-list code{font-family:var(--mono);font-size:.84em;background:var(--surface2);
+  border:1px solid var(--border);border-radius:6px;padding:1px 6px;word-break:break-word}
+@media(max-width:560px){.policy-card{padding:22px 18px}}
+
 /* Footer */
 footer.site{border-top:1px solid var(--border);background:var(--surface);padding:44px 0 calc(36px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .foot-in{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;justify-content:space-between}
@@ -594,6 +604,18 @@ body.view-docs .docs-view{display:block}
       <div class="faq" id="faqList"></div>
     </div>
   </section>
+
+  <!-- Code signing policy -->
+  <section class="block" id="code-signing">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 data-i18n="signTitle"></h2>
+      </div>
+      <div class="policy-card">
+        <ul class="sec-list policy-list" id="signList"></ul>
+      </div>
+    </div>
+  </section>
 </main>
 
 <!-- Docs reader -->
@@ -811,6 +833,13 @@ en: {
     { q:"Can I automate it?", a:"Yes — three ways: the built-in 5-field Cron Scheduler, the Local REST API at http://127.0.0.1:19995 (with Python/Node recipes for Playwright and Puppeteer), and the headless ManagerProfile.Node for Linux VPS deployments." },
     { q:"Do I need Docker to use ManagerProfile?", a:"No. Download the Windows or Linux build above and run it — Docker is only for building and testing from source, where the whole workflow runs in containers so your machine needs nothing but Git and Docker." }
   ],
+  signTitle: "Code Signing Policy",
+  signItems: [
+    { icon:"checkCircle", text:"Release artifacts are <b>built exclusively by GitHub Actions</b> from tagged source in the public repository; locally built binaries are never distributed as official releases." },
+    { icon:"alert", warn:true, text:"Windows artifacts (installer and portable builds) are the <b>only artifacts submitted for code signing</b>. An application to the <a href=\"https://signpath.org\" target=\"_blank\" rel=\"noopener\">SignPath Foundation</a> free open-source code signing program was submitted on <b>2026-12-29</b>; until it is approved, Windows downloads are <b>unsigned</b> and may show an \"unknown publisher\" warning — always verify downloads against <code>SHA256SUMS.txt</code> on the <a href=\"https://github.com/vynhatduy/manager-profile/releases\" target=\"_blank\" rel=\"noopener\">releases page</a>." },
+    { icon:"key", text:"Roles: author, reviewer and approver for signing requests is the sole maintainer, Vy Nhật Duy (<a href=\"https://github.com/vynhatduy\" target=\"_blank\" rel=\"noopener\">@vynhatduy</a>)." },
+    { icon:"shield", text:"Suspected tampered binaries or signing misuse: report privately via <a href=\"https://github.com/vynhatduy/manager-profile/security/advisories/new\" target=\"_blank\" rel=\"noopener\">GitHub Security Advisories</a>." }
+  ],
   footTag: "Antidetect Browser, local-first.",
   footReleases: "Releases",
   footLicense: "© 2026 ManagerProfile · Apache License 2.0 · Open source",
@@ -949,6 +978,13 @@ vi: {
     { q:"Hỗ trợ hệ điều hành nào?", a:"Windows 10/11 x64 và Linux x64 có bản chính thức {version} (setup/portable cho Windows; AppImage/tarball cho Linux). Repo đã có script đóng gói macOS nhưng chưa có bản phát hành tự động cho macOS." },
     { q:"Tôi có tự động hoá được không?", a:"Được — ba cách: bộ lập lịch Cron 5 trường tích hợp sẵn, Local REST API tại http://127.0.0.1:19995 (kèm code mẫu Python/Node cho Playwright, Puppeteer), và ManagerProfile.Node headless cho VPS Linux." },
     { q:"Dùng ManagerProfile có cần Docker không?", a:"Không. Tải bản Windows hoặc Linux ở trên rồi chạy — Docker chỉ dùng khi build và kiểm thử từ mã nguồn, nơi toàn bộ quy trình chạy trong container nên máy của bạn chỉ cần Git và Docker." }
+  ],
+  signTitle: "Chính sách ký số",
+  signItems: [
+    { icon:"checkCircle", text:"Các artifact phát hành được <b>build duy nhất bằng GitHub Actions</b> từ mã nguồn đã gắn tag trong repository công khai; binary build cục bộ không bao giờ được phân phối như bản phát hành chính thức." },
+    { icon:"alert", warn:true, text:"Các artifact Windows (bản cài đặt và bản portable) là <b>những artifact duy nhất được gửi đi ký số</b>. Đơn đăng ký chương trình ký số mã nguồn mở miễn phí của <a href=\"https://signpath.org\" target=\"_blank\" rel=\"noopener\">SignPath Foundation</a> đã được nộp vào ngày <b>2026-12-29</b>; cho tới khi được duyệt, bản tải xuống cho Windows <b>chưa được ký số</b> và có thể hiện cảnh báo \"unknown publisher\" — hãy luôn kiểm chứng file tải xuống với <code>SHA256SUMS.txt</code> trên <a href=\"https://github.com/vynhatduy/manager-profile/releases\" target=\"_blank\" rel=\"noopener\">trang releases</a>." },
+    { icon:"key", text:"Vai trò author, reviewer và approver cho các yêu cầu ký số đều do maintainer duy nhất đảm nhiệm: Vy Nhật Duy (<a href=\"https://github.com/vynhatduy\" target=\"_blank\" rel=\"noopener\">@vynhatduy</a>)." },
+    { icon:"shield", text:"Nếu nghi ngờ binary bị can thiệp hoặc việc ký số bị lạm dụng: hãy báo cáo riêng tư qua <a href=\"https://github.com/vynhatduy/manager-profile/security/advisories/new\" target=\"_blank\" rel=\"noopener\">GitHub Security Advisories</a>." }
   ],
   footTag: "Antidetect Browser, local-first.",
   footReleases: "Bản phát hành",
@@ -1408,7 +1444,7 @@ function fetchLatestRelease(){
     })
     .catch(function(){ /* offline / rate-limited: keep the fallback */ });
 }
-var LANDING_SECTIONS = ["features","download","pillars","how","api","architecture","docs-index","build","faq"];
+var LANDING_SECTIONS = ["features","download","pillars","how","api","architecture","docs-index","build","faq","code-signing"];
 var tocObserver = null;
 
 function store(k, v){ try{ if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
@@ -1495,6 +1531,10 @@ function renderLanding(){
 
   $("#secList").innerHTML = d.secItems.map(function(s){
     return '<li class="' + (s.ok ? "" : "warn") + '">' + (s.ok ? ICONS.checkCircle : ICONS.alert) + "<span>" + s.text + "</span></li>";
+  }).join("");
+
+  $("#signList").innerHTML = d.signItems.map(function(s){
+    return '<li class="' + (s.warn ? "warn" : "") + '">' + ICONS[s.icon] + "<span>" + s.text + "</span></li>";
   }).join("");
 
   $("#faqList").innerHTML = d.faqs.map(function(f, i){
