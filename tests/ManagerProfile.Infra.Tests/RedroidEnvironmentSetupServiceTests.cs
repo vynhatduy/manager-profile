@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Infrastructure.Phones;
 
@@ -82,19 +83,116 @@ public sealed class RedroidEnvironmentSetupServiceTests
         Assert.True(result.Success);
         Assert.True(result.RequiredEnvironmentSetup);
 
-        var pullPercentages = events
-            .Where(e => e.Stage == RedroidSetupStage.PullingImage && e.Percentage.HasValue)
+        var pullEvents = events.Where(e => e.Stage == RedroidSetupStage.PullingImage).ToList();
+        Assert.Contains(pullEvents, e => e.Percentage is null); // initial phase is indeterminate, never static 0%
+
+        var pullPercentages = pullEvents
+            .Where(e => e.Percentage.HasValue)
             .Select(e => e.Percentage!.Value)
             .ToList();
 
         Assert.NotEmpty(pullPercentages);
-        Assert.Equal(0d, pullPercentages.First());
+        Assert.True(pullPercentages.First() > 0d);
         Assert.Equal(100d, pullPercentages.Last());
         for (var i = 1; i < pullPercentages.Count; i++)
         {
             Assert.True(pullPercentages[i] >= pullPercentages[i - 1],
                 $"Expected non-decreasing percentage at index {i}: {pullPercentages[i - 1]} -> {pullPercentages[i]}");
         }
+    }
+
+    [Fact]
+    public async Task EnsureEnvironmentReadyAsync_PrefersDockerApiPullClient_AndFallsBackToIndeterminateCliHeartbeat()
+    {
+        // 1. Prefers IDockerImagePullClient (never invokes `docker pull` CLI).
+        var cliPullCalled = false;
+        var apiRunner = new FakeStreamingCommandRunner((_, args, _, _, _) =>
+        {
+            if (args[0] == "--version") return Ok("Docker version 27.1.1");
+            if (args[0] == "info") return Ok("27.1.1");
+            if (args[0] == "image" && args[1] == "inspect") return Fail("No such image");
+            if (args[0] == "pull")
+            {
+                cliPullCalled = true;
+                return Ok("should-not-run");
+            }
+            return Fail("unexpected");
+        });
+
+        var apiPullClient = new FakeDockerPullClient((img, progress, _) =>
+        {
+            progress?.Report(new RedroidSetupProgress(RedroidSetupStage.PullingImage, 42, 304_087_040, 723_517_440, "Đang tải...", img, 8_808_038));
+            progress?.Report(new RedroidSetupProgress(RedroidSetupStage.PullingImage, 100, 723_517_440, 723_517_440, "Hoàn tất", img));
+            return Task.FromResult(new DockerImagePullResult(true));
+        });
+
+        using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+        var apiEvents = new List<RedroidSetupProgress>();
+        var apiSvc = new RedroidEnvironmentSetupService(
+            apiRunner,
+            http,
+            isLinuxPredicate: () => true,
+            isWindowsPredicate: () => false,
+            binderExistsPredicate: () => true,
+            imagePullClient: apiPullClient);
+
+        var apiRes = await apiSvc.EnsureEnvironmentReadyAsync(new RedroidProviderSettings(), new SyncProgress<RedroidSetupProgress>(apiEvents.Add));
+        Assert.True(apiRes.Success);
+        Assert.False(cliPullCalled);
+        Assert.Contains(apiEvents, e => e.Percentage == 42 && e.DownloadedBytes == 304_087_040 && e.SpeedBytesPerSecond == 8_808_038);
+
+        // 2. When API client signals UsedFallbackNeeded -> falls back to CLI with Percentage = null + elapsed heartbeat.
+        var fallbackCliEvents = new List<RedroidSetupProgress>();
+        var fallbackRunner = new FakeAsyncStreamingCommandRunner(async (_, args, onOut, _, ct) =>
+        {
+            if (args[0] == "--version") return Ok("Docker version 27.1.1");
+            if (args[0] == "info") return Ok("27.1.1");
+            if (args[0] == "image" && args[1] == "inspect") return Fail("No such image");
+            if (args[0] == "pull")
+            {
+                onOut?.Invoke("5c0109100969: Pulling fs layer");
+                await Task.Delay(120, ct);
+                return Ok("pulled");
+            }
+            return Fail("unexpected");
+        });
+
+        var fallbackClient = new FakeDockerPullClient((_, _, _) =>
+            Task.FromResult(new DockerImagePullResult(false, UsedFallbackNeeded: true)));
+
+        var fallbackSvc = new RedroidEnvironmentSetupService(
+            fallbackRunner,
+            http,
+            isLinuxPredicate: () => true,
+            isWindowsPredicate: () => false,
+            binderExistsPredicate: () => true,
+            imagePullClient: fallbackClient,
+            cliPullHeartbeatInterval: TimeSpan.FromMilliseconds(25));
+
+        var fallbackRes = await fallbackSvc.EnsureEnvironmentReadyAsync(
+            new RedroidProviderSettings(),
+            new SyncProgress<RedroidSetupProgress>(fallbackCliEvents.Add));
+
+        Assert.True(fallbackRes.Success);
+        var beforeDone = fallbackCliEvents.Where(e => e.Stage == RedroidSetupStage.PullingImage && e.Percentage != 100).ToList();
+        Assert.NotEmpty(beforeDone);
+        Assert.All(beforeDone, e => Assert.Null(e.Percentage));
+        Assert.Contains(beforeDone, e => e.Message.Contains("đã chạy", StringComparison.OrdinalIgnoreCase) && e.Elapsed.HasValue);
+
+        // 3. Cancel during API pull -> returns WasCancelled = true.
+        var cancelClient = new FakeDockerPullClient((_, _, _) =>
+            Task.FromResult(new DockerImagePullResult(false, WasCancelled: true, Message: "Đã hủy.")));
+        var cancelSvc = new RedroidEnvironmentSetupService(
+            apiRunner,
+            http,
+            isLinuxPredicate: () => true,
+            isWindowsPredicate: () => false,
+            binderExistsPredicate: () => true,
+            imagePullClient: cancelClient);
+
+        var cancelRes = await cancelSvc.EnsureEnvironmentReadyAsync(new RedroidProviderSettings());
+        Assert.False(cancelRes.Success);
+        Assert.True(cancelRes.WasCancelled);
     }
 
     [Fact]
@@ -377,6 +475,38 @@ public sealed class RedroidEnvironmentSetupServiceTests
             TimeSpan? timeout = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(handler(fileName, arguments, onOutputLine, onErrorLine, cancellationToken));
+    }
+
+    private sealed class FakeDockerPullClient(
+        Func<string, IProgress<RedroidSetupProgress>?, CancellationToken, Task<DockerImagePullResult>> handler)
+        : IDockerImagePullClient
+    {
+        public Task<DockerImagePullResult> PullImageAsync(
+            string imageName,
+            IProgress<RedroidSetupProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            handler(imageName, progress, cancellationToken);
+    }
+
+    private sealed class FakeAsyncStreamingCommandRunner(
+        Func<string, IReadOnlyList<string>, Action<string>?, Action<string>?, CancellationToken, Task<ExternalCommandResult>> handler)
+        : IExternalCommandRunner
+    {
+        public Task<ExternalCommandResult> RunAsync(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            TimeSpan? timeout = null,
+            CancellationToken cancellationToken = default) =>
+            handler(fileName, arguments, null, null, cancellationToken);
+
+        public Task<ExternalCommandResult> RunStreamingAsync(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            Action<string>? onOutputLine = null,
+            Action<string>? onErrorLine = null,
+            TimeSpan? timeout = null,
+            CancellationToken cancellationToken = default) =>
+            handler(fileName, arguments, onOutputLine, onErrorLine, cancellationToken);
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler

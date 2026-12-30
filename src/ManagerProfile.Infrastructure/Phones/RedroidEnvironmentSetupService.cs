@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
@@ -15,12 +16,14 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
 
     private static readonly TimeSpan DefaultDaemonPollTimeout = TimeSpan.FromSeconds(40);
     private static readonly TimeSpan DefaultDaemonPollInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan DefaultPullTimeout = TimeSpan.FromMinutes(20);
+    private static readonly TimeSpan DefaultPullTimeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan DefaultInstallTimeout = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan DefaultCliPullHeartbeatInterval = TimeSpan.FromSeconds(1);
 
     private readonly IExternalCommandRunner _commandRunner;
     private readonly HttpClient _httpClient;
     private readonly IProfileStoragePathProvider? _storagePathProvider;
+    private readonly IDockerImagePullClient? _imagePullClient;
     private readonly Func<bool> _isLinux;
     private readonly Func<bool> _isWindows;
     private readonly Func<bool> _binderExists;
@@ -28,6 +31,7 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
     private readonly TimeSpan _daemonPollTimeout;
     private readonly TimeSpan _daemonPollInterval;
+    private readonly TimeSpan _cliPullHeartbeatInterval;
     private readonly string _dockerDesktopExePath;
     private readonly string _linuxGetDockerUrl;
     private readonly string _windowsDockerDesktopUrl;
@@ -49,7 +53,9 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
         string? linuxGetDockerUrl = null,
         string? windowsDockerDesktopUrl = null,
         string? currentUserName = null,
-        string? cacheDirectoryOverride = null)
+        string? cacheDirectoryOverride = null,
+        IDockerImagePullClient? imagePullClient = null,
+        TimeSpan? cliPullHeartbeatInterval = null)
     {
         ArgumentNullException.ThrowIfNull(commandRunner);
         ArgumentNullException.ThrowIfNull(httpClient);
@@ -57,6 +63,7 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
         _commandRunner = commandRunner;
         _httpClient = httpClient;
         _storagePathProvider = storagePathProvider;
+        _imagePullClient = imagePullClient;
         _isLinux = isLinuxPredicate ?? OperatingSystem.IsLinux;
         _isWindows = isWindowsPredicate ?? OperatingSystem.IsWindows;
         _binderExists = binderExistsPredicate ?? RedroidDockerPhoneProvider.DefaultBinderExists;
@@ -64,6 +71,7 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
         _delayAsync = delayAsync ?? Task.Delay;
         _daemonPollTimeout = daemonPollTimeout ?? DefaultDaemonPollTimeout;
         _daemonPollInterval = daemonPollInterval ?? DefaultDaemonPollInterval;
+        _cliPullHeartbeatInterval = cliPullHeartbeatInterval ?? DefaultCliPullHeartbeatInterval;
         _dockerDesktopExePath = !string.IsNullOrWhiteSpace(dockerDesktopExePath)
             ? dockerDesktopExePath
             : ResolveDefaultDockerDesktopExePath();
@@ -722,18 +730,99 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
         IProgress<RedroidSetupProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var parser = new DockerPullProgressParser();
         progress?.Report(new RedroidSetupProgress(
             RedroidSetupStage.PullingImage,
-            0,
-            0,
-            null,
-            "Đang tải hệ điều hành Android...",
-            settings.ImageName));
+            Percentage: null,
+            DownloadedBytes: null,
+            TotalBytes: null,
+            Message: "Đang kết nối Docker để tải hệ điều hành Android...",
+            Detail: settings.ImageName));
+
+        // 1. Prefer Docker Engine API NDJSON streaming for exact byte-level progress & speed.
+        if (_imagePullClient is not null)
+        {
+            var apiResult = await _imagePullClient
+                .PullImageAsync(settings.ImageName, progress, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (apiResult.Success)
+            {
+                return new RedroidSetupResult(
+                    Success: true,
+                    RequiredEnvironmentSetup: true,
+                    Message: FirstNonEmpty(apiResult.Message, $"Đã tải xong image Android '{settings.ImageName}'."));
+            }
+
+            if (apiResult.WasCancelled)
+            {
+                return new RedroidSetupResult(
+                    Success: false,
+                    WasCancelled: true,
+                    RequiredEnvironmentSetup: true,
+                    Message: "Đã hủy tải hệ điều hành Android.");
+            }
+
+            if (!apiResult.UsedFallbackNeeded)
+            {
+                return new RedroidSetupResult(
+                    Success: false,
+                    RequiredEnvironmentSetup: true,
+                    Message: FirstNonEmpty(apiResult.Message, $"Không thể tải image Android '{settings.ImageName}'."),
+                    Detail: apiResult.ErrorDetail);
+            }
+
+            progress?.Report(new RedroidSetupProgress(
+                RedroidSetupStage.PullingImage,
+                Percentage: null,
+                DownloadedBytes: null,
+                TotalBytes: null,
+                Message: "Chuyển sang chế độ tải dự phòng qua Docker CLI...",
+                Detail: settings.ImageName));
+        }
+
+        // 2. Fallback: Docker CLI (non-TTY often omits byte lines, so keep Percentage = null
+        //    and run a live elapsed timer heartbeat instead of freezing at 0%).
+        var parser = new DockerPullProgressParser();
+        var stopwatch = Stopwatch.StartNew();
+        var stateLock = new object();
+        var receivedRealByteProgress = false;
+        var lastLayerDetail = settings.ImageName;
+
+        using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var heartbeatTask = RunCliPullHeartbeatAsync(
+            stopwatch,
+            () =>
+            {
+                lock (stateLock)
+                {
+                    return (receivedRealByteProgress, lastLayerDetail);
+                }
+            },
+            progress,
+            heartbeatCts.Token);
 
         void HandleLine(string line)
         {
-            if (parser.TryParseLine(line, out var snap))
+            if (!parser.TryParseLine(line, out var snap))
+            {
+                return;
+            }
+
+            var hasRealProgress = snap.TotalBytes > 0 || snap.CompletedLayers > 0;
+            lock (stateLock)
+            {
+                if (!string.IsNullOrWhiteSpace(snap.Detail))
+                {
+                    lastLayerDetail = snap.Detail;
+                }
+
+                if (hasRealProgress)
+                {
+                    receivedRealByteProgress = true;
+                }
+            }
+
+            if (hasRealProgress)
             {
                 progress?.Report(new RedroidSetupProgress(
                     RedroidSetupStage.PullingImage,
@@ -741,17 +830,45 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
                     snap.DownloadedBytes > 0 ? snap.DownloadedBytes : null,
                     snap.TotalBytes > 0 ? snap.TotalBytes : null,
                     snap.Message,
-                    snap.Detail));
+                    snap.Detail,
+                    Elapsed: stopwatch.Elapsed));
+            }
+            else
+            {
+                var elapsed = stopwatch.Elapsed;
+                progress?.Report(new RedroidSetupProgress(
+                    RedroidSetupStage.PullingImage,
+                    Percentage: null,
+                    DownloadedBytes: null,
+                    TotalBytes: null,
+                    Message: FormatCliFallbackMessage(elapsed),
+                    Detail: snap.Detail,
+                    Elapsed: elapsed));
             }
         }
 
-        var pullRes = await _commandRunner.RunStreamingAsync(
-            settings.DockerBinary,
-            ["pull", settings.ImageName],
-            onOutputLine: HandleLine,
-            onErrorLine: HandleLine,
-            timeout: DefaultPullTimeout,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        ExternalCommandResult pullRes;
+        try
+        {
+            pullRes = await _commandRunner.RunStreamingAsync(
+                settings.DockerBinary,
+                ["pull", settings.ImageName],
+                onOutputLine: HandleLine,
+                onErrorLine: HandleLine,
+                timeout: DefaultPullTimeout,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            heartbeatCts.Cancel();
+            try
+            {
+                await heartbeatTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
 
         if (!pullRes.IsSuccess)
         {
@@ -769,10 +886,59 @@ public sealed partial class RedroidEnvironmentSetupService : IRedroidEnvironment
             finalSnap.TotalBytes > 0 ? finalSnap.TotalBytes : null,
             finalSnap.TotalBytes > 0 ? finalSnap.TotalBytes : null,
             $"Đã tải xong image Android '{settings.ImageName}'.",
-            finalSnap.Detail));
+            finalSnap.Detail,
+            Elapsed: stopwatch.Elapsed));
 
         return new RedroidSetupResult(Success: true, RequiredEnvironmentSetup: true);
     }
+
+    private async Task RunCliPullHeartbeatAsync(
+        Stopwatch stopwatch,
+        Func<(bool HasRealProgress, string LastDetail)> stateReader,
+        IProgress<RedroidSetupProgress>? progress,
+        CancellationToken heartbeatToken)
+    {
+        if (progress is null || _cliPullHeartbeatInterval <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        while (!heartbeatToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(_cliPullHeartbeatInterval, heartbeatToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            var (hasRealProgress, detail) = stateReader();
+            if (hasRealProgress)
+            {
+                break;
+            }
+
+            var elapsed = stopwatch.Elapsed;
+            progress.Report(new RedroidSetupProgress(
+                RedroidSetupStage.PullingImage,
+                Percentage: null,
+                DownloadedBytes: null,
+                TotalBytes: null,
+                Message: FormatCliFallbackMessage(elapsed),
+                Detail: detail,
+                Elapsed: elapsed));
+        }
+    }
+
+    private static string FormatCliFallbackMessage(TimeSpan elapsed) =>
+        $"Đang tải hệ điều hành Android... (đã chạy {FormatElapsed(elapsed)} — tốc độ phụ thuộc kết nối mạng)";
+
+    private static string FormatElapsed(TimeSpan elapsed) =>
+        elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+            : $"{elapsed.Minutes:00}:{elapsed.Seconds:00}";
 
     private async Task DownloadFileWithProgressAsync(
         string url,
