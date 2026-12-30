@@ -665,6 +665,18 @@ public sealed class PhoneManagerService : IPhoneManagerService
                 await SafeStopTunnelAsync(vpnSession.TunnelId).ConfigureAwait(false);
             }
 
+            if (phone.Status is PhoneStatus.Running or PhoneStatus.Booting or PhoneStatus.Rebooting)
+            {
+                phone.Status = PhoneStatus.Stopped;
+                try
+                {
+                    await _phoneRepository.UpdateAsync(phone, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
             throw;
         }
 
@@ -858,10 +870,16 @@ public sealed class PhoneManagerService : IPhoneManagerService
 
         if (_scrcpyLauncher is not null)
         {
-            await _scrcpyLauncher.CloseAsync(id, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _scrcpyLauncher.CloseAsync(id, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
         }
 
-        bool stopped;
+        var stopped = false;
         try
         {
             var (_, provider) = await ResolveProviderAsync(phone, cancellationToken).ConfigureAwait(false);
@@ -871,12 +889,18 @@ public sealed class PhoneManagerService : IPhoneManagerService
         {
             await StopPhoneVpnTunnelAsync(id).ConfigureAwait(false);
             _activeSessions.TryRemove(id, out _);
-        }
 
-        if (phone.Status != PhoneStatus.Stopped)
-        {
-            phone.Status = PhoneStatus.Stopped;
-            await _phoneRepository.UpdateAsync(phone, cancellationToken).ConfigureAwait(false);
+            if (phone.Status != PhoneStatus.Stopped)
+            {
+                phone.Status = PhoneStatus.Stopped;
+                try
+                {
+                    await _phoneRepository.UpdateAsync(phone, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
         }
 
         return stopped;

@@ -3,8 +3,10 @@ using System.IO.Compression;
 using System.Text;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
+using ManagerProfile.Core.Interfaces;
 using ManagerProfile.Core.Models;
 using ManagerProfile.Core.Phones;
+using ManagerProfile.Core.Security;
 using ManagerProfile.Infrastructure.Data;
 using ManagerProfile.Infrastructure.Data.Migrations;
 using ManagerProfile.Infrastructure.Data.Repositories;
@@ -490,6 +492,173 @@ public sealed class RedroidDockerPhoneProviderTests
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task StopAndReopen_CleansContainerAdbVpn_PreservesData_AndRecoversFromStopFailureAndStaleRuntime()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ManagerProfileTests", $"redroid-reopen-{Guid.NewGuid():N}");
+        var dbPath = Path.Combine(tempRoot, "reopen.db");
+        Directory.CreateDirectory(tempRoot);
+        var factory = new SqliteConnectionFactory(new SqliteOptions(dbPath));
+        try
+        {
+            await new DatabaseMigrator(factory).InitializeAsync();
+            var protector = new AesGcmSecretProtector(Path.Combine(tempRoot, ".key"));
+            var vpnRepo = new SqliteVpnProfileRepository(factory, protector);
+            var proxyRepo = new SqliteProxyRepository(factory, protector);
+            var groupRepo = new SqliteGroupRepository(factory);
+            var tagRepo = new SqliteTagRepository(factory);
+            var providerRepo = new SqlitePhoneProviderRepository(factory);
+            var phoneRepo = new SqlitePhoneProfileRepository(factory);
+            var pathProvider = new ProfileStoragePathProvider(Path.Combine(tempRoot, "profiles"));
+
+            var vpn = await vpnRepo.CreateAsync(new VpnProfile
+            {
+                Name = "Test VPN",
+                Protocol = VpnProtocolType.WireGuard,
+                RawConfigOrUri = "[Interface]\nPrivateKey=AAAA\nAddress=10.0.0.2/32\n[Peer]\nPublicKey=BBBB\nEndpoint=1.2.3.4:51820",
+                ServerAddress = "1.2.3.4",
+                ServerPort = 51820,
+                CountryCode = "US",
+                Status = VpnStatus.Live,
+            });
+
+            var commands = new List<string>();
+            var throwOnStop = false;
+            var inspectAlive = "true";
+            var runner = new FakeCommandRunner((file, args) =>
+            {
+                commands.Add($"{file} {string.Join(' ', args)}");
+                if (file == "docker" && args[0] == "stop" && throwOnStop)
+                    throw new InvalidOperationException("docker daemon stopped unexpectedly");
+                if (file == "docker" && args[0] == "inspect" && args.Contains("{{.State.Running}}"))
+                    return OkText(inspectAlive);
+                if (file == "docker" && args[0] == "exec" && args.Contains("sys.boot_completed"))
+                    return OkText("1");
+                return OkText("ok");
+            });
+
+            var tunnelStops = 0;
+            var tunnelStarts = 0;
+            var tunnel = new SimpleTunnelManager(
+                onStart: () => ++tunnelStarts,
+                onStop: () => ++tunnelStops);
+
+            var provider = new RedroidDockerPhoneProvider(
+                pathProvider,
+                runner,
+                providerRepo,
+                isLinuxPredicate: () => true,
+                binderExistsPredicate: () => true,
+                isPortAvailablePredicate: _ => true,
+                bootPollInterval: TimeSpan.FromMilliseconds(1));
+
+            var manager = new PhoneManagerService(
+                providerRepo,
+                phoneRepo,
+                proxyRepo,
+                groupRepo,
+                tagRepo,
+                pathProvider,
+                new MobileDeviceSpecGenerator(),
+                [provider],
+                vpnProfileRepository: vpnRepo,
+                vpnTunnelManager: tunnel,
+                dockerBridgeAddressResolver: () => "172.17.0.1");
+
+            var phone = await manager.CreateAsync(new CreatePhoneProfileRequest
+            {
+                Name = "Reopen Test",
+                OsType = PhoneOsType.Android,
+                ProviderId = BuiltInPhoneProviders.RedroidDockerId,
+                NetworkMode = ProfileNetworkMode.Vpn,
+                VpnProfileId = vpn.Id,
+            });
+
+            // Marker file in /data must survive Stop -> Start.
+            var androidDataDir = Path.Combine(phone.DataDirectory, "data");
+            Directory.CreateDirectory(androidDataDir);
+            var markerFile = Path.Combine(androidDataDir, "persist.txt");
+            await File.WriteAllTextAsync(markerFile, "keep-me");
+
+            // 1st Start
+            var s1 = await manager.StartAsync(phone.Id);
+            Assert.Equal(PhoneStatus.Running, s1.Status);
+            Assert.Equal(1, tunnelStarts);
+            Assert.Equal(0, tunnelStops);
+
+            // 1st Stop (even with docker stop throwing!) must still clean up rm -f, adb disconnect, VPN tunnel, port, and DB status.
+            throwOnStop = true;
+            commands.Clear();
+            var stopped = await manager.StopAsync(phone.Id);
+            Assert.True(stopped);
+            Assert.Contains(commands, c => c.StartsWith("docker stop -t 5 mp-redroid-", StringComparison.Ordinal));
+            Assert.Contains(commands, c => c.StartsWith("docker rm -f mp-redroid-", StringComparison.Ordinal));
+            Assert.Contains(commands, c => c == "adb disconnect 127.0.0.1:15555");
+            Assert.Equal(1, tunnelStops);
+            Assert.Null(manager.GetSession(phone.Id));
+            Assert.Equal(PhoneStatus.Stopped, (await phoneRepo.GetByIdAsync(phone.Id))!.Status);
+            Assert.True(File.Exists(markerFile));
+
+            // 2nd Start re-cleans orphan, reuses freed port 15555, restarts VPN tunnel, and succeeds!
+            throwOnStop = false;
+            commands.Clear();
+            var s2 = await manager.StartAsync(phone.Id);
+            Assert.Equal(PhoneStatus.Running, s2.Status);
+            Assert.Equal("adb://127.0.0.1:15555", s2.ControlEndpoint);
+            Assert.Equal(2, tunnelStarts);
+            Assert.Contains(commands, c => c.StartsWith("docker rm -f mp-redroid-", StringComparison.Ordinal));
+            Assert.Contains(commands, c => c.StartsWith("docker run -d", StringComparison.Ordinal));
+
+            // Simulate container dying externally (stale cached runtime): provider StartAsync detects State.Running == false and re-boots cleanly.
+            inspectAlive = "false";
+            commands.Clear();
+            var s3 = await provider.StartAsync(phone, new PhoneStartRequest());
+            Assert.Equal(PhoneStatus.Running, s3.Status);
+            Assert.Contains(commands, c => c.Contains("inspect -f {{.State.Running}}", StringComparison.Ordinal));
+            Assert.Contains(commands, c => c.StartsWith("docker run -d", StringComparison.Ordinal));
+        }
+        finally
+        {
+            factory.ClearPools();
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private sealed class SimpleTunnelManager(Func<int> onStart, Func<int> onStop) : IVpnTunnelManager
+    {
+        private readonly Dictionary<Guid, VpnTunnelSession> _sessions = [];
+
+        public IReadOnlyList<VpnTunnelSession> ActiveTunnels => _sessions.Values.ToArray();
+
+        public VpnTunnelSession? GetTunnel(Guid tunnelId) =>
+            _sessions.TryGetValue(tunnelId, out var session) ? session : null;
+
+        public Task<VpnTunnelSession> StartTunnelAsync(VpnProfile profile, string listenAddress, CancellationToken cancellationToken = default)
+        {
+            onStart();
+            var session = new VpnTunnelSession(Guid.NewGuid(), profile.Id, 19555, 4321, "/tmp/fake-reopen-sb.json", DateTimeOffset.UtcNow, listenAddress);
+            _sessions[session.TunnelId] = session;
+            return Task.FromResult(session);
+        }
+
+        public Task<VpnTunnelSession> StartTunnelAsync(VpnProfile profile, CancellationToken cancellationToken = default) =>
+            StartTunnelAsync(profile, "127.0.0.1", cancellationToken);
+
+        public Task<bool> StopTunnelAsync(Guid tunnelId, CancellationToken cancellationToken = default)
+        {
+            onStop();
+            return Task.FromResult(_sessions.Remove(tunnelId));
+        }
+
+        public Task StopAllAsync(CancellationToken cancellationToken = default)
+        {
+            _sessions.Clear();
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private static ExternalCommandResult OkText(string text) =>

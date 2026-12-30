@@ -85,6 +85,10 @@ public sealed partial class PhoneRowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRunning))]
     [NotifyPropertyChangedFor(nameof(IsStopped))]
+    [NotifyPropertyChangedFor(nameof(IsTransitioning))]
+    [NotifyPropertyChangedFor(nameof(CanStart))]
+    [NotifyPropertyChangedFor(nameof(CanStop))]
+    [NotifyPropertyChangedFor(nameof(CanStartOrStop))]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
     [NotifyPropertyChangedFor(nameof(PrimaryActionIconPath))]
@@ -94,23 +98,47 @@ public sealed partial class PhoneRowViewModel : ObservableObject
     private string _telemetrySummary = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTransitioning))]
+    [NotifyPropertyChangedFor(nameof(CanStart))]
+    [NotifyPropertyChangedFor(nameof(CanStop))]
+    [NotifyPropertyChangedFor(nameof(CanStartOrStop))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
     private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTransitioning))]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
+    private bool _isStopping;
 
     [ObservableProperty]
     private bool _hasPendingBootstrapApps;
 
     public bool IsRunning => Status == PhoneStatus.Running;
     public bool IsStopped => Status == PhoneStatus.Stopped;
-    public string StatusText => Status switch
-    {
-        PhoneStatus.Running => "Đang chạy",
-        PhoneStatus.Booting => "Đang khởi động",
-        PhoneStatus.Rebooting => "Đang khởi động lại",
-        PhoneStatus.Error => "Lỗi",
-        _ => "Đã dừng",
-    };
+    public bool IsTransitioning => IsBusy || IsStopping || Status is PhoneStatus.Booting or PhoneStatus.Rebooting;
+    public bool CanStart => !IsBusy && Status is PhoneStatus.Stopped or PhoneStatus.Error;
+    public bool CanStop => !IsBusy && Status == PhoneStatus.Running;
+    public bool CanStartOrStop => CanStart || CanStop;
 
-    public string PrimaryActionLabel => IsRunning ? "Dừng" : "Mở";
+    public string StatusText => IsStopping
+        ? "Đang dừng..."
+        : Status switch
+        {
+            PhoneStatus.Running => "Đang chạy",
+            PhoneStatus.Booting => "Đang khởi động",
+            PhoneStatus.Rebooting => "Đang khởi động lại",
+            PhoneStatus.Error => "Lỗi",
+            _ => "Đã dừng",
+        };
+
+    public string PrimaryActionLabel => IsStopping
+        ? "Đang dừng..."
+        : IsRunning
+            ? "Dừng"
+            : IsTransitioning
+                ? "Đang mở..."
+                : "Mở";
     public string PrimaryActionIconPath => IsRunning ? AppIconCatalog.Stop : AppIconCatalog.Play;
 
     public void ApplyTelemetry(PhoneTelemetry? telemetry)

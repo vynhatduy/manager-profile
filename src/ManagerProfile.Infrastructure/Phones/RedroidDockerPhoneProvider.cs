@@ -67,6 +67,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
     public PhoneOsSupport SupportedOs => PhoneOsSupport.Android;
     public PhoneProviderCapabilities Capabilities => PhoneProviderCapabilities.ForProviderType(PhoneProviderType.RedroidDocker);
 
+    public event EventHandler<(Guid PhoneId, RedroidSetupStage Stage, string Message)>? SetupStageChanged;
+
     public static string GetContainerName(Guid phoneId) => $"mp-redroid-{phoneId:N}"[..19];
 
     public async Task<PhoneProviderTestResult> TestConnectionAsync(
@@ -164,13 +166,32 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_runtimes.TryGetValue(phone.Id, out var active) && active.Status == PhoneStatus.Running)
-            {
-                return active.ToSession();
-            }
-
             var settings = await LoadSettingsAsync(phone.ProviderId, cancellationToken).ConfigureAwait(false);
             var containerName = GetContainerName(phone.Id);
+            if (_runtimes.TryGetValue(phone.Id, out var active) && active.Status == PhoneStatus.Running)
+            {
+                var aliveRes = await _commandRunner.RunAsync(
+                    active.DockerBinary,
+                    ["inspect", "-f", "{{.State.Running}}", active.ContainerName],
+                    TimeSpan.FromSeconds(5),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (aliveRes.IsSuccess &&
+                    string.Equals(aliveRes.StandardOutputText.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    return active.ToSession();
+                }
+
+                // Stale cached runtime (container died or docker daemon restarted): clean up cleanly before re-booting.
+                await active.DisposeProxySessionAsync().ConfigureAwait(false);
+                ReleasePort(active.AdbPort);
+                active.Status = PhoneStatus.Stopped;
+                active.ControlEndpoint = string.Empty;
+                active.ProxyLocalPort = null;
+                active.NetworkMode = ProfileNetworkMode.Direct;
+                active.VpnNetworkLabel = null;
+                active.StartedAtUtc = null;
+            }
             var dataDir = ResolveAndroidDataDirectory(phone);
             Directory.CreateDirectory(dataDir);
 
@@ -214,6 +235,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             runtime.Status = PhoneStatus.Booting;
             runtime.AddEvent("Lifecycle", $"Đang khởi động container {containerName} ({settings.ImageName}) tại cổng {adbPort}...");
             _runtimes[phone.Id] = runtime;
+            RaiseSetupStage(phone.Id, RedroidSetupStage.StartingContainer, $"Đang khởi chạy container {containerName}...");
 
             var useSimulatedSim = request?.UseSimulatedSim ?? phone.UseSimulatedSim;
             var runArgs = BuildDockerRunArguments(
@@ -242,6 +264,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
 
             try
             {
+                RaiseSetupStage(phone.Id, RedroidSetupStage.WaitingForBoot, "Đang chờ hệ điều hành Android khởi động xong...");
                 await WaitForBootCompletedAsync(runtime, TimeSpan.FromSeconds(settings.BootTimeoutSeconds), cancellationToken)
                     .ConfigureAwait(false);
 
@@ -266,6 +289,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                 runtime.ControlEndpoint = $"adb://127.0.0.1:{adbPort}";
                 runtime.Status = PhoneStatus.Running;
                 runtime.AddEvent("Lifecycle", $"Android đã boot xong tại {runtime.ControlEndpoint}.");
+                RaiseSetupStage(phone.Id, RedroidSetupStage.Ready, "Android đã sẵn sàng.");
                 return runtime.ToSession();
             }
             catch
@@ -286,32 +310,104 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_scrcpyLauncher is not null)
+            {
+                try
+                {
+                    await _scrcpyLauncher.CloseAsync(phoneId, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
             if (!_runtimes.TryGetValue(phoneId, out var runtime))
             {
+                var settings = await LoadSettingsAsync(BuiltInPhoneProviders.RedroidDockerId, CancellationToken.None).ConfigureAwait(false);
+                var orphanName = GetContainerName(phoneId);
+                try
+                {
+                    var inspectRes = await _commandRunner.RunAsync(
+                        settings.DockerBinary,
+                        ["inspect", orphanName],
+                        TimeSpan.FromSeconds(5),
+                        CancellationToken.None).ConfigureAwait(false);
+                    if (inspectRes.IsSuccess)
+                    {
+                        await _commandRunner.RunAsync(
+                            settings.DockerBinary,
+                            ["stop", "-t", "5", orphanName],
+                            TimeSpan.FromSeconds(15),
+                            CancellationToken.None).ConfigureAwait(false);
+                        await _commandRunner.RunAsync(
+                            settings.DockerBinary,
+                            ["rm", "-f", orphanName],
+                            TimeSpan.FromSeconds(15),
+                            CancellationToken.None).ConfigureAwait(false);
+                        return true;
+                    }
+                }
+                catch
+                {
+                }
+
                 return false;
             }
 
-            await _commandRunner.RunAsync(
-                runtime.DockerBinary,
-                ["stop", "-t", "5", runtime.ContainerName],
-                TimeSpan.FromSeconds(15),
-                cancellationToken).ConfigureAwait(false);
+            try
+            {
+                try
+                {
+                    await _commandRunner.RunAsync(
+                        runtime.DockerBinary,
+                        ["stop", "-t", "5", runtime.ContainerName],
+                        TimeSpan.FromSeconds(15),
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Best-effort stop; proceed to forced removal and resource cleanup.
+                }
 
-            await _commandRunner.RunAsync(
-                runtime.DockerBinary,
-                ["rm", "-f", runtime.ContainerName],
-                TimeSpan.FromSeconds(15),
-                cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await _commandRunner.RunAsync(
+                        runtime.DockerBinary,
+                        ["rm", "-f", runtime.ContainerName],
+                        TimeSpan.FromSeconds(15),
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Best-effort force remove; container may already be absent or daemon stopped.
+                }
 
-            await runtime.DisposeProxySessionAsync().ConfigureAwait(false);
-            ReleasePort(runtime.AdbPort);
-            runtime.Status = PhoneStatus.Stopped;
-            runtime.ControlEndpoint = string.Empty;
-            runtime.ProxyLocalPort = null;
-            runtime.NetworkMode = ProfileNetworkMode.Direct;
-            runtime.VpnNetworkLabel = null;
-            runtime.StartedAtUtc = null;
-            runtime.AddEvent("Lifecycle", $"Đã dừng container {runtime.ContainerName} (giữ nguyên dữ liệu /data).");
+                try
+                {
+                    await _commandRunner.RunAsync(
+                        ScrcpyLauncher.DefaultAdbBinary,
+                        ["disconnect", $"127.0.0.1:{runtime.AdbPort}"],
+                        TimeSpan.FromSeconds(5),
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // adb may not be installed or endpoint already disconnected.
+                }
+            }
+            finally
+            {
+                await runtime.DisposeProxySessionAsync().ConfigureAwait(false);
+                ReleasePort(runtime.AdbPort);
+                runtime.Status = PhoneStatus.Stopped;
+                runtime.ControlEndpoint = string.Empty;
+                runtime.ProxyLocalPort = null;
+                runtime.NetworkMode = ProfileNetworkMode.Direct;
+                runtime.VpnNetworkLabel = null;
+                runtime.StartedAtUtc = null;
+                runtime.AddEvent("Lifecycle", $"Đã dừng container {runtime.ContainerName} (giữ nguyên dữ liệu /data).");
+            }
+
             return true;
         }
         finally
@@ -1480,8 +1576,19 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         return false;
     }
 
-    private static bool DefaultBinderExists() =>
+    internal static bool DefaultBinderExists() =>
         IsBinderSupportedInKernel(File.Exists, Directory.Exists, File.ReadAllText);
+
+    private void RaiseSetupStage(Guid phoneId, RedroidSetupStage stage, string message)
+    {
+        try
+        {
+            SetupStageChanged?.Invoke(this, (phoneId, stage, message));
+        }
+        catch
+        {
+        }
+    }
 
     private static bool DefaultDriExists() => Directory.Exists("/dev/dri");
 

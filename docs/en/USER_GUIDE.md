@@ -241,6 +241,8 @@ Click **Create Phone (`Tạo Phone`)**:
 
 > **Non-fatal Bootstrap Failures:** If an app fails to install on first boot, the phone still reaches **Running (`Đang chạy`)**. A prominent warning banner appears above the table with Vietnamese error details and a **Retry pending apps (`Thử cài lại app chưa xong`)** button.
 
+> **Automatic Environment Setup for `Android Docker (Redroid)`:** Clicking **`▶ Mở`** for the first time (or when the Docker daemon is stopped, Linux `binder` module is missing, or the Redroid image has not been pulled yet) automatically opens a 4-step progress dialog (`1. Kiểm tra Docker` → `2. Thiết lập môi trường` → `3. Tải hệ điều hành Android` → `4. Khởi chạy máy`) with live `%` and byte metrics, a safe **Cancel (`Hủy`)** button, and a **Retry (`Thử lại`)** button if privilege elevation (`pkexec` / UAC) is declined or a relogin is required for the `docker` group. When Docker and the image are already ready, the phone boots immediately without showing the modal. Each row's **`▶ Mở`** button operates independently and always stays clickable while **Stopped** or in **Error**.
+
 ### 3.3 Screen Control (`VirtualPhoneScreenWindow` & `Scrcpy`)
 
 Once a device is **Running (`Đang chạy`)**:

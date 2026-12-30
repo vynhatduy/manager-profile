@@ -265,7 +265,11 @@ public partial class App : Application
                 warpProvisioner: services.CloudflareWarpProvisioner,
                 vpnChecker: services.VpnChecker,
                 onVpnVaultChanged: () => proxiesVm is not null ? proxiesVm.LoadVpnsAsync() : Task.CompletedTask,
-                navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab());
+                navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab(),
+                redroidEnvironmentService: services.RedroidEnvironmentService);
+
+            services.RedroidProvider.SetupStageChanged += (_, args) =>
+                cloudPhonesVm.ReportSetupStage(args.PhoneId, args.Stage, args.Message);
 
             cloudPhonesVm.ScreenRequested += (_, phone) =>
                 Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));

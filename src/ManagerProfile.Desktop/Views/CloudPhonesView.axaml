@@ -421,6 +421,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="2,0">
                                             <Button Classes="open-btn"
                                                     Classes.running="{Binding IsRunning}"
+                                                    IsEnabled="{Binding CanStartOrStop}"
                                                     Padding="9,4"
                                                     Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).StartOrStopPhoneCommand}"
                                                     CommandParameter="{Binding}">
@@ -771,5 +772,8 @@
 
         <!-- Right Slide-over Editor Drawer -->
         <views:PhoneEditorDrawer DataContext="{Binding Editor}" ZIndex="30" />
+
+        <!-- Android Environment Setup & Image Pull Progress Dialog -->
+        <views:PhoneSetupProgressDialog DataContext="{Binding SetupProgress}" ZIndex="50" />
     </Grid>
 </UserControl>
