@@ -13,6 +13,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     private readonly IPhoneManagerService _phoneManager;
     private readonly IPhoneProviderRepository? _providerRepository;
     private readonly IScrcpyLauncher? _scrcpyLauncher;
+    private readonly IRedroidEnvironmentService? _redroidEnvironmentService;
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
     private readonly IProxyRepository _proxyRepository;
@@ -42,7 +43,8 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         ICloudflareWarpProvisioner? warpProvisioner = null,
         IVpnCheckerService? vpnChecker = null,
         Func<Task>? onVpnVaultChanged = null,
-        Action? navigateToVpnVaultAction = null)
+        Action? navigateToVpnVaultAction = null,
+        IRedroidEnvironmentService? redroidEnvironmentService = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -53,6 +55,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         _phoneManager = phoneManager;
         _providerRepository = providerRepository;
         _scrcpyLauncher = scrcpyLauncher;
+        _redroidEnvironmentService = redroidEnvironmentService;
         _proxyRepository = proxyRepository;
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
@@ -102,6 +105,16 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     public event EventHandler<Guid>? PhoneStopped;
 
     public PhoneEditorViewModel Editor { get; }
+    public PhoneSetupProgressViewModel SetupProgress { get; } = new();
+
+    public void ReportSetupStage(Guid phoneId, RedroidSetupStage stage, string message) =>
+        _dispatchToUi(() =>
+        {
+            if (SetupProgress.IsOpen && SetupProgress.ActivePhoneId == phoneId)
+            {
+                SetupProgress.Report(new RedroidSetupProgress(stage, null, null, null, message));
+            }
+        });
 
     public ObservableCollection<PhoneRowViewModel> PagedRows { get; } = [];
     public ObservableCollection<PhoneProviderItemViewModel> Providers { get; } = [];
@@ -295,7 +308,10 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
                     networkBadge,
                     networkDetail);
                 var session = _phoneManager.GetSession(phone.Id);
-                row.Status = session?.Status ?? phone.Status;
+                row.Status = session?.Status ??
+                    (phone.Status is PhoneStatus.Running or PhoneStatus.Booting or PhoneStatus.Rebooting
+                        ? PhoneStatus.Stopped
+                        : phone.Status);
                 if (row.IsRunning)
                 {
                     try
@@ -407,10 +423,10 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task StartOrStopPhoneAsync(PhoneRowViewModel? row)
     {
-        if (row is null) return;
+        if (row is null || row.IsBusy) return;
         if (row.IsRunning)
         {
             await StopPhoneAsync(row).ConfigureAwait(false);
@@ -421,19 +437,117 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task StartPhoneAsync(PhoneRowViewModel? row)
     {
-        if (row is null || row.IsBusy) return;
-        _dispatchToUi(() => row.IsBusy = true);
+        if (row is null || row.IsBusy || row.Status is PhoneStatus.Booting or PhoneStatus.Rebooting) return;
+
+        using var cts = new CancellationTokenSource();
+        var openedSetupDialog = false;
+        var closeSetupOnExit = false;
+
+        _dispatchToUi(() =>
+        {
+            row.IsStopping = false;
+            row.IsBusy = true;
+            row.Status = PhoneStatus.Booting;
+        });
+
         try
         {
-            var session = await _phoneManager.StartAsync(row.Id).ConfigureAwait(false);
-            var tel = await _phoneManager.GetTelemetryAsync(row.Id).ConfigureAwait(false);
+            var isRedroid = IsRedroidRow(row);
+            if (isRedroid && _redroidEnvironmentService is not null)
+            {
+                var settings = GetCurrentRedroidSettings();
+                var needsSetup = await _redroidEnvironmentService
+                    .NeedsInteractiveSetupAsync(settings, cts.Token)
+                    .ConfigureAwait(false);
+
+                if (needsSetup)
+                {
+                    openedSetupDialog = true;
+                    closeSetupOnExit = true;
+                    _dispatchToUi(() =>
+                        SetupProgress.Begin(
+                            row.Id,
+                            row.Name,
+                            settings.ImageName,
+                            cts,
+                            onRetry: () => _ = StartPhoneAsync(row)));
+
+                    var progress = new DispatchProgress<RedroidSetupProgress>(p =>
+                        _dispatchToUi(() =>
+                        {
+                            if (SetupProgress.IsOpen && SetupProgress.ActivePhoneId == row.Id)
+                            {
+                                SetupProgress.Report(p);
+                            }
+                        }));
+
+                    var setupResult = await _redroidEnvironmentService
+                        .EnsureEnvironmentReadyAsync(settings, progress, cts.Token, row.Model.DataDirectory)
+                        .ConfigureAwait(false);
+
+                    if (setupResult.WasCancelled)
+                    {
+                        _dispatchToUi(() =>
+                        {
+                            row.Status = PhoneStatus.Stopped;
+                            RunningCount = _allRows.Count(r => r.IsRunning);
+                            StatusMessage = $"Đã hủy thiết lập môi trường cho '{row.Name}'.";
+                        });
+                        return;
+                    }
+
+                    if (!setupResult.Success)
+                    {
+                        closeSetupOnExit = false;
+                        _dispatchToUi(() =>
+                        {
+                            row.Status = PhoneStatus.Error;
+                            RunningCount = _allRows.Count(r => r.IsRunning);
+                            StatusMessage = setupResult.Message;
+                            SetupProgress.ShowFailure(
+                                setupResult.Message,
+                                setupResult.RequiresReloginOrRestart,
+                                setupResult.Detail);
+                        });
+                        return;
+                    }
+
+                    _dispatchToUi(() =>
+                    {
+                        if (SetupProgress.IsOpen && SetupProgress.ActivePhoneId == row.Id)
+                        {
+                            SetupProgress.Report(new RedroidSetupProgress(
+                                RedroidSetupStage.StartingContainer,
+                                null,
+                                null,
+                                null,
+                                "Đang khởi chạy máy Android...",
+                                settings.ImageName));
+                        }
+                    });
+                }
+            }
+
+            var session = await _phoneManager.StartAsync(row.Id, cts.Token).ConfigureAwait(false);
+            var tel = await _phoneManager.GetTelemetryAsync(row.Id, cts.Token).ConfigureAwait(false);
             var summary = _phoneManager.GetLastBootstrapSummary(row.Id);
-            var refreshed = await _phoneManager.GetByIdAsync(row.Id).ConfigureAwait(false);
+            var refreshed = await _phoneManager.GetByIdAsync(row.Id, cts.Token).ConfigureAwait(false);
+
             _dispatchToUi(() =>
             {
+                if (openedSetupDialog)
+                {
+                    SetupProgress.Report(new RedroidSetupProgress(
+                        RedroidSetupStage.Ready,
+                        100,
+                        null,
+                        null,
+                        "Máy Android đã sẵn sàng!"));
+                }
+
                 row.Status = session.Status;
                 row.ApplyTelemetry(tel);
                 row.RefreshPendingBootstrapApps(refreshed);
@@ -470,13 +584,57 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
                 }
             });
         }
+        catch (OperationCanceledException)
+        {
+            _dispatchToUi(() =>
+            {
+                row.Status = PhoneStatus.Stopped;
+                row.ApplyTelemetry(null);
+                RunningCount = _allRows.Count(r => r.IsRunning);
+                StatusMessage = $"Đã hủy khởi động '{row.Name}'.";
+            });
+        }
         catch (Exception ex)
         {
-            ShowError($"Không thể khởi động '{row.Name}'", ex.Message);
+            if (openedSetupDialog)
+            {
+                closeSetupOnExit = false;
+                _dispatchToUi(() =>
+                {
+                    row.Status = PhoneStatus.Error;
+                    row.ApplyTelemetry(null);
+                    RunningCount = _allRows.Count(r => r.IsRunning);
+                    StatusMessage = $"Không thể khởi động '{row.Name}': {ex.Message}";
+                    SetupProgress.ShowFailure($"Không thể khởi động '{row.Name}': {ex.Message}");
+                });
+            }
+            else
+            {
+                _dispatchToUi(() =>
+                {
+                    row.Status = PhoneStatus.Error;
+                    row.ApplyTelemetry(null);
+                    RunningCount = _allRows.Count(r => r.IsRunning);
+                });
+                ShowError($"Không thể khởi động '{row.Name}'", ex.Message);
+            }
         }
         finally
         {
-            _dispatchToUi(() => row.IsBusy = false);
+            _dispatchToUi(() =>
+            {
+                if (openedSetupDialog)
+                {
+                    SetupProgress.DetachCancellationToken();
+                    if (closeSetupOnExit)
+                    {
+                        SetupProgress.Close();
+                    }
+                }
+
+                row.IsStopping = false;
+                row.IsBusy = false;
+            });
         }
     }
 
@@ -524,11 +682,15 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         BootstrapBannerPhoneId = null;
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task StopPhoneAsync(PhoneRowViewModel? row)
     {
         if (row is null || row.IsBusy) return;
-        _dispatchToUi(() => row.IsBusy = true);
+        _dispatchToUi(() =>
+        {
+            row.IsStopping = true;
+            row.IsBusy = true;
+        });
         try
         {
             await _phoneManager.StopAsync(row.Id).ConfigureAwait(false);
@@ -547,11 +709,23 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         }
         finally
         {
-            _dispatchToUi(() => row.IsBusy = false);
+            _dispatchToUi(() =>
+            {
+                var session = _phoneManager.GetSession(row.Id);
+                row.Status = session?.Status ?? PhoneStatus.Stopped;
+                if (!row.IsRunning)
+                {
+                    row.ApplyTelemetry(null);
+                }
+
+                RunningCount = _allRows.Count(r => r.IsRunning);
+                row.IsStopping = false;
+                row.IsBusy = false;
+            });
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task RebootPhoneAsync(PhoneRowViewModel? row)
     {
         if (row is null || row.IsBusy) return;
@@ -681,7 +855,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     [RelayCommand]
     public async Task StartSelectedAsync()
     {
-        var targets = _allRows.Where(r => r.IsSelected && !r.IsRunning).ToArray();
+        var targets = _allRows.Where(r => r.IsSelected && r.CanStart).ToArray();
         foreach (var row in targets)
         {
             await StartPhoneAsync(row).ConfigureAwait(false);
@@ -691,7 +865,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     [RelayCommand]
     public async Task StopSelectedAsync()
     {
-        var targets = _allRows.Where(r => r.IsSelected && r.IsRunning).ToArray();
+        var targets = _allRows.Where(r => r.IsSelected && r.CanStop).ToArray();
         foreach (var row in targets)
         {
             await StopPhoneAsync(row).ConfigureAwait(false);
@@ -877,6 +1051,10 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         }
     }
 
+    private bool IsRedroidRow(PhoneRowViewModel row) =>
+        row.Model.ProviderId == BuiltInPhoneProviders.RedroidDockerId ||
+        Providers.Any(p => p.Id == row.Model.ProviderId && p.ProviderType == PhoneProviderType.RedroidDocker);
+
     private RedroidProviderSettings GetCurrentRedroidSettings()
     {
         var redroid = Providers.FirstOrDefault(p => p.ProviderType == PhoneProviderType.RedroidDocker);
@@ -1034,4 +1212,13 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
             HasErrorModal = true;
             StatusMessage = $"{title}: {details}";
         });
+
+    /// <summary>
+    /// Invokes progress callbacks directly without capturing a missing SynchronizationContext
+    /// after <c>ConfigureAwait(false)</c>, preventing out-of-order ThreadPool progress delivery.
+    /// </summary>
+    private sealed class DispatchProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
 }

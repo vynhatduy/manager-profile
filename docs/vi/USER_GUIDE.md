@@ -248,6 +248,8 @@ Nhấn nút **`Tạo Phone`** để chọn:
 
 > **Lưu ý khi khởi động có lỗi cài app lần đầu:** Thiết bị vẫn vào trạng thái **`Đang chạy`** (không bị hủy). Trên đầu bảng sẽ xuất hiện **banner cảnh báo** kèm nguyên nhân tiếng Việt chi tiết và nút **`Thử cài lại app chưa xong`**.
 
+> **Tự động thiết lập môi trường cho `Android Docker (Redroid)`:** Khi bấm **`▶ Mở`** lần đầu (hoặc khi Docker daemon dừng, thiếu kernel module `binder` trên Linux hay chưa có image Redroid), ứng dụng sẽ tự mở hộp thoại tiến trình **4 bước** (`1. Kiểm tra Docker` → `2. Thiết lập môi trường` → `3. Tải hệ điều hành Android` → `4. Khởi chạy máy`) kèm thanh `%`/dung lượng trực tiếp, nút **`Hủy`** an toàn và nút **`Thử lại`** nếu bạn từ chối hộp thoại cấp quyền (`pkexec` / UAC) hoặc cần đăng xuất để nhận nhóm `docker`. Khi môi trường và image đã sẵn sàng, máy sẽ khởi chạy nhanh không hiện modal. Nút **`▶ Mở`** của từng dòng hoạt động độc lập và luôn bấm lại được khi máy ở trạng thái **`Đã dừng`** hoặc **`Lỗi`**.
+
 ### 3.3 Điều khiển màn hình (`VirtualPhoneScreenWindow` & `Scrcpy`)
 
 Sau khi nhấn **`Mở`** và máy chuyển sang **`Đang chạy`**:

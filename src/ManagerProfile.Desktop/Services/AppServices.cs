@@ -35,6 +35,7 @@ public sealed class AppServices : IAsyncDisposable
 
     private readonly HttpClient _httpClient;
     private readonly HttpClient _phoneApkHttpClient;
+    private readonly HttpClient _redroidSetupHttpClient;
     private readonly LocalProxyBridge _proxyBridge;
     private string? _cachedApiKey;
     private int _disposed;
@@ -144,8 +145,20 @@ public sealed class AppServices : IAsyncDisposable
         {
             Timeout = TimeSpan.FromMinutes(10),
         };
+        _redroidSetupHttpClient = new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 10,
+        })
+        {
+            Timeout = TimeSpan.FromMinutes(20),
+        };
         PhoneAppPackageManager = new PhoneAppPackageManager(ProfileStoragePathProvider, _phoneApkHttpClient);
         var commandRunner = new ProcessCommandRunner();
+        RedroidEnvironmentService = new RedroidEnvironmentSetupService(
+            commandRunner,
+            _redroidSetupHttpClient,
+            ProfileStoragePathProvider);
         ScrcpyLauncher = new ScrcpyLauncher(commandRunner);
         var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
         var redroidPhoneProvider = new RedroidDockerPhoneProvider(
@@ -154,6 +167,7 @@ public sealed class AppServices : IAsyncDisposable
             PhoneProviders,
             _proxyBridge,
             scrcpyLauncher: ScrcpyLauncher);
+        RedroidProvider = redroidPhoneProvider;
         IPhoneProvider[] phoneProviders = [simulatedPhoneProvider, redroidPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
         PhoneManager = new PhoneManagerService(
             PhoneProviders,
@@ -286,6 +300,8 @@ public sealed class AppServices : IAsyncDisposable
     public IPhoneAppCatalogService PhoneAppCatalog { get; }
     public IPhoneAppPackageManager PhoneAppPackageManager { get; }
     public IScrcpyLauncher ScrcpyLauncher { get; }
+    public IRedroidEnvironmentService RedroidEnvironmentService { get; }
+    public RedroidDockerPhoneProvider RedroidProvider { get; }
     public IPhoneManagerService PhoneManager { get; }
     public ILocalApiServer LocalApiServer { get; }
 
@@ -415,6 +431,7 @@ public sealed class AppServices : IAsyncDisposable
 
         _httpClient.Dispose();
         _phoneApkHttpClient.Dispose();
+        _redroidSetupHttpClient.Dispose();
         ConnectionFactory.ClearPools();
     }
 
