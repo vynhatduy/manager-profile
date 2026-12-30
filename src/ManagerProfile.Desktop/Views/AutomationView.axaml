@@ -10,47 +10,93 @@
             <Grid ColumnDefinitions="1.15*,1*" ColumnSpacing="14" Margin="0,12,0,0">
                 <!-- Left: Jobs Table + Execution Logs -->
                 <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,190" RowSpacing="8">
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-                        <Button Command="{Binding NewJobDraftCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Plus}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" /><TextBlock Text="Tạo Job mới" VerticalAlignment="Center" TextWrapping="NoWrap" /></StackPanel>
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Command="{Binding NewJobDraftCommand}" MinHeight="34" Padding="13,5" Margin="0,2,6,2" CornerRadius="16" FontSize="12" FontWeight="SemiBold" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Width="12" Height="12" Data="{x:Static vm:AppIconCatalog.Plus}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" /><TextBlock Text="Tạo Job mới" VerticalAlignment="Center" TextWrapping="NoWrap" /></StackPanel>
                         </Button>
-                        <Button Content="Chạy ngay" Command="{Binding RunSelectedJobNowCommand}" IsEnabled="{Binding !IsRunningJob}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" />
-                        <Button Content="Xóa" Command="{Binding DeleteSelectedJobCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
-                        <Button Content="Làm mới" Command="{Binding LoadCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" />
-                    </StackPanel>
+                        <Button Content="Chạy ngay" Command="{Binding RunSelectedJobNowCommand}" IsEnabled="{Binding !IsRunningJob}" MinHeight="34" Padding="12,5" Margin="0,2,6,2" CornerRadius="10" FontSize="12" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" />
+                        <Button Content="Xóa" Command="{Binding DeleteSelectedJobCommand}" MinHeight="34" Padding="12,5" Margin="0,2,6,2" CornerRadius="10" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
+                        <Button Content="Làm mới" Command="{Binding LoadCommand}" MinHeight="34" Padding="12,5" Margin="0,2,0,2" CornerRadius="10" FontSize="12" />
+                    </WrapPanel>
 
-                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
                         <DataGrid ItemsSource="{Binding Jobs}"
                                   SelectedItem="{Binding SelectedJob, Mode=TwoWay}"
                                   AutoGenerateColumns="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   IsReadOnly="True"
                                   GridLinesVisibility="Horizontal"
-                                  RowHeight="36"
+                                  RowHeight="42"
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="*" x:DataType="vm:ScheduledJobItemViewModel" />
-                                <DataGridTextColumn Header="Cron" Binding="{Binding CronExpression}" Width="115" x:DataType="vm:ScheduledJobItemViewModel" />
-                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="75" x:DataType="vm:ScheduledJobItemViewModel" />
-                                <DataGridTextColumn Header="Trạng thái lần chạy cuối" Binding="{Binding LastStatus}" Width="130" x:DataType="vm:ScheduledJobItemViewModel" />
+                                <DataGridTemplateColumn Header="Tên &amp; Cron" Width="1.4*" MinWidth="120">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:ScheduledJobItemViewModel">
+                                            <StackPanel VerticalAlignment="Center" Margin="6,0" Spacing="1" ToolTip.Tip="{Binding Name}">
+                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding CronExpression}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Trạng thái" Width="0.75*" MinWidth="68">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:ScheduledJobItemViewModel">
+                                            <TextBlock Text="{Binding StateLabel}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Lần cuối" Width="0.9*" MinWidth="78">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:ScheduledJobItemViewModel">
+                                            <TextBlock Text="{Binding LastStatus}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LastStatus}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
 
                     <TextBlock Grid.Row="2" Text="Nhật ký thực thi (job đã chọn)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
                         <DataGrid ItemsSource="{Binding SelectedJobLogs}"
                                   AutoGenerateColumns="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   IsReadOnly="True"
                                   GridLinesVisibility="Horizontal"
-                                  RowHeight="30"
+                                  RowHeight="34"
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Bắt đầu lúc" Binding="{Binding StartedDisplay}" Width="110" x:DataType="vm:JobLogItemViewModel" />
-                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" Width="85" x:DataType="vm:JobLogItemViewModel" />
-                                <DataGridTextColumn Header="Mã thoát" Binding="{Binding ExitCodeDisplay}" Width="50" x:DataType="vm:JobLogItemViewModel" />
-                                <DataGridTextColumn Header="Đầu ra / Lỗi" Binding="{Binding OutputPreview}" Width="*" x:DataType="vm:JobLogItemViewModel" />
+                                <DataGridTemplateColumn Header="Lúc" Width="0.95*" MinWidth="82">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:JobLogItemViewModel">
+                                            <TextBlock Text="{Binding StartedDisplay}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="TT" Width="0.75*" MinWidth="62">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:JobLogItemViewModel">
+                                            <TextBlock Text="{Binding Status}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Mã" Width="46" MinWidth="42" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:JobLogItemViewModel">
+                                            <TextBlock Text="{Binding ExitCodeDisplay}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Đầu ra / Lỗi" Width="1.3*" MinWidth="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:JobLogItemViewModel">
+                                            <TextBlock Text="{Binding OutputPreview}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OutputPreview}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -132,54 +178,85 @@
         <TabItem Header="Remote Node" FontSize="13">
             <Grid ColumnDefinitions="1.15*,1*" ColumnSpacing="14" Margin="0,12,0,0">
                 <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,210" RowSpacing="8">
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-                        <Button Command="{Binding NewNodeDraftCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.Plus}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" /><TextBlock Text="Thêm Node mới" VerticalAlignment="Center" TextWrapping="NoWrap" /></StackPanel>
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Command="{Binding NewNodeDraftCommand}" MinHeight="34" Padding="13,5" Margin="0,2,6,2" CornerRadius="16" FontSize="12" FontWeight="SemiBold" Background="{DynamicResource AccentButtonBrush}" Foreground="{DynamicResource AccentForegroundBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Width="12" Height="12" Data="{x:Static vm:AppIconCatalog.Plus}" Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" /><TextBlock Text="Thêm Node mới" VerticalAlignment="Center" TextWrapping="NoWrap" /></StackPanel>
                         </Button>
-                        <Button Content="Kiểm tra kết nối" Command="{Binding TestSelectedNodeHealthCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" Background="{DynamicResource AccentBgBrush}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
-                        <Button Content="Tải danh sách hồ sơ" Command="{Binding LoadRemoteProfilesCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" />
-                        <Button Content="Xóa" Command="{Binding DeleteSelectedNodeCommand}" MinHeight="36" Padding="14,6" CornerRadius="10" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
-                    </StackPanel>
+                        <Button Content="Kiểm tra kết nối" Command="{Binding TestSelectedNodeHealthCommand}" MinHeight="34" Padding="12,5" Margin="0,2,6,2" CornerRadius="10" FontSize="12" Background="{DynamicResource AccentBgBrush}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                        <Button Content="Tải hồ sơ" Command="{Binding LoadRemoteProfilesCommand}" MinHeight="34" Padding="12,5" Margin="0,2,6,2" CornerRadius="10" FontSize="12" />
+                        <Button Content="Xóa" Command="{Binding DeleteSelectedNodeCommand}" MinHeight="34" Padding="12,5" Margin="0,2,0,2" CornerRadius="10" FontSize="12" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
+                    </WrapPanel>
 
-                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
                         <DataGrid ItemsSource="{Binding Nodes}"
                                   SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
                                   AutoGenerateColumns="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   IsReadOnly="True"
                                   GridLinesVisibility="Horizontal"
-                                  RowHeight="36"
+                                  RowHeight="42"
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="140" x:DataType="vm:RemoteNodeItemViewModel" />
-                                <DataGridTextColumn Header="URL" Binding="{Binding BaseUrl}" Width="*" x:DataType="vm:RemoteNodeItemViewModel" />
-                                <DataGridTextColumn Header="Kết nối" Binding="{Binding HealthStatus}" Width="125" x:DataType="vm:RemoteNodeItemViewModel" />
+                                <DataGridTemplateColumn Header="Node &amp; URL" Width="1.6*" MinWidth="140">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:RemoteNodeItemViewModel">
+                                            <StackPanel VerticalAlignment="Center" Margin="6,0" Spacing="1" ToolTip.Tip="{Binding BaseUrl}">
+                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding BaseUrl}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Kết nối" Width="1*" MinWidth="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:RemoteNodeItemViewModel">
+                                            <TextBlock Text="{Binding HealthStatus}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HealthStatus}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
 
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Hồ sơ từ xa trên Remote Node đã chọn" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                        <CheckBox Grid.Column="1" Content="Chạy headless (không giao diện)" IsChecked="{Binding RemoteStartHeadless}" FontSize="11" />
+                        <TextBlock Grid.Column="0" Text="Hồ sơ từ xa trên Remote Node" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <CheckBox Grid.Column="1" Content="Headless" IsChecked="{Binding RemoteStartHeadless}" FontSize="11" />
                     </Grid>
 
-                    <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
                         <DataGrid ItemsSource="{Binding RemoteProfiles}"
                                   AutoGenerateColumns="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   GridLinesVisibility="Horizontal"
-                                  RowHeight="38"
+                                  RowHeight="44"
                                   BorderThickness="0"
-                                  Background="Transparent">
+                                  Background="Transparent"
+                                  IsReadOnly="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Hồ sơ" Binding="{Binding Name}" Width="*" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
-                                <DataGridTextColumn Header="Trình duyệt" Binding="{Binding EngineLabel}" Width="90" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
-                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusLabel}" Width="80" IsReadOnly="True" x:DataType="vm:RemoteProfileItemViewModel" />
-                                <DataGridTemplateColumn Header="Thao tác" Width="150">
+                                <DataGridTemplateColumn Header="Hồ sơ" Width="1.4*" MinWidth="115">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:RemoteProfileItemViewModel">
-                                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Button Content="Bắt đầu" Command="{Binding StartCommand}" MinHeight="32" Padding="10,4" CornerRadius="6" FontSize="11" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" />
-                                                <Button Content="Dừng" Command="{Binding StopCommand}" MinHeight="32" Padding="10,4" CornerRadius="6" FontSize="11" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
+                                            <StackPanel VerticalAlignment="Center" Margin="6,0" Spacing="1" ToolTip.Tip="{Binding Name}">
+                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding EngineLabel}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="TT" Width="0.7*" MinWidth="58">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:RemoteProfileItemViewModel">
+                                            <TextBlock Text="{Binding StatusLabel}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Hành động" Width="116" MinWidth="116" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:RemoteProfileItemViewModel">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Button Content="Mở" Command="{Binding StartCommand}" MinHeight="28" Padding="9,3" CornerRadius="6" FontSize="11" Background="{DynamicResource SuccessBgBrush}" Foreground="{DynamicResource SuccessBrush}" />
+                                                <Button Content="Dừng" Command="{Binding StopCommand}" MinHeight="28" Padding="9,3" CornerRadius="6" FontSize="11" Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -345,20 +422,51 @@
                 <!-- Right: Progress Grid & Live Log Viewer -->
                 <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,1.1*" RowSpacing="8">
                     <TextBlock Grid.Row="0" Text="Tiến độ từng hồ sơ" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
                         <DataGrid ItemsSource="{Binding BatchProgressItems}"
                                   AutoGenerateColumns="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   IsReadOnly="True"
                                   GridLinesVisibility="Horizontal"
-                                  RowHeight="34"
+                                  RowHeight="40"
                                   BorderThickness="0"
                                   Background="Transparent">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Hồ sơ" Binding="{Binding ProfileName}" Width="140" x:DataType="vm:BatchProfileProgressItemViewModel" />
-                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusLabel}" Width="145" x:DataType="vm:BatchProfileProgressItemViewModel" />
-                                <DataGridTextColumn Header="Thời gian" Binding="{Binding ElapsedDisplay}" Width="75" x:DataType="vm:BatchProfileProgressItemViewModel" />
-                                <DataGridTextColumn Header="Thoát" Binding="{Binding ExitCodeDisplay}" Width="60" x:DataType="vm:BatchProfileProgressItemViewModel" />
-                                <DataGridTextColumn Header="Ghi chú / Lỗi" Binding="{Binding ErrorDisplay}" Width="*" x:DataType="vm:BatchProfileProgressItemViewModel" />
+                                <DataGridTemplateColumn Header="Hồ sơ" Width="1.2*" MinWidth="95">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:BatchProfileProgressItemViewModel">
+                                            <TextBlock Text="{Binding ProfileName}" Margin="6,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProfileName}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Trạng thái" Width="1.15*" MinWidth="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:BatchProfileProgressItemViewModel">
+                                            <TextBlock Text="{Binding StatusLabel}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusLabel}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Tgian" Width="0.6*" MinWidth="52">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:BatchProfileProgressItemViewModel">
+                                            <TextBlock Text="{Binding ElapsedDisplay}" Margin="4,0" VerticalAlignment="Center" FontSize="11" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Mã" Width="46" MinWidth="42" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:BatchProfileProgressItemViewModel">
+                                            <TextBlock Text="{Binding ExitCodeDisplay}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Ghi chú / Lỗi" Width="1.15*" MinWidth="85">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:BatchProfileProgressItemViewModel">
+                                            <TextBlock Text="{Binding ErrorDisplay}" Margin="6,0" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ErrorDisplay}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>

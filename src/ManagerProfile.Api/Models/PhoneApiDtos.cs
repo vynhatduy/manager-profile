@@ -33,7 +33,10 @@ public sealed record PhoneProfileResponse(
     DateTimeOffset? LastStartedAtUtc,
     PhoneRamOptimizationMode RamMode = PhoneRamOptimizationMode.Balanced,
     IReadOnlyList<PhoneBootstrapAppSelection>? BootstrapApps = null,
-    IReadOnlyList<PhoneBootstrapInstallRecord>? InstalledBootstrapApps = null);
+    IReadOnlyList<PhoneBootstrapInstallRecord>? InstalledBootstrapApps = null,
+    string NetworkMode = "direct",
+    Guid? VpnProfileId = null,
+    bool UseSimulatedSim = false);
 
 public sealed class CreatePhoneApiRequest
 {
@@ -43,6 +46,9 @@ public sealed class CreatePhoneApiRequest
     public string? RemoteDeviceId { get; set; }
     public Guid? GroupId { get; set; }
     public Guid? ProxyId { get; set; }
+    public string? NetworkMode { get; set; }
+    public Guid? VpnProfileId { get; set; }
+    public bool? UseSimulatedSim { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? Notes { get; set; }
     public int? Seed { get; set; }
@@ -60,6 +66,9 @@ public sealed class UpdatePhoneApiRequest
     public Guid? ProviderId { get; set; }
     public Guid? GroupId { get; set; }
     public Guid? ProxyId { get; set; }
+    public string? NetworkMode { get; set; }
+    public Guid? VpnProfileId { get; set; }
+    public bool? UseSimulatedSim { get; set; }
     public string? RemoteDeviceId { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? Notes { get; set; }

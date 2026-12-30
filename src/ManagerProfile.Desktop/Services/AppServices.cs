@@ -165,7 +165,11 @@ public sealed class AppServices : IAsyncDisposable
             MobileDeviceSpecGenerator,
             phoneProviders,
             ScrcpyLauncher,
-            PhoneAppPackageManager);
+            PhoneAppPackageManager,
+            VpnProfiles,
+            VpnTunnelManager,
+            SingBoxEngineManager,
+            VpnChecker);
 
         var desktopVersion = typeof(AppServices).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion

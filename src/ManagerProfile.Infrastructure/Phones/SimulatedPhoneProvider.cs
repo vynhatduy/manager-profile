@@ -77,12 +77,27 @@ public sealed class SimulatedPhoneProvider : IPhoneProvider
 
             var now = DateTimeOffset.UtcNow;
             runtime.StartedAtUtc = now;
-            runtime.ControlEndpoint = $"sim://127.0.0.1/{phone.Id:D}";
-            runtime.ProxyLocalPort = request?.Proxy is { ProxyType: not ProxyType.Direct } proxy ? proxy.Port : null;
+            var effectiveMode = request?.NetworkMode ?? phone.NetworkMode;
+            runtime.NetworkMode = effectiveMode;
+            if (effectiveMode == ProfileNetworkMode.Vpn && request?.VpnProfile is { } vpn)
+            {
+                runtime.VpnNetworkLabel = VpnNetworkLabelFormatter.FormatVpnBadge(vpn);
+                runtime.ControlEndpoint = $"sim://127.0.0.1/{phone.Id:D}?network=vpn&label={Uri.EscapeDataString(runtime.VpnNetworkLabel)}";
+                runtime.ProxyLocalPort = request.VpnLocalPort;
+            }
+            else
+            {
+                runtime.VpnNetworkLabel = null;
+                runtime.ControlEndpoint = $"sim://127.0.0.1/{phone.Id:D}";
+                runtime.ProxyLocalPort = request?.Proxy is { ProxyType: not ProxyType.Direct } proxy ? proxy.Port : null;
+            }
+
             runtime.Status = PhoneStatus.Running;
             runtime.BatteryPercent = 65 + (Math.Abs(phone.DeviceSpec.Seed) % 30);
             runtime.IsCharging = Math.Abs(phone.DeviceSpec.Seed) % 3 == 0;
-            runtime.AddEvent("Lifecycle", $"Thiết bị đã sẵn sàng tại {runtime.ControlEndpoint}.");
+            runtime.AddEvent("Lifecycle", runtime.VpnNetworkLabel is not null
+                ? $"Thiết bị đã sẵn sàng qua {runtime.VpnNetworkLabel} tại {runtime.ControlEndpoint}."
+                : $"Thiết bị đã sẵn sàng tại {runtime.ControlEndpoint}.");
 
             await SaveStateAsync(runtime, cancellationToken).ConfigureAwait(false);
             return runtime.ToSession();
@@ -107,6 +122,8 @@ public sealed class SimulatedPhoneProvider : IPhoneProvider
             runtime.Status = PhoneStatus.Stopped;
             runtime.ControlEndpoint = string.Empty;
             runtime.ProxyLocalPort = null;
+            runtime.NetworkMode = ProfileNetworkMode.Direct;
+            runtime.VpnNetworkLabel = null;
             runtime.StartedAtUtc = null;
             runtime.AddEvent("Lifecycle", "Thiết bị đã tắt nguồn.");
             await SaveStateAsync(runtime, cancellationToken).ConfigureAwait(false);
@@ -167,7 +184,9 @@ public sealed class SimulatedPhoneProvider : IPhoneProvider
         var cpuPercent = Math.Round(8.5 + (hash % 240) / 10.0, 1);
         var ramRatio = 0.28 + ((hash % 18) / 100.0);
         var ramUsedMb = Math.Clamp((int)(totalRamMb * ramRatio), 512, totalRamMb - 256);
-        var networkType = runtime.DeviceSpec.RamGb >= 8 ? "5G" : "4G";
+        var networkType = runtime.NetworkMode == ProfileNetworkMode.Vpn && !string.IsNullOrWhiteSpace(runtime.VpnNetworkLabel)
+            ? runtime.VpnNetworkLabel
+            : runtime.DeviceSpec.RamGb >= 8 ? "5G" : "4G";
         var signalStrength = 3 + (hash % 3); // 3..5 bars
 
         return Task.FromResult(new PhoneTelemetry(
@@ -595,6 +614,8 @@ public sealed class SimulatedPhoneProvider : IPhoneProvider
         public PhoneStatus Status { get; set; } = PhoneStatus.Stopped;
         public string ControlEndpoint { get; set; } = string.Empty;
         public int? ProxyLocalPort { get; set; }
+        public ProfileNetworkMode NetworkMode { get; set; } = ProfileNetworkMode.Direct;
+        public string? VpnNetworkLabel { get; set; }
         public DateTimeOffset? StartedAtUtc { get; set; }
         public PhoneScreenOrientation Orientation { get; set; } = persisted.Orientation;
         public int BatteryPercent { get; set; } = 82;

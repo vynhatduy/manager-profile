@@ -215,6 +215,7 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             runtime.AddEvent("Lifecycle", $"Đang khởi động container {containerName} ({settings.ImageName}) tại cổng {adbPort}...");
             _runtimes[phone.Id] = runtime;
 
+            var useSimulatedSim = request?.UseSimulatedSim ?? phone.UseSimulatedSim;
             var runArgs = BuildDockerRunArguments(
                 containerName,
                 dataDir,
@@ -223,7 +224,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                 settings,
                 _isLinux(),
                 _driExists(),
-                phone.RamMode);
+                phone.RamMode,
+                useSimulatedSim);
             var runResult = await _commandRunner.RunAsync(
                 settings.DockerBinary,
                 runArgs,
@@ -244,7 +246,21 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
                     .ConfigureAwait(false);
 
                 await ApplyRamModePostBootTweaksAsync(runtime, cancellationToken).ConfigureAwait(false);
-                var proxyLocalPort = await ApplyProxyAsync(runtime, request?.Proxy, cancellationToken).ConfigureAwait(false);
+                await ApplyGeoIpOverridesAsync(runtime, request?.TimezoneOverride, request?.LocaleOverride, cancellationToken).ConfigureAwait(false);
+
+                var effectiveMode = request?.NetworkMode ?? (
+                    request?.VpnLocalPort.HasValue == true
+                        ? ProfileNetworkMode.Vpn
+                        : request?.Proxy is { ProxyType: not ProxyType.Direct }
+                            ? ProfileNetworkMode.Proxy
+                            : ProfileNetworkMode.Direct);
+
+                var proxyLocalPort = await ApplyNetworkAsync(runtime, effectiveMode, request?.Proxy, request?.VpnProfile, request?.VpnLocalPort, cancellationToken)
+                    .ConfigureAwait(false);
+                runtime.NetworkMode = effectiveMode;
+                runtime.VpnNetworkLabel = effectiveMode == ProfileNetworkMode.Vpn && request?.VpnProfile is not null
+                    ? VpnNetworkLabelFormatter.FormatVpnBadge(request.VpnProfile)
+                    : (effectiveMode == ProfileNetworkMode.Vpn ? "VPN" : null);
                 runtime.ProxyLocalPort = proxyLocalPort;
                 runtime.StartedAtUtc = DateTimeOffset.UtcNow;
                 runtime.ControlEndpoint = $"adb://127.0.0.1:{adbPort}";
@@ -292,6 +308,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             runtime.Status = PhoneStatus.Stopped;
             runtime.ControlEndpoint = string.Empty;
             runtime.ProxyLocalPort = null;
+            runtime.NetworkMode = ProfileNetworkMode.Direct;
+            runtime.VpnNetworkLabel = null;
             runtime.StartedAtUtc = null;
             runtime.AddEvent("Lifecycle", $"Đã dừng container {runtime.ContainerName} (giữ nguyên dữ liệu /data).");
             return true;
@@ -388,7 +406,9 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
             RamTotalMb: ramTotalMb,
             BatteryPercent: batteryPercent,
             IsCharging: isCharging,
-            NetworkType: "WiFi/ETH",
+            NetworkType: runtime.NetworkMode == ProfileNetworkMode.Vpn && !string.IsNullOrWhiteSpace(runtime.VpnNetworkLabel)
+                ? runtime.VpnNetworkLabel
+                : "WiFi/ETH",
             SignalStrength: 5,
             UptimeSeconds: uptime);
     }
@@ -999,7 +1019,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         RedroidProviderSettings settings,
         bool isLinux = false,
         bool driExists = false,
-        PhoneRamOptimizationMode ramMode = PhoneRamOptimizationMode.Balanced)
+        PhoneRamOptimizationMode ramMode = PhoneRamOptimizationMode.Balanced,
+        bool useSimulatedSim = false)
     {
         var baseWidth = settings.OverrideDisplayWidth is > 0
             ? settings.OverrideDisplayWidth.Value
@@ -1094,6 +1115,20 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         if (!string.IsNullOrEmpty(heapSize))
         {
             args.Add($"dalvik.vm.heapsize={heapSize}");
+        }
+
+        if (useSimulatedSim)
+        {
+            var carrierName = string.IsNullOrWhiteSpace(spec.CarrierName) ? "Viettel" : spec.CarrierName.Trim();
+            var mccMnc = $"{spec.Mcc}{spec.Mnc}".Trim();
+            args.Add("gsm.sim.state=READY");
+            args.Add($"gsm.sim.operator.alpha={carrierName}");
+            args.Add($"gsm.operator.alpha={carrierName}");
+            if (!string.IsNullOrEmpty(mccMnc))
+            {
+                args.Add($"gsm.sim.operator.numeric={mccMnc}");
+                args.Add($"gsm.operator.numeric={mccMnc}");
+            }
         }
 
         return args;
@@ -1257,12 +1292,61 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         runtime.AddEvent("RAM", $"Đã tắt hiệu ứng thừa (animation scale = 0) cho chế độ {runtime.RamMode}.");
     }
 
-    private async Task<int?> ApplyProxyAsync(
+    private async Task ApplyGeoIpOverridesAsync(
         RedroidRuntime runtime,
-        ProxyServer? proxy,
+        string? timezoneOverride,
+        string? localeOverride,
         CancellationToken cancellationToken)
     {
-        if (proxy is null || proxy.ProxyType == ProxyType.Direct)
+        if (!string.IsNullOrWhiteSpace(timezoneOverride))
+        {
+            try
+            {
+                await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    ["exec", runtime.ContainerName, "setprop", "persist.sys.timezone", timezoneOverride.Trim()],
+                    TimeSpan.FromSeconds(10),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(localeOverride))
+        {
+            try
+            {
+                await _commandRunner.RunAsync(
+                    runtime.DockerBinary,
+                    ["exec", runtime.ContainerName, "setprop", "persist.sys.locale", localeOverride.Trim()],
+                    TimeSpan.FromSeconds(10),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private async Task<int?> ApplyNetworkAsync(
+        RedroidRuntime runtime,
+        ProfileNetworkMode effectiveMode,
+        ProxyServer? proxy,
+        VpnProfile? vpnProfile,
+        int? vpnLocalPort,
+        CancellationToken cancellationToken)
+    {
+        if (effectiveMode == ProfileNetworkMode.Vpn && vpnLocalPort.HasValue)
+        {
+            var vpnTarget = $"host.docker.internal:{vpnLocalPort.Value}";
+            await ExecAndCheckAsync(runtime, ["settings", "put", "global", "http_proxy", vpnTarget], cancellationToken).ConfigureAwait(false);
+            var label = vpnProfile is not null ? VpnNetworkLabelFormatter.FormatVpnBadge(vpnProfile) : "VPN";
+            runtime.AddEvent("VPN", $"Đã gắn {label} qua bridge nội bộ {vpnTarget}.");
+            return vpnLocalPort.Value;
+        }
+
+        if (effectiveMode != ProfileNetworkMode.Proxy || proxy is null || proxy.ProxyType == ProxyType.Direct)
         {
             await _commandRunner.RunAsync(
                 runtime.DockerBinary,
@@ -1450,6 +1534,8 @@ public sealed partial class RedroidDockerPhoneProvider : IPhoneProvider
         public PhoneScreenOrientation Orientation { get; set; } = PhoneScreenOrientation.Portrait;
         public string ControlEndpoint { get; set; } = string.Empty;
         public int? ProxyLocalPort { get; set; }
+        public ProfileNetworkMode NetworkMode { get; set; } = ProfileNetworkMode.Direct;
+        public string? VpnNetworkLabel { get; set; }
         public DateTimeOffset? StartedAtUtc { get; set; }
         public IProxyBridgeSession? ProxyBridgeSession { get; set; }
 

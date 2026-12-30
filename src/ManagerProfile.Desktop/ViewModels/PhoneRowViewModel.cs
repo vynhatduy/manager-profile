@@ -14,7 +14,10 @@ public sealed partial class PhoneRowViewModel : ObservableObject
         string groupName,
         string tagsSummary,
         string proxySummary,
-        int index)
+        int index,
+        ProfileNetworkMode? networkModeOverride = null,
+        string? networkBadgeText = null,
+        string? networkDetailText = null)
     {
         Model = model;
         Id = model.Id;
@@ -23,6 +26,16 @@ public sealed partial class PhoneRowViewModel : ObservableObject
         GroupName = groupName;
         TagsSummary = tagsSummary;
         ProxySummary = proxySummary;
+        NetworkMode = networkModeOverride ?? model.NetworkMode;
+        NetworkBadgeText = !string.IsNullOrWhiteSpace(networkBadgeText)
+            ? networkBadgeText
+            : NetworkMode switch
+            {
+                ProfileNetworkMode.Vpn => "VPN",
+                ProfileNetworkMode.Proxy => "Proxy",
+                _ => "Trực tiếp",
+            };
+        NetworkDetailText = networkDetailText ?? (NetworkMode == ProfileNetworkMode.Direct ? string.Empty : proxySummary);
         _index = index;
         _status = model.Status;
         _hasPendingBootstrapApps = ComputeHasPendingBootstrapApps(model);
@@ -53,6 +66,15 @@ public sealed partial class PhoneRowViewModel : ObservableObject
     public string GroupName { get; }
     public string TagsSummary { get; }
     public string ProxySummary { get; }
+    public ProfileNetworkMode NetworkMode { get; }
+    public string NetworkBadgeText { get; }
+    public string NetworkDetailText { get; }
+    public bool HasNetworkDetail => !string.IsNullOrWhiteSpace(NetworkDetailText);
+    public bool IsNetworkVpn => NetworkMode == ProfileNetworkMode.Vpn;
+    public bool IsNetworkProxy => NetworkMode == ProfileNetworkMode.Proxy;
+    public bool IsNetworkDirect => NetworkMode == ProfileNetworkMode.Direct;
+    public string NetworkTooltip => HasNetworkDetail ? $"{NetworkBadgeText} • {NetworkDetailText}" : NetworkBadgeText;
+    public string DeviceTooltip => $"{Name} • {OsLabel} • {ModelSummary} • {ResolutionSummary} • Nhóm: {GroupName} • Thẻ: {TagsSummary}";
 
     [ObservableProperty]
     private int _index;

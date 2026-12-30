@@ -38,11 +38,18 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     private readonly ITagRepository _tagRepository;
     private readonly IPhoneAppCatalogService? _appCatalogService;
     private readonly IPhoneAppPackageManager? _appPackageManager;
+    private readonly IVpnProfileRepository? _vpnProfileRepository;
+    private readonly IVpnAutoConfigurator? _vpnAutoConfigurator;
+    private readonly ICloudflareWarpProvisioner? _warpProvisioner;
+    private readonly IVpnCheckerService? _vpnChecker;
+    private readonly Func<Task>? _onVpnVaultChanged;
+    private readonly Action? _navigateToVpnVaultAction;
     private readonly Func<Task<string?>>? _apkFilePicker;
     private readonly Action? _openSharedApkFolder;
     private readonly Action<Action> _dispatchToUi;
 
     private IReadOnlyList<(PhoneProviderConfig Config, PhoneProviderCapabilities Capabilities)> _allProviders = [];
+    private List<VpnProfile> _allVpns = [];
     private Guid? _editingPhoneId;
     private bool _suppressAutoRegenerate;
     private Func<Task>? _onSavedCallback;
@@ -57,7 +64,13 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         IPhoneAppCatalogService? appCatalogService = null,
         Func<Task<string?>>? apkFilePicker = null,
         IPhoneAppPackageManager? appPackageManager = null,
-        Action? openSharedApkFolder = null)
+        Action? openSharedApkFolder = null,
+        IVpnProfileRepository? vpnProfileRepository = null,
+        IVpnAutoConfigurator? vpnAutoConfigurator = null,
+        ICloudflareWarpProvisioner? warpProvisioner = null,
+        IVpnCheckerService? vpnChecker = null,
+        Func<Task>? onVpnVaultChanged = null,
+        Action? navigateToVpnVaultAction = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -72,6 +85,12 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         _tagRepository = tagRepository;
         _appCatalogService = appCatalogService;
         _appPackageManager = appPackageManager;
+        _vpnProfileRepository = vpnProfileRepository;
+        _vpnAutoConfigurator = vpnAutoConfigurator;
+        _warpProvisioner = warpProvisioner;
+        _vpnChecker = vpnChecker;
+        _onVpnVaultChanged = onVpnVaultChanged;
+        _navigateToVpnVaultAction = navigateToVpnVaultAction;
         _apkFilePicker = apkFilePicker;
         _openSharedApkFolder = openSharedApkFolder;
         _dispatchToUi = dispatchToUi ?? (action => action());
@@ -82,6 +101,7 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
     public ObservableCollection<FilterOption<Guid?>> AvailableProviders { get; } = [];
     public ObservableCollection<FilterOption<Guid?>> AvailableGroups { get; } = [];
     public ObservableCollection<FilterOption<ProxyServer?>> AvailableProxies { get; } = [];
+    public ObservableCollection<FilterOption<Guid?>> AvailableVpns { get; } = [];
     public ObservableCollection<PhoneTagOptionViewModel> AvailableTags { get; } = [];
     public ObservableCollection<MobileDevicePresetSummary> AvailablePresets { get; } = [];
     public ObservableCollection<PhoneBootstrapAppItemViewModel> BootstrapAppItems { get; } = [];
@@ -142,6 +162,61 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     private FilterOption<ProxyServer?>? _selectedProxyOption;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNetworkDirect))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkProxy))]
+    [NotifyPropertyChangedFor(nameof(IsNetworkVpn))]
+    private ProfileNetworkMode _networkMode = ProfileNetworkMode.Direct;
+
+    public bool IsNetworkDirect
+    {
+        get => NetworkMode == ProfileNetworkMode.Direct;
+        set { if (value) NetworkMode = ProfileNetworkMode.Direct; }
+    }
+
+    public bool IsNetworkProxy
+    {
+        get => NetworkMode == ProfileNetworkMode.Proxy;
+        set { if (value) NetworkMode = ProfileNetworkMode.Proxy; }
+    }
+
+    public bool IsNetworkVpn
+    {
+        get => NetworkMode == ProfileNetworkMode.Vpn;
+        set { if (value) NetworkMode = ProfileNetworkMode.Vpn; }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    private FilterOption<Guid?>? _selectedVpnOption;
+
+    [ObservableProperty]
+    private bool _useSimulatedSim;
+
+    [ObservableProperty]
+    private bool _isSimAdvancedExpanded;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVpnStatusMessage))]
+    private string _vpnStatusMessage = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVpnError))]
+    private string _vpnError = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUseVpnActions))]
+    [NotifyPropertyChangedFor(nameof(CanCheckSelectedVpn))]
+    private bool _isVpnBusy;
+
+    public bool HasVpnStatusMessage => !string.IsNullOrEmpty(VpnStatusMessage);
+    public bool HasVpnError => !string.IsNullOrEmpty(VpnError);
+    public bool HasVpnAutoConfigurator => _vpnAutoConfigurator is not null;
+    public bool HasWarpProvisioner => _warpProvisioner is not null;
+    public bool HasNavigateToVpnVault => _navigateToVpnVaultAction is not null;
+    public bool CanUseVpnActions => !IsVpnBusy && !IsBusy;
+    public bool CanCheckSelectedVpn => _vpnChecker is not null && !IsVpnBusy && !IsBusy && SelectedVpnOption?.Value is not null;
 
     [ObservableProperty]
     private string _notes = string.Empty;
@@ -322,6 +397,12 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                 RebuildPresetsForOs(defaultOs, freshSpec.Model, freshSpec.ModelIdentifier);
                 SelectedGroupOption = AvailableGroups.FirstOrDefault();
                 SelectedProxyOption = AvailableProxies.FirstOrDefault();
+                NetworkMode = ProfileNetworkMode.Direct;
+                SelectedVpnOption = AvailableVpns.FirstOrDefault();
+                UseSimulatedSim = false;
+                IsSimAdvancedExpanded = false;
+                VpnStatusMessage = string.Empty;
+                VpnError = string.Empty;
                 ProxyGeoInfoText = string.Empty;
                 foreach (var t in AvailableTags) t.IsChecked = false;
                 SeedText = seed.ToString(CultureInfo.InvariantCulture);
@@ -367,7 +448,19 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                 RebuildPresetsForOs(phone.OsType, phone.DeviceSpec.Model, phone.DeviceSpec.ModelIdentifier);
                 SelectedGroupOption = AvailableGroups.FirstOrDefault(g => g.Value == phone.GroupId) ?? AvailableGroups.FirstOrDefault();
                 SelectedProxyOption = AvailableProxies.FirstOrDefault(p => p.Value?.Id == phone.ProxyId) ?? AvailableProxies.FirstOrDefault();
-                UpdateProxyGeoInfo(SelectedProxyOption?.Value);
+                NetworkMode = phone.NetworkMode switch
+                {
+                    ProfileNetworkMode.Vpn => ProfileNetworkMode.Vpn,
+                    ProfileNetworkMode.Proxy => ProfileNetworkMode.Proxy,
+                    _ when phone.ProxyId.HasValue => ProfileNetworkMode.Proxy,
+                    _ => ProfileNetworkMode.Direct,
+                };
+                SelectedVpnOption = AvailableVpns.FirstOrDefault(v => v.Value == phone.VpnProfileId) ?? AvailableVpns.FirstOrDefault();
+                UseSimulatedSim = phone.UseSimulatedSim;
+                IsSimAdvancedExpanded = false;
+                VpnStatusMessage = string.Empty;
+                VpnError = string.Empty;
+                UpdateNetworkGeoInfo();
                 var tagSet = phone.Tags.ToHashSet();
                 foreach (var t in AvailableTags) t.IsChecked = tagSet.Contains(t.Id);
                 SeedText = phone.DeviceSpec.Seed > 0 ? phone.DeviceSpec.Seed.ToString(CultureInfo.InvariantCulture) : string.Empty;
@@ -413,6 +506,189 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
 
     [RelayCommand]
     public void SelectRamUltraLow() => SelectedRamMode = PhoneRamOptimizationMode.UltraLowRam;
+
+    [RelayCommand]
+    public void SelectNetworkDirect() => NetworkMode = ProfileNetworkMode.Direct;
+
+    [RelayCommand]
+    public void SelectNetworkProxy() => NetworkMode = ProfileNetworkMode.Proxy;
+
+    [RelayCommand]
+    public void SelectNetworkVpn() => NetworkMode = ProfileNetworkMode.Vpn;
+
+    [RelayCommand]
+    public void OpenVpnVault()
+    {
+        IsOpen = false;
+        _navigateToVpnVaultAction?.Invoke();
+    }
+
+    [RelayCommand]
+    public async Task AutoConfigureVpnOneClickAsync()
+    {
+        if (_vpnAutoConfigurator is null)
+        {
+            _dispatchToUi(() => VpnStatusMessage = "Dịch vụ Tự cấu hình VPN 1 chạm chưa được cấu hình.");
+            return;
+        }
+
+        if (IsVpnBusy || IsBusy)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            NetworkMode = ProfileNetworkMode.Vpn;
+            IsVpnBusy = true;
+            VpnError = string.Empty;
+            VpnStatusMessage = "Đang tự chọn VPN Live ít dùng nhất hoặc tạo mới Cloudflare WARP...";
+        });
+
+        try
+        {
+            var result = await _vpnAutoConfigurator
+                .AutoConfigureForProfileAsync(preferExistingLive: true, runLiveCheck: true)
+                .ConfigureAwait(false);
+            if (!result.Success || result.VpnProfile is null)
+            {
+                _dispatchToUi(() =>
+                {
+                    VpnStatusMessage = result.ErrorMessage ?? "Tự cấu hình VPN 1 chạm thất bại.";
+                });
+                return;
+            }
+
+            await ReloadVpnsAndSelectAsync(result.VpnProfile).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                ApplyVpnGeoIp(result.VpnProfile);
+                VpnStatusMessage = result.SourceSummary;
+                ValidateAll();
+            });
+
+            if (result.CreatedNew)
+            {
+                await NotifyVpnVaultChangedAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnStatusMessage = $"Lỗi tự cấu hình VPN: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsVpnBusy = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CreateDedicatedWarpVpnAsync()
+    {
+        if (_warpProvisioner is null)
+        {
+            _dispatchToUi(() => VpnStatusMessage = "Dịch vụ tạo nhanh Cloudflare WARP chưa được cấu hình.");
+            return;
+        }
+
+        if (IsVpnBusy || IsBusy)
+        {
+            return;
+        }
+
+        var suggestedName = string.IsNullOrWhiteSpace(Name) ? null : $"WARP - {Name.Trim()}";
+        if (suggestedName is { Length: > 100 })
+        {
+            suggestedName = suggestedName[..100];
+        }
+
+        _dispatchToUi(() =>
+        {
+            NetworkMode = ProfileNetworkMode.Vpn;
+            IsVpnBusy = true;
+            VpnError = string.Empty;
+            VpnStatusMessage = "Đang sinh khóa X25519 và tạo cấu hình Cloudflare WARP mới...";
+        });
+
+        try
+        {
+            var result = await _warpProvisioner.ProvisionAsync(name: suggestedName).ConfigureAwait(false);
+            if (!result.Success || result.VpnProfile is null)
+            {
+                _dispatchToUi(() => VpnStatusMessage = result.ErrorMessage ?? "Tạo Cloudflare WARP mới thất bại.");
+                return;
+            }
+
+            await ReloadVpnsAndSelectAsync(result.VpnProfile).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                ApplyVpnGeoIp(result.VpnProfile);
+                VpnStatusMessage = $"Đã tạo & gắn '{result.VpnProfile.Name}' ({result.VpnProfile.ServerAddress}:{result.VpnProfile.ServerPort}).";
+                ValidateAll();
+            });
+
+            await NotifyVpnVaultChangedAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnStatusMessage = $"Lỗi tạo Cloudflare WARP mới: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsVpnBusy = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CheckSelectedVpnAsync()
+    {
+        if (_vpnChecker is null || SelectedVpnOption?.Value is not Guid vpnId)
+        {
+            return;
+        }
+
+        _dispatchToUi(() =>
+        {
+            IsVpnBusy = true;
+            VpnStatusMessage = "Đang kiểm tra kết nối VPN...";
+        });
+
+        try
+        {
+            var result = await _vpnChecker.CheckVpnAsync(vpnId).ConfigureAwait(false);
+            if (_vpnProfileRepository is not null)
+            {
+                var updated = await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false);
+                _dispatchToUi(() =>
+                {
+                    _allVpns = updated.ToList();
+                    RebuildVpnOptions(vpnId);
+                });
+            }
+
+            _dispatchToUi(() =>
+            {
+                if (result.IsOnline)
+                {
+                    var vpn = _allVpns.FirstOrDefault(v => v.Id == vpnId);
+                    if (vpn is not null) ApplyVpnGeoIp(vpn);
+                    VpnStatusMessage = $"Kết nối Live: {result.ExitIp ?? "—"} ({result.CountryCode ?? "N/A"}, {result.LatencyMs ?? 0} ms).";
+                }
+                else
+                {
+                    VpnStatusMessage = $"Không thể kết nối VPN: {result.ErrorMessage ?? "không phản hồi"}.";
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => VpnStatusMessage = $"Lỗi kiểm tra VPN: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => IsVpnBusy = false);
+        }
+    }
 
     [RelayCommand]
     public void SelectBasicBootstrapApps()
@@ -511,7 +787,8 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
             var tagIds = AvailableTags.Where(t => t.IsChecked).Select(t => t.Id).ToArray();
             var providerId = SelectedProviderOption?.Value ?? BuiltInPhoneProviders.SimulatedId;
             var groupId = SelectedGroupOption?.Value;
-            var proxyId = SelectedProxyOption?.Value?.Id;
+            var proxyId = NetworkMode == ProfileNetworkMode.Proxy ? SelectedProxyOption?.Value?.Id : null;
+            var vpnProfileId = NetworkMode == ProfileNetworkMode.Vpn ? SelectedVpnOption?.Value : null;
 
             if (IsEditMode && _editingPhoneId.HasValue)
             {
@@ -523,6 +800,10 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                     GroupId = groupId,
                     ClearProxy = !proxyId.HasValue,
                     ProxyId = proxyId,
+                    NetworkMode = NetworkMode,
+                    ClearVpn = !vpnProfileId.HasValue,
+                    VpnProfileId = vpnProfileId,
+                    UseSimulatedSim = UseSimulatedSim,
                     TagIds = tagIds,
                     Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
                     DeviceSpec = spec,
@@ -539,6 +820,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
                     ProviderId = providerId,
                     GroupId = groupId,
                     ProxyId = proxyId,
+                    NetworkMode = NetworkMode,
+                    VpnProfileId = vpnProfileId,
+                    UseSimulatedSim = UseSimulatedSim,
                     TagIds = tagIds,
                     Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
                     DeviceSpec = spec,
@@ -709,23 +993,54 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         ValidateAll();
     }
 
-    partial void OnSelectedProxyOptionChanged(FilterOption<ProxyServer?>? value)
+    partial void OnNetworkModeChanged(ProfileNetworkMode value)
     {
-        var proxy = value?.Value;
-        UpdateProxyGeoInfo(proxy);
         if (_suppressAutoRegenerate)
         {
             return;
         }
 
-        if (proxy is not null && proxy.ProxyType != ProxyType.Direct)
+        UpdateNetworkGeoInfo();
+        ValidateAll();
+    }
+
+    partial void OnSelectedVpnOptionChanged(FilterOption<Guid?>? value)
+    {
+        if (_suppressAutoRegenerate)
+        {
+            return;
+        }
+
+        if (value?.Value is Guid vpnId)
+        {
+            var vpn = _allVpns.FirstOrDefault(v => v.Id == vpnId);
+            if (vpn is not null)
+            {
+                ApplyVpnGeoIp(vpn);
+            }
+        }
+
+        UpdateNetworkGeoInfo();
+        ValidateAll();
+    }
+
+    partial void OnSelectedProxyOptionChanged(FilterOption<ProxyServer?>? value)
+    {
+        var proxy = value?.Value;
+        UpdateNetworkGeoInfo();
+        if (_suppressAutoRegenerate)
+        {
+            return;
+        }
+
+        if (NetworkMode == ProfileNetworkMode.Proxy && proxy is not null && proxy.ProxyType != ProxyType.Direct)
         {
             var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
             var loc = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Locale, CountryToLocaleMapper.Resolve(proxy.CountryCode));
             if (tz is not null) Timezone = tz;
             if (loc is not null) Locale = loc;
         }
-        else
+        else if (NetworkMode == ProfileNetworkMode.Direct)
         {
             Timezone = string.Empty;
             Locale = string.Empty;
@@ -764,17 +1079,22 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         var violations = _specGenerator.ValidateConsistency(spec);
         SpecConsistencyError = violations.Count > 0 ? string.Join(" • ", violations.Take(3)) : string.Empty;
 
+        VpnError = NetworkMode == ProfileNetworkMode.Vpn && SelectedVpnOption?.Value is null
+            ? "Vui lòng chọn một cấu hình VPN từ Kho VPN hoặc bấm Tự cấu hình VPN (1 chạm)."
+            : string.Empty;
+
         CanSave = !HasNameError &&
                   !HasSeedError &&
                   !HasMccError &&
                   !HasMncError &&
                   !HasLatitudeError &&
                   !HasLongitudeError &&
-                  !HasSpecConsistencyError;
+                  !HasSpecConsistencyError &&
+                  !HasVpnError;
     }
 
     private string FirstError() =>
-        new[] { NameError, SeedError, MccError, MncError, LatitudeError, LongitudeError, SpecConsistencyError }
+        new[] { NameError, VpnError, SeedError, MccError, MncError, LatitudeError, LongitudeError, SpecConsistencyError }
             .FirstOrDefault(e => !string.IsNullOrEmpty(e)) ?? "Vui lòng kiểm tra lại dữ liệu nhập.";
 
     private async Task LoadReferenceDataAsync()
@@ -783,6 +1103,9 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
         var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
         var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
+        var vpns = _vpnProfileRepository is not null
+            ? await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false)
+            : [];
         IReadOnlyList<PhoneAppCatalogItem> catalog = _appCatalogService is not null
             ? await _appCatalogService.GetCatalogAsync().ConfigureAwait(false)
             : [];
@@ -794,12 +1117,15 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
             foreach (var g in groups) AvailableGroups.Add(new FilterOption<Guid?>(g.Name, g.Id));
 
             AvailableProxies.Clear();
-            AvailableProxies.Add(new FilterOption<ProxyServer?>("Direct (Không dùng Proxy)", null));
+            AvailableProxies.Add(new FilterOption<ProxyServer?>("Không chọn Proxy", null));
             foreach (var p in proxies.Where(x => x.ProxyType != ProxyType.Direct))
             {
                 var label = string.IsNullOrWhiteSpace(p.Name) ? $"{p.ProxyType} {p.Host}:{p.Port}" : $"{p.Name} ({p.Host}:{p.Port})";
                 AvailableProxies.Add(new FilterOption<ProxyServer?>(label, p));
             }
+
+            _allVpns = vpns.ToList();
+            RebuildVpnOptions(SelectedVpnOption?.Value);
 
             AvailableTags.Clear();
             foreach (var t in tags) AvailableTags.Add(new PhoneTagOptionViewModel(t));
@@ -939,8 +1265,86 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(HardwareSummary));
     }
 
+    private void RebuildVpnOptions(Guid? selectedId)
+    {
+        AvailableVpns.Clear();
+        AvailableVpns.Add(new FilterOption<Guid?>("— Chọn cấu hình VPN —", null));
+        foreach (var vpn in _allVpns)
+        {
+            var statusTag = vpn.Status switch
+            {
+                VpnStatus.Live => vpn.LatencyMs.HasValue ? $"Live • {vpn.LatencyMs.Value} ms" : "Live",
+                VpnStatus.Dead => "Dead",
+                _ => "Chưa rõ",
+            };
+            var proto = VpnNetworkLabelFormatter.FormatProtocolShort(vpn.Protocol);
+            var cc = string.IsNullOrWhiteSpace(vpn.CountryCode) ? "" : $" • {vpn.CountryCode.ToUpperInvariant()}";
+            AvailableVpns.Add(new FilterOption<Guid?>($"{vpn.Name} [{proto}{cc} • {statusTag}]", vpn.Id));
+        }
+
+        SelectedVpnOption = AvailableVpns.FirstOrDefault(v => v.Value == selectedId) ?? AvailableVpns.FirstOrDefault();
+    }
+
+    private async Task ReloadVpnsAndSelectAsync(VpnProfile fallbackProfile)
+    {
+        var updated = _vpnProfileRepository is not null
+            ? await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false)
+            : [fallbackProfile];
+        _dispatchToUi(() =>
+        {
+            _allVpns = updated.ToList();
+            if (_allVpns.All(v => v.Id != fallbackProfile.Id))
+            {
+                _allVpns.Add(fallbackProfile);
+            }
+
+            NetworkMode = ProfileNetworkMode.Vpn;
+            RebuildVpnOptions(fallbackProfile.Id);
+        });
+    }
+
+    private async Task NotifyVpnVaultChangedAsync()
+    {
+        if (_onVpnVaultChanged is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _onVpnVaultChanged().ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+    }
+
+    private void ApplyVpnGeoIp(VpnProfile vpn)
+    {
+        var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Timezone);
+        var loc = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Locale, CountryToLocaleMapper.Resolve(vpn.CountryCode));
+        if (tz is not null) Timezone = tz;
+        if (loc is not null) Locale = loc;
+    }
+
     private (string? Timezone, string? Locale) ResolveProxyTimezoneLocale()
     {
+        if (NetworkMode == ProfileNetworkMode.Vpn && SelectedVpnOption?.Value is Guid vpnId)
+        {
+            var vpn = _allVpns.FirstOrDefault(v => v.Id == vpnId);
+            if (vpn is not null)
+            {
+                return (
+                    TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Timezone),
+                    TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Locale, CountryToLocaleMapper.Resolve(vpn.CountryCode)));
+            }
+        }
+
+        if (NetworkMode != ProfileNetworkMode.Proxy)
+        {
+            return (null, null);
+        }
+
         var proxy = SelectedProxyOption?.Value;
         if (proxy is null || proxy.ProxyType == ProxyType.Direct)
         {
@@ -952,16 +1356,40 @@ public sealed partial class PhoneEditorViewModel : ViewModelBase
             TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Locale, CountryToLocaleMapper.Resolve(proxy.CountryCode)));
     }
 
-    private void UpdateProxyGeoInfo(ProxyServer? proxy)
+    private void UpdateNetworkGeoInfo()
     {
-        if (proxy is null || proxy.ProxyType == ProxyType.Direct)
+        if (NetworkMode == ProfileNetworkMode.Vpn)
         {
-            ProxyGeoInfoText = "Kết nối trực tiếp — Timezone/Locale giữ trống (Auto) hoặc tùy chỉnh tay.";
+            var vpn = SelectedVpnOption?.Value is Guid vpnId
+                ? _allVpns.FirstOrDefault(v => v.Id == vpnId)
+                : null;
+            if (vpn is null)
+            {
+                ProxyGeoInfoText = "Chế độ VPN — chọn cấu hình từ Kho VPN hoặc bấm Tự cấu hình VPN (1 chạm). Kill-Switch bật mặc định.";
+                return;
+            }
+
+            var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Timezone) ?? "Chưa xác định";
+            var cc = string.IsNullOrWhiteSpace(vpn.CountryCode) ? "—" : vpn.CountryCode.ToUpperInvariant();
+            ProxyGeoInfoText = $"GeoIP VPN ({VpnNetworkLabelFormatter.FormatVpnBadge(vpn)}): Quốc gia {cc} • Timezone: {tz}";
             return;
         }
 
-        var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone) ?? "Chưa xác định";
-        var cc = string.IsNullOrWhiteSpace(proxy.CountryCode) ? "—" : proxy.CountryCode;
-        ProxyGeoInfoText = $"GeoIP Proxy: Quốc gia {cc} • Timezone: {tz}";
+        if (NetworkMode == ProfileNetworkMode.Proxy)
+        {
+            var proxy = SelectedProxyOption?.Value;
+            if (proxy is null || proxy.ProxyType == ProxyType.Direct)
+            {
+                ProxyGeoInfoText = "Chế độ Proxy — chọn Proxy từ kho để đồng bộ Timezone/Locale tự động.";
+                return;
+            }
+
+            var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone) ?? "Chưa xác định";
+            var cc = string.IsNullOrWhiteSpace(proxy.CountryCode) ? "—" : proxy.CountryCode.ToUpperInvariant();
+            ProxyGeoInfoText = $"GeoIP Proxy: Quốc gia {cc} • Timezone: {tz}";
+            return;
+        }
+
+        ProxyGeoInfoText = "Kết nối trực tiếp — Timezone/Locale giữ trống (Auto) hoặc tùy chỉnh tay.";
     }
 }

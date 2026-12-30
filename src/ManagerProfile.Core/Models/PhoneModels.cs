@@ -200,7 +200,11 @@ public sealed record PhoneProviderTestResult(
 public sealed record PhoneStartRequest(
     ProxyServer? Proxy = null,
     string? TimezoneOverride = null,
-    string? LocaleOverride = null);
+    string? LocaleOverride = null,
+    ProfileNetworkMode? NetworkMode = null,
+    VpnProfile? VpnProfile = null,
+    int? VpnLocalPort = null,
+    bool? UseSimulatedSim = null);
 
 public sealed record PhoneInstallAppRequest(
     string PackageId,
@@ -235,6 +239,9 @@ public sealed class CreatePhoneProfileRequest
     public string? RemoteDeviceId { get; set; }
     public Guid? GroupId { get; set; }
     public Guid? ProxyId { get; set; }
+    public ProfileNetworkMode? NetworkMode { get; set; }
+    public Guid? VpnProfileId { get; set; }
+    public bool UseSimulatedSim { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? Notes { get; set; }
     public int? Seed { get; set; }
@@ -254,6 +261,10 @@ public sealed class UpdatePhoneProfileRequest
     public Guid? GroupId { get; set; }
     public bool ClearProxy { get; set; }
     public Guid? ProxyId { get; set; }
+    public ProfileNetworkMode? NetworkMode { get; set; }
+    public bool ClearVpn { get; set; }
+    public Guid? VpnProfileId { get; set; }
+    public bool? UseSimulatedSim { get; set; }
     public string? RemoteDeviceId { get; set; }
     public IReadOnlyList<Guid>? TagIds { get; set; }
     public string? Notes { get; set; }

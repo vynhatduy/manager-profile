@@ -65,7 +65,7 @@
 
     <Grid>
         <!-- Main Workspace Card -->
-        <Border Margin="14,14,14,12"
+        <Border Margin="16,14,16,12"
                 Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="1"
@@ -73,46 +73,57 @@
                 BoxShadow="0 2 10 0 #140F172A"
                 ClipToBounds="True">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-                <!-- Row 0: Primary Actions & Search -->
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="20,16,20,10" ColumnSpacing="10">
-                    <Button Grid.Column="0" Classes="cta-primary" ToolTip.Tip="Tạo Cloud Phone mới">
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuItem Header="Tạo tùy chỉnh (Drawer)" Command="{Binding OpenNewPhoneEditorCommand}" />
-                                <MenuItem Header="Tạo nhanh Android (1 chạm)" Command="{Binding QuickCreateAndroidCommand}" />
-                                <MenuItem Header="Tạo nhanh iOS (1 chạm)" Command="{Binding QuickCreateIosCommand}" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <controls:AppIcon Width="13" Height="13"
-                                              VerticalAlignment="Center"
-                                              Data="{x:Static vm:AppIconCatalog.Plus}"
-                                              Foreground="{DynamicResource AccentForegroundBrush}" />
-                            <TextBlock Text="Tạo Phone" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                            <controls:AppIcon Width="10" Height="10"
-                                              VerticalAlignment="Center"
-                                              Data="{x:Static vm:AppIconCatalog.ChevronDown}"
-                                              Foreground="{DynamicResource AccentForegroundBrush}" />
-                        </StackPanel>
-                    </Button>
+                <!-- Row 0: Primary Actions, Subtitle & Search -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,16,20,10" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Classes="cta-primary" Margin="0,0,10,4" ToolTip.Tip="Tạo Cloud Phone mới">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                        <MenuItem Header="Tạo tùy chỉnh (Drawer)" Command="{Binding OpenNewPhoneEditorCommand}" />
+                                        <MenuItem Header="Tạo nhanh Android (1 chạm)" Command="{Binding QuickCreateAndroidCommand}" />
+                                        <MenuItem Header="Tạo nhanh iOS (1 chạm)" Command="{Binding QuickCreateIosCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <controls:AppIcon Width="13" Height="13"
+                                                      VerticalAlignment="Center"
+                                                      Data="{x:Static vm:AppIconCatalog.Plus}"
+                                                      Foreground="{DynamicResource AccentForegroundBrush}" />
+                                    <TextBlock Text="Tạo Cloud Phone" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                    <controls:AppIcon Width="10" Height="10"
+                                                      VerticalAlignment="Center"
+                                                      Data="{x:Static vm:AppIconCatalog.ChevronDown}"
+                                                      Foreground="{DynamicResource AccentForegroundBrush}" />
+                                </StackPanel>
+                            </Button>
 
-                    <Button Grid.Column="1"
-                            Classes="secondary-pill"
-                            Command="{Binding OpenProvidersDialogCommand}"
-                            ToolTip.Tip="Xem &amp; kiểm tra kết nối 5 nhà cung cấp Cloud Phone">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.ServerBox}" />
-                            <TextBlock Text="Nhà cung cấp (Providers)" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                        </StackPanel>
-                    </Button>
+                            <Button Classes="secondary-pill"
+                                    Margin="0,0,0,4"
+                                    Command="{Binding OpenProvidersDialogCommand}"
+                                    ToolTip.Tip="Xem &amp; kiểm tra kết nối các nhà cung cấp Cloud Phone">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.ServerBox}" />
+                                    <TextBlock Text="Nhà cung cấp" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                        <TextBlock Text="Quản lý máy ảo Android / iOS cô lập, gắn VPN hoặc Proxy kèm Kill-Switch bảo vệ IP thật."
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="Quản lý máy ảo Android / iOS cô lập, gắn VPN hoặc Proxy kèm Kill-Switch bảo vệ IP thật." />
+                    </StackPanel>
 
-                    <Border Grid.Column="3"
+                    <Border Grid.Column="1"
+                            VerticalAlignment="Top"
                             Background="{DynamicResource InputBgBrush}"
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1"
                             CornerRadius="20"
                             Padding="10,2,8,2"
-                            Width="290">
+                            MinWidth="190"
+                            MaxWidth="290">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <controls:AppIcon Grid.Column="0" Width="14" Height="14"
                                               Data="{x:Static vm:AppIconCatalog.Search}"
@@ -122,45 +133,57 @@
                                      Text="{Binding SearchText}"
                                      PlaceholderText="Tìm tên, model, ghi chú..."
                                      BorderThickness="0"
+                                     MinHeight="32"
                                      Background="Transparent" />
                         </Grid>
                     </Border>
                 </Grid>
 
                 <!-- Row 1: Quick OS Tabs + Filters -->
-                <Grid Grid.Row="1"
-                      ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto"
-                      Margin="20,0,20,8"
-                      ColumnSpacing="8">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-                        <Button Classes="tab-link" Classes.active="{Binding IsAllOsTab}"
-                                Command="{Binding FilterOsAllCommand}" Content="Tất cả" />
-                        <Button Classes="tab-link" Classes.active="{Binding IsAndroidTab}"
-                                Command="{Binding FilterOsAndroidCommand}" Content="Android" />
-                        <Button Classes="tab-link" Classes.active="{Binding IsIosTab}"
-                                Command="{Binding FilterOsIosCommand}" Content="iOS" />
-                    </StackPanel>
+                <Border Grid.Row="1"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1"
+                        Margin="20,0,20,8"
+                        Padding="0,0,0,6">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10" Margin="0,0,12,0">
+                            <Button Classes="tab-link" Classes.active="{Binding IsAllOsTab}"
+                                    Command="{Binding FilterOsAllCommand}" Content="Tất cả" />
+                            <Button Classes="tab-link" Classes.active="{Binding IsAndroidTab}"
+                                    Command="{Binding FilterOsAndroidCommand}" Content="Android" />
+                            <Button Classes="tab-link" Classes.active="{Binding IsIosTab}"
+                                    Command="{Binding FilterOsIosCommand}" Content="iOS" />
+                        </StackPanel>
 
-                    <ComboBox Grid.Column="2"
-                              ItemsSource="{Binding ProviderFilters}"
-                              SelectedItem="{Binding SelectedProviderFilter}"
-                              MinWidth="170" />
-                    <ComboBox Grid.Column="3"
-                              ItemsSource="{Binding GroupFilters}"
-                              SelectedItem="{Binding SelectedGroupFilter}"
-                              MinWidth="135" />
-                    <ComboBox Grid.Column="4"
-                              ItemsSource="{Binding StatusFilters}"
-                              SelectedItem="{Binding SelectedStatusFilter}"
-                              MinWidth="145" />
-                    <Button Grid.Column="5"
-                            Command="{Binding LoadCommand}"
-                            Classes="secondary-pill"
-                            Padding="9,6"
-                            ToolTip.Tip="Làm mới danh sách">
-                        <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.Refresh}" />
-                    </Button>
-                </Grid>
+                        <WrapPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox ItemsSource="{Binding ProviderFilters}"
+                                      SelectedItem="{Binding SelectedProviderFilter}"
+                                      MinWidth="140"
+                                      MaxWidth="180"
+                                      Margin="0,2,6,2"
+                                      FontSize="12" />
+                            <ComboBox ItemsSource="{Binding GroupFilters}"
+                                      SelectedItem="{Binding SelectedGroupFilter}"
+                                      MinWidth="118"
+                                      MaxWidth="150"
+                                      Margin="0,2,6,2"
+                                      FontSize="12" />
+                            <ComboBox ItemsSource="{Binding StatusFilters}"
+                                      SelectedItem="{Binding SelectedStatusFilter}"
+                                      MinWidth="124"
+                                      MaxWidth="150"
+                                      Margin="0,2,6,2"
+                                      FontSize="12" />
+                            <Button Command="{Binding LoadCommand}"
+                                    Classes="secondary-pill"
+                                    Padding="9,6"
+                                    Margin="0,2,0,2"
+                                    ToolTip.Tip="Làm mới danh sách">
+                                <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.Refresh}" />
+                            </Button>
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
 
                 <!-- Row 2: Bootstrap Install Result Banner -->
                 <Grid Grid.Row="2" IsVisible="{Binding HasBootstrapBanner}" Margin="20,0,20,8">
@@ -232,12 +255,15 @@
                               IsReadOnly="True"
                               CanUserResizeColumns="True"
                               CanUserReorderColumns="False"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               GridLinesVisibility="Horizontal"
-                              RowHeight="60"
+                              RowHeight="62"
+                              BorderThickness="0"
+                              Background="Transparent"
                               SelectionMode="Single"
                               IsVisible="{Binding !IsEmpty}">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="44">
+                            <DataGridTemplateColumn Width="38" CanUserResize="False">
                                 <DataGridTemplateColumn.HeaderTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).SelectAllChecked}"
@@ -251,51 +277,55 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTextColumn Header="STT" Binding="{Binding Index}" Width="54" />
-
-                            <DataGridTemplateColumn Header="Hệ điều hành" Width="135">
+                            <DataGridTemplateColumn Header="#" Width="36" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:PhoneRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="6,0">
-                                            <controls:AppIcon Width="16" Height="16"
-                                                              Data="{Binding OsIconPath}"
-                                                              Foreground="{DynamicResource AccentBrush}"
-                                                              VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding OsLabel}"
-                                                       FontSize="12"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        <TextBlock Text="{Binding Index}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Tên Phone &amp; Model" Width="2*">
+                            <DataGridTemplateColumn Header="Thiết bị" Width="1.7*" MinWidth="170">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:PhoneRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Spacing="2" Margin="6,0">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock Text="{Binding Name}"
+                                        <StackPanel VerticalAlignment="Center" Spacing="3" Margin="8,0" ToolTip.Tip="{Binding DeviceTooltip}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                                <controls:AppIcon Grid.Column="0"
+                                                                  Width="15" Height="15"
+                                                                  Data="{Binding OsIconPath}"
+                                                                  Foreground="{DynamicResource AccentBrush}"
+                                                                  VerticalAlignment="Center"
+                                                                  ToolTip.Tip="{Binding OsLabel}" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Name}"
                                                            FontSize="13"
                                                            FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <Border Background="{DynamicResource AccentBgBrush}"
-                                                        CornerRadius="6"
-                                                        Padding="6,1"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <Border Grid.Column="2"
+                                                        Background="{DynamicResource AccentBgBrush}"
+                                                        CornerRadius="5"
+                                                        Padding="5,1"
                                                         VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding RamModeBadge}"
-                                                               FontSize="10"
+                                                               FontSize="9"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource AccentBrush}" />
                                                 </Border>
-                                            </StackPanel>
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis">
+                                            </Grid>
+                                            <TextBlock FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Text>
-                                                    <MultiBinding StringFormat="{}{0} • {1}">
+                                                    <MultiBinding StringFormat="{}{0} • {1} • {2}">
                                                         <Binding Path="ModelSummary" />
                                                         <Binding Path="ResolutionSummary" />
+                                                        <Binding Path="GroupName" />
                                                     </MultiBinding>
                                                 </TextBlock.Text>
                                             </TextBlock>
@@ -304,18 +334,31 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTextColumn Header="Nhà cung cấp" Binding="{Binding ProviderName}" Width="1.2*" />
-                            <DataGridTextColumn Header="Nhóm" Binding="{Binding GroupName}" Width="110" />
-                            <DataGridTextColumn Header="Proxy" Binding="{Binding ProxySummary}" Width="1.1*" />
-
-                            <DataGridTemplateColumn Header="Trạng thái" Width="170">
+                            <DataGridTemplateColumn Header="Nguồn &amp; Trạng thái" Width="1.05*" MinWidth="120">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:PhoneRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Spacing="2" Margin="6,0">
-                                            <TextBlock Text="{Binding StatusText}"
-                                                       FontSize="12"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <StackPanel VerticalAlignment="Center" Spacing="2" Margin="6,0" ToolTip.Tip="{Binding TelemetrySummary}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Border Width="7" Height="7" CornerRadius="4"
+                                                        Background="{DynamicResource SuccessBrush}"
+                                                        IsVisible="{Binding IsRunning}"
+                                                        VerticalAlignment="Center" />
+                                                <Border Width="7" Height="7" CornerRadius="4"
+                                                        Background="{DynamicResource BorderBrush}"
+                                                        IsVisible="{Binding !IsRunning}"
+                                                        VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding StatusText}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ProviderName}"
+                                                       IsVisible="{Binding !IsRunning}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding ProviderName}" />
                                             <TextBlock Text="{Binding TelemetrySummary}"
                                                        IsVisible="{Binding IsRunning}"
                                                        FontSize="10"
@@ -326,15 +369,62 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Hành động" Width="210">
+                            <DataGridTemplateColumn Header="Mạng" Width="1.0*" MinWidth="110">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:PhoneRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="4,0">
+                                        <StackPanel VerticalAlignment="Center" Spacing="2" Margin="6,0" ToolTip.Tip="{Binding NetworkTooltip}">
+                                            <Border IsVisible="{Binding IsNetworkVpn}"
+                                                    Background="{DynamicResource TealBgBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="6,2"
+                                                    HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding NetworkBadgeText}"
+                                                           FontSize="10"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TealBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Border>
+                                            <Border IsVisible="{Binding IsNetworkProxy}"
+                                                    Background="{DynamicResource AccentBgBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="6,2"
+                                                    HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding NetworkBadgeText}"
+                                                           FontSize="10"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Border>
+                                            <Border IsVisible="{Binding IsNetworkDirect}"
+                                                    Background="{DynamicResource BadgeBgBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="6,2"
+                                                    HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding NetworkBadgeText}"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding NetworkDetailText}"
+                                                       IsVisible="{Binding HasNetworkDetail}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTemplateColumn Header="Hành động" Width="182" MinWidth="182" CanUserResize="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:PhoneRowViewModel">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="2,0">
                                             <Button Classes="open-btn"
                                                     Classes.running="{Binding IsRunning}"
+                                                    Padding="9,4"
                                                     Command="{Binding #RootPhonesView.((vm:CloudPhonesViewModel)DataContext).StartOrStopPhoneCommand}"
                                                     CommandParameter="{Binding}">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
                                                     <controls:AppIcon Width="11" Height="11" Data="{Binding PrimaryActionIconPath}" />
                                                     <TextBlock Text="{Binding PrimaryActionLabel}" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                                 </StackPanel>
@@ -348,21 +438,22 @@
                                                     BorderThickness="0"
                                                     CornerRadius="8"
                                                     MinHeight="30"
-                                                    Padding="9,4"
-                                                    FontSize="12"
+                                                    Padding="8,4"
+                                                    FontSize="11"
                                                     FontWeight="SemiBold"
                                                     ToolTip.Tip="Mở cửa sổ màn hình điện thoại ảo">
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.ScreenControl}" />
+                                                    <controls:AppIcon Width="12" Height="12" Data="{x:Static vm:AppIconCatalog.ScreenControl}" />
                                                     <TextBlock Text="Màn hình" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                                 </StackPanel>
                                             </Button>
 
                                             <Button Background="Transparent"
                                                     BorderThickness="0"
-                                                    Padding="6"
+                                                    Padding="5"
                                                     CornerRadius="6"
-                                                    Foreground="{DynamicResource TextSecondaryBrush}">
+                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    ToolTip.Tip="Thêm tùy chọn">
                                                 <Button.Flyout>
                                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                                         <MenuItem Header="Mở màn hình nhanh (Scrcpy)"
@@ -445,51 +536,62 @@
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
                         Padding="18,10">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button Classes="secondary-pill"
-                                    Content="Mở đã chọn"
-                                    IsEnabled="{Binding HasSelectedRows}"
-                                    Command="{Binding StartSelectedCommand}" />
-                            <Button Classes="secondary-pill"
-                                    Content="Dừng đã chọn"
-                                    IsEnabled="{Binding HasSelectedRows}"
-                                    Command="{Binding StopSelectedCommand}" />
-                            <Button Classes="secondary-pill"
-                                    Content="Xóa đã chọn"
-                                    IsEnabled="{Binding HasSelectedRows}"
-                                    Command="{Binding DeleteSelectedCommand}" />
-                            <TextBlock Text="{Binding StatusMessage}"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="8,0,0,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="360" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <DockPanel LastChildFill="True">
+                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                             <TextBlock Text="{Binding PaginationSummary}"
                                        FontSize="12"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       VerticalAlignment="Center" />
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
                             <ComboBox ItemsSource="{Binding PageSizeOptions}"
                                       SelectedItem="{Binding PageSize}"
-                                      Width="78" />
+                                      Width="72"
+                                      MinHeight="30"
+                                      Margin="0,0,6,0" />
                             <Button Classes="secondary-pill"
+                                    MinHeight="30"
+                                    Margin="0,0,4,0"
                                     IsEnabled="{Binding CanGoPrevPage}"
                                     Command="{Binding PrevPageCommand}"
                                     Padding="8,4">
                                 <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.ChevronLeft}" />
                             </Button>
                             <Button Classes="secondary-pill"
+                                    MinHeight="30"
                                     IsEnabled="{Binding CanGoNextPage}"
                                     Command="{Binding NextPageCommand}"
                                     Padding="8,4">
                                 <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.ChevronRight}" />
                             </Button>
-                        </StackPanel>
-                    </Grid>
+                        </WrapPanel>
+
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Classes="secondary-pill"
+                                    MinHeight="30"
+                                    Margin="0,2,6,2"
+                                    Content="Mở đã chọn"
+                                    IsEnabled="{Binding HasSelectedRows}"
+                                    Command="{Binding StartSelectedCommand}" />
+                            <Button Classes="secondary-pill"
+                                    MinHeight="30"
+                                    Margin="0,2,6,2"
+                                    Content="Dừng đã chọn"
+                                    IsEnabled="{Binding HasSelectedRows}"
+                                    Command="{Binding StopSelectedCommand}" />
+                            <Button Classes="secondary-pill"
+                                    MinHeight="30"
+                                    Margin="0,2,8,2"
+                                    Content="Xóa đã chọn"
+                                    IsEnabled="{Binding HasSelectedRows}"
+                                    Command="{Binding DeleteSelectedCommand}" />
+                            <TextBlock Text="{Binding StatusMessage}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding StatusMessage}" />
+                        </WrapPanel>
+                    </DockPanel>
                 </Border>
             </Grid>
         </Border>
@@ -668,6 +770,6 @@
         </Grid>
 
         <!-- Right Slide-over Editor Drawer -->
-        <views:PhoneEditorDrawer DataContext="{Binding Editor}" />
+        <views:PhoneEditorDrawer DataContext="{Binding Editor}" ZIndex="30" />
     </Grid>
 </UserControl>

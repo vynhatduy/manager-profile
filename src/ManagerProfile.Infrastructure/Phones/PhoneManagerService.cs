@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using ManagerProfile.Core.Entities;
 using ManagerProfile.Core.Enums;
 using ManagerProfile.Core.Fingerprint;
@@ -19,8 +21,14 @@ public sealed class PhoneManagerService : IPhoneManagerService
     private readonly IMobileDeviceSpecGenerator _specGenerator;
     private readonly IScrcpyLauncher? _scrcpyLauncher;
     private readonly IPhoneAppPackageManager? _appPackageManager;
+    private readonly IVpnProfileRepository? _vpnProfileRepository;
+    private readonly IVpnTunnelManager? _vpnTunnelManager;
+    private readonly ISingBoxEngineManager? _singBoxEngineManager;
+    private readonly IVpnCheckerService? _vpnChecker;
+    private readonly Func<string> _dockerBridgeAddressResolver;
     private readonly Dictionary<PhoneProviderType, IPhoneProvider> _providers;
     private readonly ConcurrentDictionary<Guid, (PhoneProviderType ProviderType, PhoneRuntimeSession Session)> _activeSessions = new();
+    private readonly ConcurrentDictionary<Guid, VpnTunnelSession> _activeVpnTunnels = new();
     private readonly ConcurrentDictionary<Guid, PhoneBootstrapInstallSummary> _lastBootstrapSummaries = new();
 
     public PhoneManagerService(
@@ -33,7 +41,12 @@ public sealed class PhoneManagerService : IPhoneManagerService
         IMobileDeviceSpecGenerator specGenerator,
         IEnumerable<IPhoneProvider> providers,
         IScrcpyLauncher? scrcpyLauncher = null,
-        IPhoneAppPackageManager? appPackageManager = null)
+        IPhoneAppPackageManager? appPackageManager = null,
+        IVpnProfileRepository? vpnProfileRepository = null,
+        IVpnTunnelManager? vpnTunnelManager = null,
+        ISingBoxEngineManager? singBoxEngineManager = null,
+        IVpnCheckerService? vpnChecker = null,
+        Func<string>? dockerBridgeAddressResolver = null)
     {
         ArgumentNullException.ThrowIfNull(providerRepository);
         ArgumentNullException.ThrowIfNull(phoneRepository);
@@ -53,6 +66,11 @@ public sealed class PhoneManagerService : IPhoneManagerService
         _specGenerator = specGenerator;
         _scrcpyLauncher = scrcpyLauncher;
         _appPackageManager = appPackageManager;
+        _vpnProfileRepository = vpnProfileRepository;
+        _vpnTunnelManager = vpnTunnelManager;
+        _singBoxEngineManager = singBoxEngineManager;
+        _vpnChecker = vpnChecker;
+        _dockerBridgeAddressResolver = dockerBridgeAddressResolver ?? DefaultResolveDockerBridgeListenAddress;
         _providers = providers.ToDictionary(p => p.ProviderType);
     }
 
@@ -113,19 +131,48 @@ public sealed class PhoneManagerService : IPhoneManagerService
         EnsureOsSupported(providerConfig, request.OsType);
         await ValidateGroupAndTagsAsync(request.GroupId, request.TagIds, cancellationToken).ConfigureAwait(false);
 
-        string? proxyTimezone = null;
-        string? proxyLocale = null;
-        if (request.ProxyId.HasValue)
+        var resolvedNetworkMode = request.NetworkMode ?? (
+            request.VpnProfileId.HasValue ? ProfileNetworkMode.Vpn
+            : request.ProxyId.HasValue ? ProfileNetworkMode.Proxy
+            : ProfileNetworkMode.Direct);
+        if (!Enum.IsDefined(resolvedNetworkMode))
         {
-            var proxy = await _proxyRepository.GetByIdAsync(request.ProxyId.Value, cancellationToken).ConfigureAwait(false)
-                ?? throw new ArgumentException($"Proxy '{request.ProxyId.Value}' does not exist.", nameof(request));
+            throw new ArgumentOutOfRangeException(nameof(request), resolvedNetworkMode, "Unsupported phone network mode.");
+        }
+
+        Guid? resolvedProxyId = resolvedNetworkMode == ProfileNetworkMode.Proxy ? request.ProxyId : null;
+        Guid? resolvedVpnId = resolvedNetworkMode == ProfileNetworkMode.Vpn ? request.VpnProfileId : null;
+
+        string? networkTimezone = null;
+        string? networkLocale = null;
+        if (resolvedNetworkMode == ProfileNetworkMode.Proxy && resolvedProxyId.HasValue)
+        {
+            var proxy = await _proxyRepository.GetByIdAsync(resolvedProxyId.Value, cancellationToken).ConfigureAwait(false)
+                ?? throw new ArgumentException($"Proxy '{resolvedProxyId.Value}' does not exist.", nameof(request));
 
             if (proxy.ProxyType != ProxyType.Direct)
             {
-                proxyTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
-                proxyLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                networkTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
+                networkLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
                     proxy.Locale,
                     CountryToLocaleMapper.Resolve(proxy.CountryCode));
+            }
+        }
+        else if (resolvedNetworkMode == ProfileNetworkMode.Vpn)
+        {
+            if (!resolvedVpnId.HasValue || resolvedVpnId.Value == Guid.Empty)
+            {
+                throw new ArgumentException("VpnProfileId là bắt buộc khi chọn chế độ mạng VPN.", nameof(request));
+            }
+
+            if (_vpnProfileRepository is not null)
+            {
+                var vpn = await _vpnProfileRepository.GetByIdAsync(resolvedVpnId.Value, cancellationToken).ConfigureAwait(false)
+                    ?? throw new ArgumentException($"Cấu hình VPN '{resolvedVpnId.Value}' không tồn tại.", nameof(request));
+                networkTimezone = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpn.Timezone);
+                networkLocale = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                    vpn.Locale,
+                    CountryToLocaleMapper.Resolve(vpn.CountryCode));
             }
         }
 
@@ -148,8 +195,8 @@ public sealed class PhoneManagerService : IPhoneManagerService
         }
         else
         {
-            var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.Timezone, proxyTimezone);
-            var loc = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.Locale, proxyLocale);
+            var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.Timezone, networkTimezone);
+            var loc = TimezoneLocaleHelper.FirstNonEmptyNonAuto(request.Locale, networkLocale);
             spec = _specGenerator.Generate(request.OsType, request.Seed, request.PreferredBrand, tz, loc);
         }
 
@@ -165,7 +212,10 @@ public sealed class PhoneManagerService : IPhoneManagerService
             ProviderId = providerConfig.Id,
             RemoteDeviceId = NormalizeOptional(request.RemoteDeviceId),
             GroupId = request.GroupId,
-            ProxyId = request.ProxyId,
+            ProxyId = resolvedProxyId,
+            NetworkMode = resolvedNetworkMode,
+            VpnProfileId = resolvedVpnId,
+            UseSimulatedSim = request.UseSimulatedSim,
             Tags = request.TagIds?.Distinct().ToArray() ?? [],
             Notes = NormalizeOptional(request.Notes),
             DataDirectory = dataDir,
@@ -234,36 +284,111 @@ public sealed class PhoneManagerService : IPhoneManagerService
         if (request.ClearProxy)
         {
             phone.ProxyId = null;
+            if (request.NetworkMode is null && phone.NetworkMode == ProfileNetworkMode.Proxy)
+            {
+                phone.NetworkMode = ProfileNetworkMode.Direct;
+            }
         }
         else if (request.ProxyId.HasValue)
         {
             if (request.ProxyId.Value == Guid.Empty)
             {
                 phone.ProxyId = null;
+                if (request.NetworkMode is null && phone.NetworkMode == ProfileNetworkMode.Proxy)
+                {
+                    phone.NetworkMode = ProfileNetworkMode.Direct;
+                }
             }
             else
             {
                 var proxy = await _proxyRepository.GetByIdAsync(request.ProxyId.Value, cancellationToken).ConfigureAwait(false)
                     ?? throw new ArgumentException($"Proxy '{request.ProxyId.Value}' does not exist.", nameof(request));
                 phone.ProxyId = proxy.Id;
+                if (request.NetworkMode is null)
+                {
+                    phone.NetworkMode = ProfileNetworkMode.Proxy;
+                    phone.VpnProfileId = null;
+                }
 
                 if (proxy.ProxyType != ProxyType.Direct)
                 {
-                    var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Timezone);
-                    var loc = TimezoneLocaleHelper.FirstNonEmptyNonAuto(proxy.Locale, CountryToLocaleMapper.Resolve(proxy.CountryCode));
-                    if (tz is not null)
-                    {
-                        phone.DeviceSpec.Timezone = tz;
-                    }
-
-                    if (loc is not null)
-                    {
-                        phone.DeviceSpec.Locale = loc;
-                        var dash = loc.IndexOf('-');
-                        phone.DeviceSpec.Language = (dash > 0 ? loc[..dash] : loc).ToLowerInvariant();
-                    }
+                    ApplyGeoIpToDeviceSpec(phone.DeviceSpec, proxy.Timezone, proxy.Locale, proxy.CountryCode);
                 }
             }
+        }
+
+        if (request.ClearVpn)
+        {
+            phone.VpnProfileId = null;
+            if (request.NetworkMode is null && phone.NetworkMode == ProfileNetworkMode.Vpn)
+            {
+                phone.NetworkMode = ProfileNetworkMode.Direct;
+            }
+        }
+        else if (request.VpnProfileId.HasValue)
+        {
+            if (request.VpnProfileId.Value == Guid.Empty)
+            {
+                phone.VpnProfileId = null;
+                if (request.NetworkMode is null && phone.NetworkMode == ProfileNetworkMode.Vpn)
+                {
+                    phone.NetworkMode = ProfileNetworkMode.Direct;
+                }
+            }
+            else
+            {
+                if (_vpnProfileRepository is not null)
+                {
+                    var vpn = await _vpnProfileRepository.GetByIdAsync(request.VpnProfileId.Value, cancellationToken).ConfigureAwait(false)
+                        ?? throw new ArgumentException($"Cấu hình VPN '{request.VpnProfileId.Value}' không tồn tại.", nameof(request));
+                    ApplyGeoIpToDeviceSpec(phone.DeviceSpec, vpn.Timezone, vpn.Locale, vpn.CountryCode);
+                }
+
+                phone.VpnProfileId = request.VpnProfileId.Value;
+                if (request.NetworkMode is null)
+                {
+                    phone.NetworkMode = ProfileNetworkMode.Vpn;
+                    phone.ProxyId = null;
+                }
+            }
+        }
+
+        if (request.NetworkMode.HasValue)
+        {
+            if (!Enum.IsDefined(request.NetworkMode.Value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(request), request.NetworkMode.Value, "Unsupported phone network mode.");
+            }
+
+            phone.NetworkMode = request.NetworkMode.Value;
+            if (phone.NetworkMode == ProfileNetworkMode.Direct)
+            {
+                phone.ProxyId = null;
+                phone.VpnProfileId = null;
+            }
+            else if (phone.NetworkMode == ProfileNetworkMode.Proxy)
+            {
+                phone.VpnProfileId = null;
+            }
+            else if (phone.NetworkMode == ProfileNetworkMode.Vpn)
+            {
+                phone.ProxyId = null;
+                if (!phone.VpnProfileId.HasValue || phone.VpnProfileId.Value == Guid.Empty)
+                {
+                    throw new ArgumentException("VpnProfileId là bắt buộc khi chọn chế độ mạng VPN.", nameof(request));
+                }
+
+                if (_vpnProfileRepository is not null &&
+                    await _vpnProfileRepository.GetByIdAsync(phone.VpnProfileId.Value, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    throw new ArgumentException($"Cấu hình VPN '{phone.VpnProfileId.Value}' không tồn tại.", nameof(request));
+                }
+            }
+        }
+
+        if (request.UseSimulatedSim.HasValue)
+        {
+            phone.UseSimulatedSim = request.UseSimulatedSim.Value;
         }
 
         if (request.RemoteDeviceId is not null)
@@ -335,6 +460,9 @@ public sealed class PhoneManagerService : IPhoneManagerService
             ProviderId = source.ProviderId,
             GroupId = source.GroupId,
             ProxyId = source.ProxyId,
+            NetworkMode = source.NetworkMode,
+            VpnProfileId = source.VpnProfileId,
+            UseSimulatedSim = source.UseSimulatedSim,
             TagIds = source.Tags,
             Notes = source.Notes,
             Timezone = source.DeviceSpec.Timezone,
@@ -390,13 +518,161 @@ public sealed class PhoneManagerService : IPhoneManagerService
 
         var (_, provider) = await ResolveProviderAsync(phone, cancellationToken).ConfigureAwait(false);
 
+        var effectiveNetworkMode = phone.NetworkMode switch
+        {
+            ProfileNetworkMode.Vpn => ProfileNetworkMode.Vpn,
+            ProfileNetworkMode.Proxy => ProfileNetworkMode.Proxy,
+            _ when phone.ProxyId.HasValue => ProfileNetworkMode.Proxy,
+            _ => ProfileNetworkMode.Direct,
+        };
+
         ProxyServer? proxy = null;
-        if (phone.ProxyId.HasValue)
+        VpnProfile? vpnProfile = null;
+        VpnTunnelSession? vpnSession = null;
+        string? timezoneOverride = null;
+        string? localeOverride = null;
+
+        if (effectiveNetworkMode == ProfileNetworkMode.Proxy && phone.ProxyId.HasValue)
         {
             proxy = await _proxyRepository.GetByIdAsync(phone.ProxyId.Value, cancellationToken).ConfigureAwait(false);
         }
+        else if (effectiveNetworkMode == ProfileNetworkMode.Vpn)
+        {
+            if (!phone.VpnProfileId.HasValue || _vpnProfileRepository is null)
+            {
+                throw new VpnUnreachableException(
+                    "Thiết bị Cloud Phone đang ở chế độ VPN nhưng chưa gắn cấu hình VPN hợp lệ hoặc kho VPN chưa sẵn sàng.");
+            }
 
-        var session = await provider.StartAsync(phone, new PhoneStartRequest(Proxy: proxy), cancellationToken).ConfigureAwait(false);
+            vpnProfile = await _vpnProfileRepository.GetByIdAsync(phone.VpnProfileId.Value, cancellationToken).ConfigureAwait(false);
+            if (vpnProfile is null)
+            {
+                throw new VpnUnreachableException(
+                    "Thiết bị Cloud Phone đang ở chế độ VPN nhưng cấu hình VPN đã bị xóa hoặc không còn tồn tại.");
+            }
+
+            if (_vpnTunnelManager is null)
+            {
+                throw new InvalidOperationException("Dịch vụ VPN Tunnel (sing-box) chưa được cấu hình cho Cloud Phone.");
+            }
+
+            if (_singBoxEngineManager is not null)
+            {
+                var binaryStatus = await _singBoxEngineManager.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                if (!binaryStatus.IsReady)
+                {
+                    var installResult = await _singBoxEngineManager
+                        .EnsureInstalledAsync(progress: null, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!installResult.Success)
+                    {
+                        throw new VpnBinaryMissingException(installResult.Message);
+                    }
+                }
+            }
+
+            var listenAddress = provider.ProviderType == PhoneProviderType.RedroidDocker
+                ? _dockerBridgeAddressResolver()
+                : "127.0.0.1";
+
+            vpnSession = await _vpnTunnelManager
+                .StartTunnelAsync(vpnProfile, listenAddress, cancellationToken)
+                .ConfigureAwait(false);
+
+            try
+            {
+                if (_vpnChecker is not null)
+                {
+                    VpnCheckResult vpnCheck;
+                    using var killSwitchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    killSwitchCts.CancelAfter(VpnSafetySettings.DefaultVpnKillSwitchTimeout);
+                    try
+                    {
+                        vpnCheck = await _vpnChecker
+                            .CheckTunnelPortAsync(vpnSession.LocalPort, listenAddress, killSwitchCts.Token)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        vpnCheck = new VpnCheckResult(
+                            IsOnline: false,
+                            LatencyMs: null,
+                            ExitIp: null,
+                            CountryCode: null,
+                            Timezone: null,
+                            Locale: null,
+                            ErrorMessage: $"Hết thời gian kiểm tra kết nối VPN ({(int)VpnSafetySettings.DefaultVpnKillSwitchTimeout.TotalSeconds}s).",
+                            CheckedAt: DateTimeOffset.UtcNow);
+                    }
+
+                    if (!vpnCheck.IsOnline)
+                    {
+                        vpnProfile.Status = VpnStatus.Dead;
+                        vpnProfile.LatencyMs = null;
+                        await TryUpdateVpnProfileAsync(vpnProfile).ConfigureAwait(false);
+
+                        var detail = string.IsNullOrWhiteSpace(vpnCheck.ErrorMessage)
+                            ? "không phản hồi"
+                            : vpnCheck.ErrorMessage;
+                        throw new VpnUnreachableException(
+                            $"Đã chặn mở Cloud Phone để bảo vệ IP thật: Kết nối VPN không khả dụng ({detail}).");
+                    }
+
+                    vpnProfile.Status = VpnStatus.Live;
+                    vpnProfile.LatencyMs = vpnCheck.LatencyMs;
+                    if (!string.IsNullOrWhiteSpace(vpnCheck.ExitIp)) vpnProfile.LastCheckedIp = vpnCheck.ExitIp;
+                    if (!string.IsNullOrWhiteSpace(vpnCheck.CountryCode)) vpnProfile.CountryCode = vpnCheck.CountryCode;
+                    if (!string.IsNullOrWhiteSpace(vpnCheck.Timezone)) vpnProfile.Timezone = vpnCheck.Timezone;
+                    if (!string.IsNullOrWhiteSpace(vpnCheck.Locale)) vpnProfile.Locale = vpnCheck.Locale;
+                    await TryUpdateVpnProfileAsync(vpnProfile).ConfigureAwait(false);
+                }
+
+                timezoneOverride = TimezoneLocaleHelper.FirstNonEmptyNonAuto(vpnProfile.Timezone);
+                localeOverride = TimezoneLocaleHelper.FirstNonEmptyNonAuto(
+                    vpnProfile.Locale,
+                    CountryToLocaleMapper.Resolve(vpnProfile.CountryCode));
+
+                if (timezoneOverride is not null || localeOverride is not null)
+                {
+                    ApplyGeoIpToDeviceSpec(phone.DeviceSpec, vpnProfile.Timezone, vpnProfile.Locale, vpnProfile.CountryCode);
+                }
+            }
+            catch
+            {
+                await SafeStopTunnelAsync(vpnSession.TunnelId).ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        PhoneRuntimeSession session;
+        try
+        {
+            var startRequest = new PhoneStartRequest(
+                Proxy: proxy,
+                TimezoneOverride: timezoneOverride,
+                LocaleOverride: localeOverride,
+                NetworkMode: effectiveNetworkMode,
+                VpnProfile: vpnProfile,
+                VpnLocalPort: vpnSession?.LocalPort,
+                UseSimulatedSim: phone.UseSimulatedSim);
+
+            session = await provider.StartAsync(phone, startRequest, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (vpnSession is not null)
+            {
+                await SafeStopTunnelAsync(vpnSession.TunnelId).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+
+        if (vpnSession is not null)
+        {
+            _activeVpnTunnels[id] = vpnSession;
+        }
+
         _activeSessions[id] = (provider.ProviderType, session);
 
         phone.Status = session.Status;
@@ -585,9 +861,17 @@ public sealed class PhoneManagerService : IPhoneManagerService
             await _scrcpyLauncher.CloseAsync(id, cancellationToken).ConfigureAwait(false);
         }
 
-        var (_, provider) = await ResolveProviderAsync(phone, cancellationToken).ConfigureAwait(false);
-        var stopped = await provider.StopAsync(id, cancellationToken).ConfigureAwait(false);
-        _activeSessions.TryRemove(id, out _);
+        bool stopped;
+        try
+        {
+            var (_, provider) = await ResolveProviderAsync(phone, cancellationToken).ConfigureAwait(false);
+            stopped = await provider.StopAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await StopPhoneVpnTunnelAsync(id).ConfigureAwait(false);
+            _activeSessions.TryRemove(id, out _);
+        }
 
         if (phone.Status != PhoneStatus.Stopped)
         {
@@ -706,7 +990,7 @@ public sealed class PhoneManagerService : IPhoneManagerService
             }
         }
 
-        var activeIds = _activeSessions.Keys.ToArray();
+        var activeIds = _activeSessions.Keys.Union(_activeVpnTunnels.Keys).Distinct().ToArray();
         foreach (var id in activeIds)
         {
             try
@@ -715,9 +999,97 @@ public sealed class PhoneManagerService : IPhoneManagerService
             }
             catch
             {
+                await StopPhoneVpnTunnelAsync(id).ConfigureAwait(false);
                 _activeSessions.TryRemove(id, out _);
             }
         }
+    }
+
+    private async Task StopPhoneVpnTunnelAsync(Guid phoneId)
+    {
+        if (_activeVpnTunnels.TryRemove(phoneId, out var tunnel))
+        {
+            await SafeStopTunnelAsync(tunnel.TunnelId).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SafeStopTunnelAsync(Guid tunnelId)
+    {
+        if (_vpnTunnelManager is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _vpnTunnelManager.StopTunnelAsync(tunnelId, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task TryUpdateVpnProfileAsync(VpnProfile vpn)
+    {
+        if (_vpnProfileRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _vpnProfileRepository.UpdateAsync(vpn, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+    }
+
+    private static void ApplyGeoIpToDeviceSpec(MobileDeviceSpec spec, string? timezone, string? locale, string? countryCode)
+    {
+        var tz = TimezoneLocaleHelper.FirstNonEmptyNonAuto(timezone);
+        var loc = TimezoneLocaleHelper.FirstNonEmptyNonAuto(locale, CountryToLocaleMapper.Resolve(countryCode));
+        if (tz is not null)
+        {
+            spec.Timezone = tz;
+        }
+
+        if (loc is not null)
+        {
+            spec.Locale = loc;
+            var dash = loc.IndexOf('-');
+            spec.Language = (dash > 0 ? loc[..dash] : loc).ToLowerInvariant();
+        }
+    }
+
+    internal static string DefaultResolveDockerBridgeListenAddress()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (!string.Equals(nic.Name, "docker0", StringComparison.OrdinalIgnoreCase) ||
+                        nic.OperationalStatus != OperationalStatus.Up)
+                    {
+                        continue;
+                    }
+
+                    var ipv4 = nic.GetIPProperties().UnicastAddresses
+                        .FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork);
+                    if (ipv4 is not null)
+                    {
+                        return ipv4.Address.ToString();
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        return "0.0.0.0";
     }
 
     private async Task<(PhoneProviderConfig Config, IPhoneProvider Provider)> ResolveProviderAsync(

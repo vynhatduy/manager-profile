@@ -64,10 +64,10 @@ public sealed class Wave2BulkOpsTrashAndCacheTests : IDisposable
 
             var latest = new DatabaseMigrator(factory);
             await latest.InitializeAsync();
-            Assert.Equal(11, await latest.GetCurrentSchemaVersionAsync());
+            Assert.Equal(12, await latest.GetCurrentSchemaVersionAsync());
 
             var settings = new SqliteAppSettingsRepository(factory);
-            Assert.Equal("11", await settings.GetAsync("app.schema_version"));
+            Assert.Equal("12", await settings.GetAsync("app.schema_version"));
             Assert.Equal("30", await settings.GetAsync(TrashSettings.RetentionDaysSettingKey));
 
             var repo = new SqliteProfileRepository(factory);

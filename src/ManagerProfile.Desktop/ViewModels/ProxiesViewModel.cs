@@ -14,14 +14,20 @@ namespace ManagerProfile.Desktop.ViewModels;
 public sealed partial class ProxyRowViewModel : ObservableObject
 {
     private readonly Func<ProxyRowViewModel, Task>? _rotateAction;
+    private readonly Func<ProxyRowViewModel, Task>? _checkAction;
+    private readonly Func<ProxyRowViewModel, Task>? _deleteAction;
 
     public ProxyRowViewModel(
         ProxyServer entity,
         int usageCount,
-        Func<ProxyRowViewModel, Task>? rotateAction = null)
+        Func<ProxyRowViewModel, Task>? rotateAction = null,
+        Func<ProxyRowViewModel, Task>? checkAction = null,
+        Func<ProxyRowViewModel, Task>? deleteAction = null)
     {
         Entity = entity;
         _rotateAction = rotateAction;
+        _checkAction = checkAction;
+        _deleteAction = deleteAction;
         _usageCount = usageCount;
         _status = entity.Status;
         _latencyMs = entity.LatencyMs;
@@ -31,6 +37,8 @@ public sealed partial class ProxyRowViewModel : ObservableObject
         _rotateIpUrl = entity.RotateIpUrl ?? string.Empty;
         _lastRotatedAtUtc = entity.LastRotatedAtUtc;
         RotateIpCommand = new AsyncRelayCommand(ExecuteRotateAsync, () => CanRotate);
+        CheckCommand = new AsyncRelayCommand(ExecuteCheckAsync, () => !IsChecking && !IsRotating);
+        DeleteCommand = new AsyncRelayCommand(ExecuteDeleteAsync, () => !IsChecking && !IsRotating);
     }
 
     public ProxyServer Entity { get; }
@@ -39,6 +47,8 @@ public sealed partial class ProxyRowViewModel : ObservableObject
     public string Endpoint => Entity.ProxyType == ProxyType.Direct ? "Trực tiếp" : $"{Entity.Host}:{Entity.Port}";
     public string AuthSummary => !string.IsNullOrEmpty(Entity.Username) ? "Có xác thực" : "Không";
     public IAsyncRelayCommand RotateIpCommand { get; }
+    public IAsyncRelayCommand CheckCommand { get; }
+    public IAsyncRelayCommand DeleteCommand { get; }
 
     [ObservableProperty]
     private bool _isSelected;
@@ -137,14 +147,27 @@ public sealed partial class ProxyRowViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(CanRotate));
         RotateIpCommand.NotifyCanExecuteChanged();
+        CheckCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnIsRotatingChanged(bool value) => RotateIpCommand.NotifyCanExecuteChanged();
+    partial void OnIsRotatingChanged(bool value)
+    {
+        RotateIpCommand.NotifyCanExecuteChanged();
+        CheckCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnRotateIpUrlChanged(string value) => RotateIpCommand.NotifyCanExecuteChanged();
 
     private Task ExecuteRotateAsync() =>
         _rotateAction is not null ? _rotateAction(this) : Task.CompletedTask;
+
+    private Task ExecuteCheckAsync() =>
+        _checkAction is not null ? _checkAction(this) : Task.CompletedTask;
+
+    private Task ExecuteDeleteAsync() =>
+        _deleteAction is not null ? _deleteAction(this) : Task.CompletedTask;
 }
 
 public sealed partial class ProxiesViewModel : ViewModelBase
@@ -438,7 +461,7 @@ public sealed partial class ProxiesViewModel : ViewModelBase
                 Proxies.Clear();
                 foreach (var p in proxies)
                 {
-                    Proxies.Add(new ProxyRowViewModel(p, usage.GetValueOrDefault(p.Id), RotateProxyAsync)
+                    Proxies.Add(new ProxyRowViewModel(p, usage.GetValueOrDefault(p.Id), RotateProxyAsync, CheckSingleProxyAsync, DeleteSingleProxyAsync)
                     {
                         IsSelected = prevSelected.Contains(p.Id),
                     });
@@ -1186,6 +1209,50 @@ public sealed partial class ProxiesViewModel : ViewModelBase
 
     [RelayCommand]
     public Task CheckAllAsync() => CheckBatchAsync(Proxies.ToArray());
+
+    private async Task CheckSingleProxyAsync(ProxyRowViewModel row)
+    {
+        if (row.IsChecking || row.IsRotating)
+        {
+            return;
+        }
+
+        _dispatchToUi(() => row.IsChecking = true);
+        try
+        {
+            var result = await _proxyChecker.CheckAndUpdateAsync(row.Entity).ConfigureAwait(false);
+            _dispatchToUi(() =>
+            {
+                row.SyncFromEntity();
+                RecalculateCounts();
+                FeedbackMessage = result.IsOnline
+                    ? $"Proxy {row.Endpoint} hoạt động ({result.LatencyMs ?? 0} ms • {result.CountryCode ?? "N/A"})."
+                    : $"Proxy {row.Endpoint} không hoạt động: {result.ErrorMessage ?? "không phản hồi"}.";
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Lỗi kiểm tra Proxy {row.Endpoint}: {ex.Message}");
+        }
+        finally
+        {
+            _dispatchToUi(() => row.IsChecking = false);
+        }
+    }
+
+    private async Task DeleteSingleProxyAsync(ProxyRowViewModel row)
+    {
+        try
+        {
+            await _proxyRepository.DeleteAsync(row.Id).ConfigureAwait(false);
+            await LoadAsync().ConfigureAwait(false);
+            _dispatchToUi(() => FeedbackMessage = $"Đã xóa Proxy {row.Endpoint}.");
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() => FeedbackMessage = $"Không thể xóa Proxy {row.Endpoint}: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     public Task CheckSelectedAsync()

@@ -78,7 +78,7 @@ public sealed class VpnIntegrationTests
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(11, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(12, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             var profileRepo = new SqliteProfileRepository(factory);
             var migratedProxy = await profileRepo.GetByIdAsync(profileWithProxyId);

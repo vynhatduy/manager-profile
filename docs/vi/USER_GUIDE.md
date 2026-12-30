@@ -226,7 +226,11 @@ Nhấn nút **`Tạo Phone`** để chọn:
 - **`Tạo nhanh iOS (1 chạm)`**: luôn tạo bằng `Simulated`.
 - **`Tạo tùy chỉnh (Drawer)`** (`PhoneEditorDrawer`) gồm **5 mục**:
   1. **`1. Thông tin cơ bản`**: Tên *(tự sinh UUID v4 nếu để trống)*, Hệ điều hành (`Android` / `iOS` — cố định sau khi tạo), `Nhà cung cấp`, `Nhóm`, `Thẻ (Tags)`, `Ghi chú`.
-  2. **`2. Proxy & Mạng di động`**: chọn Proxy từ Kho Proxy (tự đồng bộ múi giờ/locale theo GeoIP), `Nhà mạng (Carrier)`, `MCC (3 số)`, `MNC (2–3 số)`, `Vĩ độ GPS` (`-90..90`), `Kinh độ GPS` (`-180..180`).
+  2. **`2. Mạng (Trực tiếp / Proxy / VPN)`**:
+     - Chọn **`Trực tiếp`**, **`Proxy`** (từ Kho Proxy), hoặc **`VPN`** (từ **Kho VPN** dùng chung, chạy `sing-box` userspace qua bridge `docker0` / `host.docker.internal` cho container Redroid).
+     - Khi chọn **`VPN`**: hỗ trợ nút **`Tự cấu hình VPN (1 chạm)`** (chọn VPN Live ít dùng nhất hoặc tự tạo Cloudflare WARP), **`Tạo WARP mới (1 chạm)`**, **`Kiểm tra`**, và **`Mở Kho VPN`**.
+     - **Kill-Switch (Fail-Closed):** nếu VPN lỗi hoặc chết, hệ thống chặn mở Cloud Phone và báo lỗi tiếng Việt rõ ràng để bảo vệ IP thật; khi dừng thiết bị hoặc thoát app, tiến trình `sing-box` được dọn sạch tự động.
+     - Mục **`Tùy chỉnh nâng cao (SIM mô phỏng & GPS)`** (thu gọn mặc định): chứa nút bật/tắt **`Bật mô phỏng SIM (Nâng cao)`** (mặc định **Tắt** để không ép các thuộc tính `gsm.sim.operator.*` khi dùng VPN/Proxy sạch) cùng `Nhà mạng`, `MCC`, `MNC`, `Vĩ độ/Kinh độ GPS`.
   3. **`3. Cấu hình phần cứng & phần mềm`**: chọn `Model thiết bị mẫu` (10 mẫu Android, 6 mẫu iOS), `Seed`, nút **`Random cấu hình`**, và expander **`Thông số chuyên sâu (tách biệt Android / iOS)`**:
      - Android: `IMEI` (kiểm tra thuật toán Luhn 15 số), `Android ID`, `Serial Number`, `Security Patch`, `Build Fingerprint`.
      - iOS: `Model Identifier`, `iOS Serial Number`, `UDID`, `IDFA`, `IDFV`.

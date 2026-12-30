@@ -21,7 +21,8 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
         p.Id, p.Name, p.OsType, p.ProviderId, p.RemoteDeviceId, p.GroupId, p.ProxyId,
         p.Notes, p.DataDirectory, p.DeviceSpecJson, p.Status,
         p.CreatedAtUtc, p.UpdatedAtUtc, p.LastStartedAtUtc,
-        p.RamMode, p.BootstrapAppsJson, p.InstalledBootstrapAppsJson
+        p.RamMode, p.BootstrapAppsJson, p.InstalledBootstrapAppsJson,
+        p.NetworkMode, p.VpnProfileId, p.UseSimulatedSim
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -56,12 +57,14 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
                         Id, Name, OsType, ProviderId, RemoteDeviceId, GroupId, ProxyId,
                         Notes, DataDirectory, DeviceSpecJson, Status,
                         CreatedAtUtc, UpdatedAtUtc, LastStartedAtUtc,
-                        RamMode, BootstrapAppsJson, InstalledBootstrapAppsJson
+                        RamMode, BootstrapAppsJson, InstalledBootstrapAppsJson,
+                        NetworkMode, VpnProfileId, UseSimulatedSim
                     ) VALUES (
                         $id, $name, $osType, $providerId, $remoteDeviceId, $groupId, $proxyId,
                         $notes, $dataDirectory, $deviceSpecJson, $status,
                         $createdAtUtc, $updatedAtUtc, $lastStartedAtUtc,
-                        $ramMode, $bootstrapAppsJson, $installedBootstrapAppsJson
+                        $ramMode, $bootstrapAppsJson, $installedBootstrapAppsJson,
+                        $networkMode, $vpnProfileId, $useSimulatedSim
                     );
                     """;
                 BindCommon(cmd, phone);
@@ -201,7 +204,10 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
                 LastStartedAtUtc = $lastStartedAtUtc,
                 RamMode = $ramMode,
                 BootstrapAppsJson = $bootstrapAppsJson,
-                InstalledBootstrapAppsJson = $installedBootstrapAppsJson
+                InstalledBootstrapAppsJson = $installedBootstrapAppsJson,
+                NetworkMode = $networkMode,
+                VpnProfileId = $vpnProfileId,
+                UseSimulatedSim = $useSimulatedSim
             WHERE Id = $id;
             """;
         BindCommon(cmd, phone);
@@ -390,6 +396,9 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
         cmd.Parameters.AddWithValue("$ramMode", (int)phone.RamMode);
         cmd.Parameters.AddWithValue("$bootstrapAppsJson", JsonSerializer.Serialize(phone.BootstrapApps ?? [], BootstrapJsonOptions));
         cmd.Parameters.AddWithValue("$installedBootstrapAppsJson", JsonSerializer.Serialize(phone.InstalledBootstrapApps ?? [], BootstrapJsonOptions));
+        cmd.Parameters.AddWithValue("$networkMode", (int)phone.NetworkMode);
+        cmd.Parameters.AddWithValue("$vpnProfileId", SqliteValueHelper.ToNullableGuidParam(phone.VpnProfileId));
+        cmd.Parameters.AddWithValue("$useSimulatedSim", phone.UseSimulatedSim ? 1 : 0);
     }
 
     private static PhoneProfile Map(SqliteDataReader reader)
@@ -407,6 +416,12 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
             spec = new MobileDeviceSpec();
         }
 
+        var proxyId = SqliteValueHelper.GetNullableGuid(reader, 6);
+        var rawNetworkMode = reader.GetInt32(17);
+        var networkMode = Enum.IsDefined((ProfileNetworkMode)rawNetworkMode)
+            ? (ProfileNetworkMode)rawNetworkMode
+            : (proxyId.HasValue ? ProfileNetworkMode.Proxy : ProfileNetworkMode.Direct);
+
         return new PhoneProfile
         {
             Id = SqliteValueHelper.ParseGuid(reader.GetString(0)),
@@ -415,7 +430,7 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
             ProviderId = SqliteValueHelper.ParseGuid(reader.GetString(3)),
             RemoteDeviceId = SqliteValueHelper.GetNullableString(reader, 4),
             GroupId = SqliteValueHelper.GetNullableGuid(reader, 5),
-            ProxyId = SqliteValueHelper.GetNullableGuid(reader, 6),
+            ProxyId = proxyId,
             Notes = SqliteValueHelper.GetNullableString(reader, 7),
             DataDirectory = reader.GetString(8),
             DeviceSpec = spec,
@@ -428,6 +443,9 @@ public sealed class SqlitePhoneProfileRepository : IPhoneProfileRepository
                 : PhoneRamOptimizationMode.Balanced,
             BootstrapApps = DeserializeList<PhoneBootstrapAppSelection>(reader.GetString(15)),
             InstalledBootstrapApps = DeserializeList<PhoneBootstrapInstallRecord>(reader.GetString(16)),
+            NetworkMode = networkMode,
+            VpnProfileId = SqliteValueHelper.GetNullableGuid(reader, 18),
+            UseSimulatedSim = reader.GetInt32(19) != 0,
         };
     }
 

@@ -152,7 +152,12 @@
                         </StackPanel>
                     </Border>
 
-                    <ScrollViewer Grid.Column="1" Padding="18,16">
+                    <ScrollViewer x:Name="PhoneEditorScrollViewer"
+                                  Grid.Column="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="20,16,20,28"
+                                  ZIndex="1">
                         <StackPanel Spacing="14">
                             <!-- Section 1: Basic -->
                             <Border x:Name="SectionBasic" Classes="section-card">
@@ -243,54 +248,186 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Section 2: Proxy & Network -->
+                            <!-- Section 2: Network (Direct / Proxy / VPN) -->
                             <Border x:Name="SectionProxy" Classes="section-card">
                                 <StackPanel Spacing="12">
-                                    <TextBlock Text="2. Proxy &amp; Mạng di động"
+                                    <TextBlock Text="2. Mạng (Trực tiếp / Proxy / VPN)"
                                                FontSize="14"
                                                FontWeight="Bold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
 
-                                    <StackPanel>
+                                    <WrapPanel Orientation="Horizontal">
+                                        <RadioButton Content="Trực tiếp"
+                                                     GroupName="PhoneNetworkModeGroup"
+                                                     IsChecked="{Binding IsNetworkDirect, Mode=TwoWay}"
+                                                     Margin="0,0,18,4"
+                                                     FontSize="12" />
+                                        <RadioButton Content="Proxy"
+                                                     GroupName="PhoneNetworkModeGroup"
+                                                     IsChecked="{Binding IsNetworkProxy, Mode=TwoWay}"
+                                                     Margin="0,0,18,4"
+                                                     FontSize="12" />
+                                        <RadioButton Content="VPN"
+                                                     GroupName="PhoneNetworkModeGroup"
+                                                     IsChecked="{Binding IsNetworkVpn, Mode=TwoWay}"
+                                                     Margin="0,0,0,4"
+                                                     FontSize="12" />
+                                    </WrapPanel>
+
+                                    <!-- Proxy panel -->
+                                    <StackPanel IsVisible="{Binding IsNetworkProxy}" Spacing="4">
                                         <TextBlock Classes="field-label" Text="Proxy gắn kèm (Kho Proxy)" />
                                         <ComboBox ItemsSource="{Binding AvailableProxies}"
                                                   SelectedItem="{Binding SelectedProxyOption}"
                                                   HorizontalAlignment="Stretch" />
-                                        <TextBlock Text="{Binding ProxyGeoInfoText}"
-                                                   FontSize="11"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   Margin="0,4,0,0" />
                                     </StackPanel>
 
-                                    <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="10">
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Classes="field-label" Text="Nhà mạng (Carrier)" />
-                                            <TextBox Text="{Binding CarrierName}" PlaceholderText="Viettel / T-Mobile..." />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock Classes="field-label" Text="MCC (3 số)" />
-                                            <TextBox Text="{Binding Mcc}" PlaceholderText="452" />
-                                            <TextBlock Classes="inline-error" Text="{Binding MccError}" IsVisible="{Binding HasMccError}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Classes="field-label" Text="MNC (2–3 số)" />
-                                            <TextBox Text="{Binding Mnc}" PlaceholderText="04" />
-                                            <TextBlock Classes="inline-error" Text="{Binding MncError}" IsVisible="{Binding HasMncError}" />
-                                        </StackPanel>
-                                    </Grid>
+                                    <!-- VPN panel -->
+                                    <StackPanel IsVisible="{Binding IsNetworkVpn}" Spacing="8">
+                                        <TextBlock Text="Chọn cấu hình VPN từ Kho VPN dùng chung (sing-box userspace • bật Kill-Switch chống lộ IP thật)."
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <ComboBox Grid.Column="0"
+                                                      ItemsSource="{Binding AvailableVpns}"
+                                                      SelectedItem="{Binding SelectedVpnOption}"
+                                                      HorizontalAlignment="Stretch" />
+                                            <Button Grid.Column="1"
+                                                    Content="Kiểm tra"
+                                                    Command="{Binding CheckSelectedVpnCommand}"
+                                                    IsEnabled="{Binding CanCheckSelectedVpn}"
+                                                    MinHeight="36"
+                                                    Padding="12,6"
+                                                    CornerRadius="10"
+                                                    FontSize="12"
+                                                    Background="{DynamicResource TealBgBrush}"
+                                                    Foreground="{DynamicResource TealBrush}"
+                                                    FontWeight="SemiBold" />
+                                        </Grid>
 
-                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Classes="field-label" Text="Vĩ độ GPS (Latitude)" />
-                                            <TextBox Text="{Binding LatitudeText}" PlaceholderText="10.8231" />
-                                            <TextBlock Classes="inline-error" Text="{Binding LatitudeError}" IsVisible="{Binding HasLatitudeError}" />
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Command="{Binding AutoConfigureVpnOneClickCommand}"
+                                                    IsVisible="{Binding HasVpnAutoConfigurator}"
+                                                    IsEnabled="{Binding CanUseVpnActions}"
+                                                    MinHeight="30"
+                                                    Padding="11,4"
+                                                    Margin="0,0,8,4"
+                                                    CornerRadius="8"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Background="{DynamicResource AccentBgBrush}"
+                                                    Foreground="{DynamicResource AccentBrush}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <controls:AppIcon Width="12" Height="12" VerticalAlignment="Center"
+                                                                      Data="{x:Static vm:AppIconCatalog.Sparkles}"
+                                                                      Foreground="{DynamicResource AccentBrush}" />
+                                                    <TextBlock Text="Tự cấu hình VPN (1 chạm)" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Command="{Binding CreateDedicatedWarpVpnCommand}"
+                                                    IsVisible="{Binding HasWarpProvisioner}"
+                                                    IsEnabled="{Binding CanUseVpnActions}"
+                                                    MinHeight="30"
+                                                    Padding="11,4"
+                                                    Margin="0,0,8,4"
+                                                    CornerRadius="8"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Background="{DynamicResource TealBgBrush}"
+                                                    Foreground="{DynamicResource TealBrush}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <controls:AppIcon Width="12" Height="12" VerticalAlignment="Center"
+                                                                      Data="{x:Static vm:AppIconCatalog.Plus}"
+                                                                      Foreground="{DynamicResource TealBrush}" />
+                                                    <TextBlock Text="Tạo WARP mới (1 chạm)" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Content="Mở Kho VPN"
+                                                    IsVisible="{Binding HasNavigateToVpnVault}"
+                                                    Command="{Binding OpenVpnVaultCommand}"
+                                                    MinHeight="30"
+                                                    Padding="11,4"
+                                                    Margin="0,0,0,4"
+                                                    CornerRadius="8"
+                                                    FontSize="11"
+                                                    Background="{DynamicResource ControlBgBrush}"
+                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </WrapPanel>
+
+                                        <Border IsVisible="{Binding HasVpnStatusMessage}"
+                                                Background="{DynamicResource ControlBgBrush}"
+                                                CornerRadius="8"
+                                                Padding="10,7">
+                                            <TextBlock Text="{Binding VpnStatusMessage}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </Border>
+                                        <TextBlock Classes="inline-error"
+                                                   Text="{Binding VpnError}"
+                                                   IsVisible="{Binding HasVpnError}" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="{Binding ProxyGeoInfoText}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+
+                                    <!-- Advanced Collapsed Simulated SIM & GPS -->
+                                    <Expander Header="Tùy chỉnh nâng cao (SIM mô phỏng &amp; GPS)"
+                                              HorizontalAlignment="Stretch"
+                                              IsExpanded="{Binding IsSimAdvancedExpanded, Mode=TwoWay}">
+                                        <StackPanel Spacing="10" Margin="0,8,0,0">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="Bật mô phỏng SIM (Nâng cao)"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="Mặc định tắt để ưu tiên VPN/Proxy sạch, không ép thuộc tính nhà mạng giả (gsm.sim.operator.*)."
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ToggleSwitch Grid.Column="1"
+                                                              IsChecked="{Binding UseSimulatedSim, Mode=TwoWay}"
+                                                              OnContent="Bật"
+                                                              OffContent="Tắt"
+                                                              FontSize="12" />
+                                            </Grid>
+
+                                            <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="10" IsEnabled="{Binding UseSimulatedSim}">
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Classes="field-label" Text="Nhà mạng (Carrier)" />
+                                                    <TextBox Text="{Binding CarrierName}" PlaceholderText="Viettel / T-Mobile..." />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Classes="field-label" Text="MCC (3 số)" />
+                                                    <TextBox Text="{Binding Mcc}" PlaceholderText="452" />
+                                                    <TextBlock Classes="inline-error" Text="{Binding MccError}" IsVisible="{Binding HasMccError}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Classes="field-label" Text="MNC (2–3 số)" />
+                                                    <TextBox Text="{Binding Mnc}" PlaceholderText="04" />
+                                                    <TextBlock Classes="inline-error" Text="{Binding MncError}" IsVisible="{Binding HasMncError}" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Classes="field-label" Text="Vĩ độ GPS (Latitude)" />
+                                                    <TextBox Text="{Binding LatitudeText}" PlaceholderText="10.8231" />
+                                                    <TextBlock Classes="inline-error" Text="{Binding LatitudeError}" IsVisible="{Binding HasLatitudeError}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Classes="field-label" Text="Kinh độ GPS (Longitude)" />
+                                                    <TextBox Text="{Binding LongitudeText}" PlaceholderText="106.6297" />
+                                                    <TextBlock Classes="inline-error" Text="{Binding LongitudeError}" IsVisible="{Binding HasLongitudeError}" />
+                                                </StackPanel>
+                                            </Grid>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock Classes="field-label" Text="Kinh độ GPS (Longitude)" />
-                                            <TextBox Text="{Binding LongitudeText}" PlaceholderText="106.6297" />
-                                            <TextBlock Classes="inline-error" Text="{Binding LongitudeError}" IsVisible="{Binding HasLongitudeError}" />
-                                        </StackPanel>
-                                    </Grid>
+                                    </Expander>
                                 </StackPanel>
                             </Border>
 
@@ -486,49 +623,51 @@
                             <!-- Section 5: Bootstrap Apps (First-Boot Install) -->
                             <Border Classes="section-card" IsVisible="{Binding HasBootstrapCatalog}">
                                 <StackPanel Spacing="10">
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBlock Grid.Column="0"
                                                    Text="5. Ứng dụng cài lần đầu"
                                                    FontSize="14"
                                                    FontWeight="Bold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                    VerticalAlignment="Center" />
-                                        <Button Grid.Column="1"
-                                                Content="Mở kho APK"
-                                                IsVisible="{Binding CanOpenSharedApkFolder}"
-                                                Command="{Binding OpenSharedApkFolderCommand}"
-                                                Background="{DynamicResource ControlBgBrush}"
-                                                Foreground="{DynamicResource TextPrimaryBrush}"
-                                                BorderBrush="{DynamicResource BorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="8"
-                                                Padding="10,4"
-                                                MinHeight="30"
-                                                FontSize="11"
-                                                FontWeight="SemiBold"
-                                                ToolTip.Tip="{Binding SharedApkDirectoryDisplay}" />
-                                        <Button Grid.Column="2"
-                                                Content="Bộ cơ bản"
-                                                Command="{Binding SelectBasicBootstrapAppsCommand}"
-                                                Background="{DynamicResource AccentBgBrush}"
-                                                Foreground="{DynamicResource AccentBrush}"
-                                                BorderThickness="0"
-                                                CornerRadius="8"
-                                                Padding="10,4"
-                                                MinHeight="30"
-                                                FontSize="11"
-                                                FontWeight="SemiBold"
-                                                ToolTip.Tip="Chọn nhanh Cromite (x86_64) + Aurora Store + F-Droid (tải trực tiếp)" />
-                                        <Button Grid.Column="3"
-                                                Content="Bỏ chọn hết"
-                                                Command="{Binding ClearBootstrapAppsCommand}"
-                                                Background="{DynamicResource ControlBgBrush}"
-                                                Foreground="{DynamicResource TextPrimaryBrush}"
-                                                BorderThickness="0"
-                                                CornerRadius="8"
-                                                Padding="10,4"
-                                                MinHeight="30"
-                                                FontSize="11" />
+                                        <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Mở kho APK"
+                                                    IsVisible="{Binding CanOpenSharedApkFolder}"
+                                                    Command="{Binding OpenSharedApkFolderCommand}"
+                                                    Background="{DynamicResource ControlBgBrush}"
+                                                    Foreground="{DynamicResource TextPrimaryBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="10,4"
+                                                    Margin="0,0,6,2"
+                                                    MinHeight="30"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    ToolTip.Tip="{Binding SharedApkDirectoryDisplay}" />
+                                            <Button Content="Bộ cơ bản"
+                                                    Command="{Binding SelectBasicBootstrapAppsCommand}"
+                                                    Background="{DynamicResource AccentBgBrush}"
+                                                    Foreground="{DynamicResource AccentBrush}"
+                                                    BorderThickness="0"
+                                                    CornerRadius="8"
+                                                    Padding="10,4"
+                                                    Margin="0,0,6,2"
+                                                    MinHeight="30"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    ToolTip.Tip="Chọn nhanh Cromite (x86_64) + Aurora Store + F-Droid (tải trực tiếp)" />
+                                            <Button Content="Bỏ chọn hết"
+                                                    Command="{Binding ClearBootstrapAppsCommand}"
+                                                    Background="{DynamicResource ControlBgBrush}"
+                                                    Foreground="{DynamicResource TextPrimaryBrush}"
+                                                    BorderThickness="0"
+                                                    CornerRadius="8"
+                                                    Padding="10,4"
+                                                    Margin="0,0,0,2"
+                                                    MinHeight="30"
+                                                    FontSize="11" />
+                                        </WrapPanel>
                                     </Grid>
                                     <TextBlock Text="Chép sẵn file .apk / .xapk / .apkm vào thư mục kho chung downloads/apks/&lt;packageId&gt;/ để mọi máy tạo sau tự động cài đặt."
                                                FontSize="11"
@@ -539,60 +678,77 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:PhoneBootstrapAppItemViewModel">
                                                 <Border Background="{DynamicResource ControlBgBrush}"
+                                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                        BorderThickness="1"
                                                         CornerRadius="8"
-                                                        Padding="10,6"
+                                                        Padding="10,8"
                                                         Margin="0,0,0,6">
-                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,190,Auto" ColumnSpacing="6">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
-                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding PackageId}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                            <TextBlock Text="{Binding DisplayName}"
+                                                                       FontSize="12"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip.Tip="{Binding DisplayName}" />
+                                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding PackageId}"
+                                                                           FontSize="10"
+                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           Margin="0,0,6,2"
+                                                                           VerticalAlignment="Center"
+                                                                           ToolTip.Tip="{Binding PackageId}" />
+                                                                <Border IsVisible="{Binding HasLocalOrSharedPackage}"
+                                                                        Background="{DynamicResource SuccessBgBrush}"
+                                                                        CornerRadius="5"
+                                                                        Padding="5,1"
+                                                                        Margin="0,0,4,2"
+                                                                        ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                                    <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                                                                </Border>
+                                                                <Border IsVisible="{Binding IsDirectDownloadAvailable}"
+                                                                        Background="{DynamicResource AccentBgBrush}"
+                                                                        CornerRadius="5"
+                                                                        Padding="5,1"
+                                                                        Margin="0,0,4,2"
+                                                                        ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                                    <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                                </Border>
+                                                                <Border IsVisible="{Binding NeedsLocalApk}"
+                                                                        Background="{DynamicResource WarningBgBrush}"
+                                                                        CornerRadius="5"
+                                                                        Padding="5,1"
+                                                                        Margin="0,0,4,2"
+                                                                        ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                                    <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
+                                                                </Border>
+                                                                <Border IsVisible="{Binding RequiresArmTranslation}"
+                                                                        Background="{DynamicResource WarningBgBrush}"
+                                                                        CornerRadius="5"
+                                                                        Padding="5,1"
+                                                                        Margin="0,0,0,2"
+                                                                        ToolTip.Tip="{Binding ArmTooltip}">
+                                                                    <TextBlock Text="ARM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
+                                                                </Border>
+                                                            </WrapPanel>
                                                         </StackPanel>
-                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                            <Border IsVisible="{Binding HasLocalOrSharedPackage}"
-                                                                    Background="{DynamicResource SuccessBgBrush}"
-                                                                    CornerRadius="6"
-                                                                    Padding="6,2"
-                                                                    ToolTip.Tip="{Binding AvailabilityTooltip}">
-                                                                <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
-                                                            </Border>
-                                                            <Border IsVisible="{Binding IsDirectDownloadAvailable}"
-                                                                    Background="{DynamicResource AccentBgBrush}"
-                                                                    CornerRadius="6"
-                                                                    Padding="6,2"
-                                                                    ToolTip.Tip="{Binding AvailabilityTooltip}">
-                                                                <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
-                                                            </Border>
-                                                            <Border IsVisible="{Binding NeedsLocalApk}"
-                                                                    Background="{DynamicResource WarningBgBrush}"
-                                                                    CornerRadius="6"
-                                                                    Padding="6,2"
-                                                                    ToolTip.Tip="{Binding AvailabilityTooltip}">
-                                                                <TextBlock Text="{Binding AvailabilityBadgeText}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
-                                                            </Border>
-                                                        </StackPanel>
-                                                        <Border Grid.Column="3"
-                                                                IsVisible="{Binding RequiresArmTranslation}"
-                                                                Background="{DynamicResource WarningBgBrush}"
-                                                                CornerRadius="6"
-                                                                Padding="6,2"
-                                                                VerticalAlignment="Center"
-                                                                ToolTip.Tip="{Binding ArmTooltip}">
-                                                            <TextBlock Text="ARM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" />
-                                                        </Border>
-                                                        <ComboBox Grid.Column="4"
+                                                        <ComboBox Grid.Column="2"
                                                                   ItemsSource="{Binding Versions}"
                                                                   SelectedItem="{Binding SelectedVersion}"
-                                                                  HorizontalAlignment="Stretch"
+                                                                  MinWidth="104"
+                                                                  MaxWidth="148"
+                                                                  MinHeight="32"
+                                                                  VerticalAlignment="Center"
                                                                   FontSize="11">
                                                             <ComboBox.ItemTemplate>
                                                                 <DataTemplate x:DataType="models:PhoneAppVersionDescriptor">
-                                                                    <TextBlock Text="{Binding DisplayLabel}" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{Binding DisplayLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                                 </DataTemplate>
                                                             </ComboBox.ItemTemplate>
                                                         </ComboBox>
-                                                        <Button Grid.Column="5"
-                                                                Content="{Binding LocalApkLabel}"
+                                                        <Button Grid.Column="3"
                                                                 Command="{Binding #RootPhoneEditor.((vm:PhoneEditorViewModel)DataContext).BrowseBootstrapApkCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{DynamicResource InputBgBrush}"
@@ -600,10 +756,14 @@
                                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="8"
-                                                                Padding="10,4"
+                                                                Padding="9,4"
                                                                 MinHeight="30"
+                                                                MaxWidth="104"
+                                                                VerticalAlignment="Center"
                                                                 FontSize="11"
-                                                                ToolTip.Tip="Gắn file .apk / .xapk / .apkm cục bộ (ưu tiên dùng offline)" />
+                                                                ToolTip.Tip="{Binding AvailabilityTooltip}">
+                                                            <TextBlock Text="{Binding LocalApkLabel}" TextTrimming="CharacterEllipsis" />
+                                                        </Button>
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
@@ -629,6 +789,7 @@
 
                 <!-- Sticky Footer -->
                 <Border Grid.Row="2"
+                        ZIndex="10"
                         Background="{DynamicResource TopbarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
@@ -638,13 +799,14 @@
                                 Command="{Binding RandomizeSpecCommand}"
                                 Background="{DynamicResource ControlBgBrush}"
                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                BorderThickness="0"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
                                 CornerRadius="10"
                                 Padding="14,6"
                                 MinHeight="36">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <controls:AppIcon Width="14" Height="14" Data="{x:Static vm:AppIconCatalog.Shuffle}" />
-                                <TextBlock Text="Ngẫu nhiên cấu hình" VerticalAlignment="Center" />
+                                <TextBlock Text="Ngẫu nhiên thiết bị" VerticalAlignment="Center" TextWrapping="NoWrap" />
                             </StackPanel>
                         </Button>
                         <Button Grid.Column="2"
@@ -657,7 +819,7 @@
                                 Padding="18,6"
                                 MinHeight="36" />
                         <Button Grid.Column="3"
-                                Content="Xác nhận"
+                                Content="Lưu / Xác nhận"
                                 Command="{Binding SaveCommand}"
                                 IsEnabled="{Binding CanSave}"
                                 Background="{DynamicResource AccentButtonBrush}"

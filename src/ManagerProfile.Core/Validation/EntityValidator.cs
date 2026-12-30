@@ -195,6 +195,11 @@ public static class EntityValidator
             throw new ArgumentOutOfRangeException(nameof(phone.OsType), phone.OsType, "Unsupported phone OS type.");
         }
 
+        if (!Enum.IsDefined(phone.NetworkMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(phone.NetworkMode), phone.NetworkMode, "Unsupported phone network mode.");
+        }
+
         if (!Enum.IsDefined(phone.Status))
         {
             throw new ArgumentOutOfRangeException(nameof(phone.Status), phone.Status, "Unsupported phone status.");

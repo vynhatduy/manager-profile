@@ -153,15 +153,70 @@ public sealed record VpnBinaryInstallResult(
     bool WasCancelled,
     string Message);
 
+public static class VpnNetworkLabelFormatter
+{
+    public static string FormatProtocolShort(VpnProtocolType protocol) => protocol switch
+    {
+        VpnProtocolType.WireGuard => "WG",
+        VpnProtocolType.Vless => "VLESS",
+        VpnProtocolType.Vmess => "VMess",
+        VpnProtocolType.Trojan => "Trojan",
+        VpnProtocolType.Shadowsocks => "SS",
+        _ => protocol.ToString(),
+    };
+
+    public static string FormatVpnBadge(ManagerProfile.Core.Entities.VpnProfile vpn) =>
+        FormatVpnBadge(vpn.Protocol, vpn.CountryCode);
+
+    public static string FormatVpnBadge(VpnProtocolType protocol, string? countryCode)
+    {
+        var proto = FormatProtocolShort(protocol);
+        return string.IsNullOrWhiteSpace(countryCode)
+            ? $"VPN [{proto}]"
+            : $"VPN [{proto} - {countryCode.Trim().ToUpperInvariant()}]";
+    }
+
+    public static string ResolveProbeAddress(string? listenAddress)
+    {
+        if (string.IsNullOrWhiteSpace(listenAddress))
+        {
+            return "127.0.0.1";
+        }
+
+        var trimmed = listenAddress.Trim();
+        if (trimmed is "0.0.0.0" or "*" or "0:0:0:0:0:0:0:0")
+        {
+            return "127.0.0.1";
+        }
+
+        if (trimmed == "::")
+        {
+            return "::1";
+        }
+
+        return trimmed;
+    }
+}
+
 public sealed record VpnTunnelSession(
     Guid TunnelId,
     Guid VpnProfileId,
     int LocalPort,
     int ProcessId,
     string TempConfigPath,
-    DateTimeOffset StartedAt)
+    DateTimeOffset StartedAt,
+    string ListenAddress = "127.0.0.1")
 {
-    public string LocalProxyUrl => $"http://127.0.0.1:{LocalPort}";
+    public string LocalProxyUrl
+    {
+        get
+        {
+            var probeHost = VpnNetworkLabelFormatter.ResolveProbeAddress(ListenAddress);
+            return probeHost.Contains(':', StringComparison.Ordinal)
+                ? $"http://[{probeHost}]:{LocalPort}"
+                : $"http://{probeHost}:{LocalPort}";
+        }
+    }
 }
 
 public sealed record VpnCheckResult(

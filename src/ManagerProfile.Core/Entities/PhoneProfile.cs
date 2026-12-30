@@ -12,6 +12,9 @@ public sealed class PhoneProfile
     public string? RemoteDeviceId { get; set; }
     public Guid? GroupId { get; set; }
     public Guid? ProxyId { get; set; }
+    public ProfileNetworkMode NetworkMode { get; set; } = ProfileNetworkMode.Direct;
+    public Guid? VpnProfileId { get; set; }
+    public bool UseSimulatedSim { get; set; }
     public IReadOnlyList<Guid> Tags { get; set; } = [];
     public string? Notes { get; set; }
     public string DataDirectory { get; set; } = string.Empty;

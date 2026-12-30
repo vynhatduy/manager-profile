@@ -259,7 +259,13 @@ public partial class App : Application
                     return files.Count > 0 ? files[0].TryGetLocalPath() : null;
                 },
                 appPackageManager: services.PhoneAppPackageManager,
-                openSharedApkFolder: () => OpenFolderInOsExplorer(services.PhoneAppPackageManager.SharedApkRootDirectory));
+                openSharedApkFolder: () => OpenFolderInOsExplorer(services.PhoneAppPackageManager.SharedApkRootDirectory),
+                vpnProfileRepository: services.VpnProfiles,
+                vpnAutoConfigurator: services.VpnAutoConfigurator,
+                warpProvisioner: services.CloudflareWarpProvisioner,
+                vpnChecker: services.VpnChecker,
+                onVpnVaultChanged: () => proxiesVm is not null ? proxiesVm.LoadVpnsAsync() : Task.CompletedTask,
+                navigateToVpnVaultAction: () => viewModel?.NavigateProxiesToVpnTab());
 
             cloudPhonesVm.ScreenRequested += (_, phone) =>
                 Dispatcher.UIThread.Post(() => OpenOrFocusPhoneScreen(mainWindow, services, phone));

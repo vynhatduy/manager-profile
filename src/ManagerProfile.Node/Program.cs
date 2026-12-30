@@ -99,17 +99,6 @@ var redroidPhoneProvider = new RedroidDockerPhoneProvider(
     proxyBridge,
     scrcpyLauncher: scrcpyLauncher);
 IPhoneProvider[] phoneProviderAdapters = [simulatedPhoneProvider, redroidPhoneProvider, .. Stage2StubPhoneProvider.CreateAll()];
-var phoneManager = new PhoneManagerService(
-    phoneProviders,
-    phoneProfiles,
-    proxies,
-    groups,
-    tags,
-    storagePathProvider,
-    phoneSpecGenerator,
-    phoneProviderAdapters,
-    scrcpyLauncher,
-    phoneAppPackageManager);
 await using var processManager = ProcessManagerFactory.Create();
 var vpnParser = new VpnConfigParser();
 var singBoxGenerator = new SingBoxConfigGenerator(vpnParser);
@@ -122,6 +111,21 @@ var vpnChecker = new VpnCheckerService(vpnTunnelManager, vpnProfiles, singBoxEng
 var warpProvisioner = new CloudflareWarpProvisioner(httpClient, settings, vpnProfiles, vpnParser);
 var vpnSyncService = new VpnProviderSyncService(httpClient, settings, vpnProviders, vpnProfiles, warpProvisioner, vpnParser);
 var vpnAutoConfigurator = new VpnAutoConfigurator(vpnProfiles, warpProvisioner, singBoxEngine, vpnChecker);
+var phoneManager = new PhoneManagerService(
+    phoneProviders,
+    phoneProfiles,
+    proxies,
+    groups,
+    tags,
+    storagePathProvider,
+    phoneSpecGenerator,
+    phoneProviderAdapters,
+    scrcpyLauncher,
+    phoneAppPackageManager,
+    vpnProfiles,
+    vpnTunnelManager,
+    singBoxEngine,
+    vpnChecker);
 var launcher = new ChromiumLauncher(
     proxyBridge: proxyBridge,
     options: ChromiumLauncherOptions.FromEnvironment(),

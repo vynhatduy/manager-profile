@@ -84,12 +84,24 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
     public VpnTunnelSession? GetTunnel(Guid tunnelId) =>
         _tunnels.TryGetValue(tunnelId, out var entry) ? entry.Session : null;
 
+    public Task<VpnTunnelSession> StartTunnelAsync(
+        VpnProfile vpnProfile,
+        CancellationToken cancellationToken = default) =>
+        StartTunnelAsync(vpnProfile, "127.0.0.1", cancellationToken);
+
     public async Task<VpnTunnelSession> StartTunnelAsync(
         VpnProfile vpnProfile,
+        string listenAddress,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(vpnProfile);
+
+        var normalizedListen = string.IsNullOrWhiteSpace(listenAddress) ? "127.0.0.1" : listenAddress.Trim();
+        if (!IPAddress.TryParse(normalizedListen, out _))
+        {
+            throw new ArgumentException($"Địa chỉ listen sing-box không hợp lệ: '{listenAddress}'.", nameof(listenAddress));
+        }
 
         var status = await _engineManager.GetStatusAsync(cancellationToken).ConfigureAwait(false);
         if (!status.IsReady || string.IsNullOrWhiteSpace(status.BinaryPath))
@@ -104,7 +116,7 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
 
         try
         {
-            var configJson = _configGenerator.GenerateJson(vpnProfile, localPort);
+            var configJson = _configGenerator.GenerateJson(vpnProfile, localPort, normalizedListen);
             EnsureProtectedDirectory(_tempConfigDirectory);
             WriteProtectedFile(tempConfigPath, configJson);
 
@@ -113,7 +125,7 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
                 ? _processStarter.Start(tunnelId, status.BinaryPath, args, _tempConfigDirectory)
                 : _processManager!.Start(tunnelId, status.BinaryPath, args, _tempConfigDirectory);
 
-            await WaitForTunnelPortReadyAsync(processHandle, localPort, _readyTimeout, cancellationToken)
+            await WaitForTunnelPortReadyAsync(processHandle, normalizedListen, localPort, _readyTimeout, cancellationToken)
                 .ConfigureAwait(false);
 
             var session = new VpnTunnelSession(
@@ -122,7 +134,8 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
                 LocalPort: localPort,
                 ProcessId: processHandle.ProcessId,
                 TempConfigPath: tempConfigPath,
-                StartedAt: DateTimeOffset.UtcNow);
+                StartedAt: DateTimeOffset.UtcNow,
+                ListenAddress: normalizedListen);
 
             var entry = new ActiveTunnelEntry(session, processHandle);
             if (!_tunnels.TryAdd(tunnelId, entry))
@@ -189,10 +202,12 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
 
     private async Task WaitForTunnelPortReadyAsync(
         IBrowserProcessHandle processHandle,
+        string listenAddress,
         int localPort,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        var probeHost = VpnNetworkLabelFormatter.ResolveProbeAddress(listenAddress);
         var deadline = DateTimeOffset.UtcNow + timeout;
         while (DateTimeOffset.UtcNow < deadline)
         {
@@ -210,10 +225,13 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
                     ? $"mã thoát {processHandle.ExitCode?.ToString() ?? "không rõ"}"
                     : stderr.Trim();
                 throw new VpnUnreachableException(
-                    $"Tiến trình sing-box đã thoát sớm trước khi mở cổng 127.0.0.1:{localPort} ({detail}).");
+                    $"Tiến trình sing-box đã thoát sớm trước khi mở cổng {probeHost}:{localPort} ({detail}).");
             }
 
-            if (await _portReadinessProbe(localPort, cancellationToken).ConfigureAwait(false))
+            var ready = string.Equals(probeHost, "127.0.0.1", StringComparison.Ordinal)
+                ? await _portReadinessProbe(localPort, cancellationToken).ConfigureAwait(false)
+                : await TcpProbeHostAsync(probeHost, localPort, cancellationToken).ConfigureAwait(false);
+            if (ready)
             {
                 return;
             }
@@ -222,17 +240,21 @@ public sealed class SingBoxVpnTunnelManager : IVpnTunnelManager
         }
 
         throw new VpnUnreachableException(
-            $"Hết thời gian chờ sing-box mở cổng cục bộ 127.0.0.1:{localPort} ({(int)Math.Ceiling(timeout.TotalSeconds)}s).");
+            $"Hết thời gian chờ sing-box mở cổng cục bộ {probeHost}:{localPort} ({(int)Math.Ceiling(timeout.TotalSeconds)}s).");
     }
 
-    private static async Task<bool> DefaultTcpProbeAsync(int localPort, CancellationToken cancellationToken)
+    private static Task<bool> DefaultTcpProbeAsync(int localPort, CancellationToken cancellationToken) =>
+        TcpProbeHostAsync("127.0.0.1", localPort, cancellationToken);
+
+    private static async Task<bool> TcpProbeHostAsync(string host, int localPort, CancellationToken cancellationToken)
     {
         try
         {
             using var client = new TcpClient();
             using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             attemptCts.CancelAfter(TimeSpan.FromMilliseconds(350));
-            await client.ConnectAsync(IPAddress.Loopback, localPort, attemptCts.Token).ConfigureAwait(false);
+            var ip = IPAddress.TryParse(host, out var parsed) ? parsed : IPAddress.Loopback;
+            await client.ConnectAsync(ip, localPort, attemptCts.Token).ConfigureAwait(false);
             return client.Connected;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
