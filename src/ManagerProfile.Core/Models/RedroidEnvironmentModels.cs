@@ -22,7 +22,9 @@ public sealed record RedroidSetupProgress(
     long? DownloadedBytes,
     long? TotalBytes,
     string Message,
-    string Detail = "");
+    string Detail = "",
+    double? SpeedBytesPerSecond = null,
+    TimeSpan? Elapsed = null);
 
 public sealed record RedroidSetupResult(
     bool Success,

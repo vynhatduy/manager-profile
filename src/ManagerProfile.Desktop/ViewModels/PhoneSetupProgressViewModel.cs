@@ -33,18 +33,31 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
     private RedroidSetupStage _currentStage = RedroidSetupStage.CheckingDocker;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressBarLabel))]
     [NotifyPropertyChangedFor(nameof(MetricsSummary))]
     private double _progressPercent;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressBarLabel))]
     [NotifyPropertyChangedFor(nameof(MetricsSummary))]
     private bool _isIndeterminate = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetricsSummary))]
     private long? _downloadedBytes;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetricsSummary))]
     private long? _totalBytes;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MetricsSummary))]
+    private double? _speedBytesPerSecond;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressBarLabel))]
+    [NotifyPropertyChangedFor(nameof(MetricsSummary))]
+    private TimeSpan? _elapsed;
 
     [ObservableProperty]
     private string _statusMessage = "Đang kiểm tra môi trường...";
@@ -142,24 +155,59 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
         }
     }
 
+    public string ProgressBarLabel
+    {
+        get
+        {
+            if (IsIndeterminate)
+            {
+                return Elapsed is { TotalSeconds: >= 1 } elapsed
+                    ? $"Đang tải... ({FormatElapsed(elapsed)})"
+                    : "Đang tải...";
+            }
+
+            return $"{Math.Clamp((int)Math.Round(ProgressPercent), 0, 100)}%";
+        }
+    }
+
     public string MetricsSummary
     {
         get
         {
             if (IsIndeterminate)
             {
-                return DownloadedBytes is > 0
-                    ? $"{FormatMb(DownloadedBytes.Value)} MB"
-                    : "Đang xử lý...";
+                var parts = new List<string>(2);
+                if (DownloadedBytes is > 0)
+                {
+                    parts.Add($"{FormatMb(DownloadedBytes.Value)} MB");
+                }
+
+                if (SpeedBytesPerSecond is > 0)
+                {
+                    parts.Add($"{FormatMb(SpeedBytesPerSecond.Value)} MB/s");
+                }
+
+                if (parts.Count == 0 && Elapsed is { TotalSeconds: >= 1 } elapsed)
+                {
+                    parts.Add($"Đã chạy {FormatElapsed(elapsed)}");
+                }
+
+                return string.Join(" • ", parts);
             }
 
             var pct = Math.Clamp((int)Math.Round(ProgressPercent), 0, 100);
+            var segments = new List<string>(3) { $"{pct}%" };
             if (DownloadedBytes.HasValue && TotalBytes is > 0)
             {
-                return $"{pct}% • {FormatMb(DownloadedBytes.Value)} / {FormatMb(TotalBytes.Value)} MB";
+                segments.Add($"{FormatMb(DownloadedBytes.Value)} / {FormatMb(TotalBytes.Value)} MB");
             }
 
-            return $"{pct}%";
+            if (SpeedBytesPerSecond is > 0)
+            {
+                segments.Add($"{FormatMb(SpeedBytesPerSecond.Value)} MB/s");
+            }
+
+            return string.Join(" • ", segments);
         }
     }
 
@@ -182,6 +230,8 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
         IsIndeterminate = true;
         DownloadedBytes = null;
         TotalBytes = null;
+        SpeedBytesPerSecond = null;
+        Elapsed = null;
         StatusMessage = "Đang kiểm tra Docker trên máy...";
         DetailText = string.Empty;
         HasError = false;
@@ -193,6 +243,7 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
         Step2State = SetupStepVisualState.Pending;
         Step3State = SetupStepVisualState.Pending;
         Step4State = SetupStepVisualState.Pending;
+        OnPropertyChanged(nameof(ProgressBarLabel));
         OnPropertyChanged(nameof(MetricsSummary));
         OnPropertyChanged(nameof(CanRetry));
         IsOpen = true;
@@ -215,6 +266,8 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
 
         DownloadedBytes = progress.DownloadedBytes;
         TotalBytes = progress.TotalBytes;
+        SpeedBytesPerSecond = progress.SpeedBytesPerSecond;
+        Elapsed = progress.Elapsed;
 
         if (progress.Percentage.HasValue)
         {
@@ -231,6 +284,7 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
         }
 
         ApplyStepStates(progress.Stage);
+        OnPropertyChanged(nameof(ProgressBarLabel));
         OnPropertyChanged(nameof(MetricsSummary));
     }
 
@@ -270,6 +324,8 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
         HasError = false;
         ErrorMessage = string.Empty;
         RequiresReloginOrRestart = false;
+        SpeedBytesPerSecond = null;
+        Elapsed = null;
         if (clearRetry)
         {
             _retryAction = null;
@@ -386,5 +442,10 @@ public sealed partial class PhoneSetupProgressViewModel : ViewModelBase
         }
     }
 
-    private static string FormatMb(long bytes) => $"{bytes / 1_048_576d:0.0}";
+    private static string FormatMb(double bytes) => $"{bytes / 1_048_576d:0.0}";
+
+    private static string FormatElapsed(TimeSpan elapsed) =>
+        elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+            : $"{elapsed.Minutes:00}:{elapsed.Seconds:00}";
 }

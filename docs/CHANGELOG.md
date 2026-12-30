@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`PhoneSetupProgressDialog` đứng cứng ở `0%` khi tải image Redroid trên Linux (`fix/redroid-docker-pull-real-progress`, 2026-12-30):**
+  - *Nguyên nhân gốc rễ:* chạy `docker pull` với `RedirectStandardOutput = true` (không có TTY) khiến Docker CLI chuyển sang chế độ non-interactive và tắt toàn bộ các dòng tiến trình `Downloading X MB/Y MB`, chỉ in `Pulling fs layer` rồi im lặng cho đến khi tải xong cả layer (~700 MB); đồng thời `RedroidEnvironmentSetupService` phát giá trị tĩnh `Percentage = 0` khi khởi đầu.
+  - *Cách xử lý:*
+    - Thêm `IDockerImagePullClient`, `DockerEngineImagePullClient` (dùng thuần `SocketsHttpHandler` của .NET 8 kết nối trực tiếp Unix Domain Socket `/var/run/docker.sock` / `DOCKER_HOST=unix://...` trên Linux/macOS hoặc Named Pipe `docker_engine` trên Windows, gọi `POST http://localhost/images/create?fromImage=<repo>&tag=<tag>` đọc NDJSON streaming với `ResponseHeadersRead`, `Timeout.InfiniteTimeSpan` và hủy ngay qua `CancellationToken`).
+    - Thêm `DockerApiPullProgressParser` parse NDJSON từng layer (`Downloading` 0–85%, `Extracting` 85–100%, bỏ qua metadata `Pulling from ...`), tính `DownloadedBytes`/`TotalBytes`/tốc độ EMA `MB/s`, tách repo/tag (hỗ trợ registry có port và digest `@sha256:...`), và báo lỗi tiếng Việt rõ ràng khi có trường `"error"`.
+    - Mở rộng `RedroidSetupProgress` thêm `SpeedBytesPerSecond` & `Elapsed`; cập nhật `RedroidEnvironmentSetupService` ưu tiên `IDockerImagePullClient`, tự fallback về `docker pull` CLI (timeout `30` phút) chỉ khi không kết nối được socket/pipe với `Percentage = null` (indeterminate) và bộ đếm thời gian `mm:ss` cập nhật mỗi giây.
+    - Cập nhật `PhoneSetupProgressViewModel` & `PhoneSetupProgressDialog.axaml` hiển thị `ProgressBarLabel` (`Đang tải... (01:15)` khi indeterminate — không bao giờ hiện `0%` tĩnh) và `MetricsSummary` (`42% • 290.0 / 690.0 MB • 8.4 MB/s`) dưới thanh tiến trình (`ZERO_HARDCODED_COLORS`, `0 <PathIcon>`).
+  - *Regression tests:* `DockerApiPullProgressParserTests`, `DockerEngineImagePullClientTests`, `RedroidEnvironmentSetupServiceTests.EnsureEnvironmentReadyAsync_PrefersDockerApiPullClient_AndFallsBackToIndeterminateCliHeartbeat`, `RedroidReopenAndSetupUiTests.PhoneSetupProgressViewModel_IndeterminateNeverShowsZeroPercent_AndFormatsBytesAndSpeed`.
+- **Giữ nguyên mốc đo tốc độ tải `MB/s` trong `DockerApiPullProgressParser` khi có dòng trạng thái không tải byte (`fix/redroid-docker-pull-real-progress`, 2026-12-30):**
+  - *Nguyên nhân gốc rễ:* `UpdateSpeed` vẫn đặt lại `_anchorTimeUtc` khi `deltaBytes == 0` (ví dụ khi xen kẽ dòng `Already exists` / `Waiting` / `Verifying Checksum` giữa các chunk `Downloading`), làm triệt tiêu cửa sổ tính `MB/s` ở chunk tải kế tiếp.
+  - *Cách xử lý:* chỉ cập nhật mốc `_anchorTimeUtc` / `_anchorBytes` khi `deltaBytes > 0` (hoặc re-anchor nếu `downloadedBytes < _anchorBytes`).
+  - *Regression test:* `DockerApiPullProgressParserTests.TryParseLine_ParsesFullNdjsonSequence_WithDownloadAndExtractWeights_AndSpeed`.
 - **Nút `▶ Mở` Cloud Phone bị làm mờ/khóa và lỗi dừng `Android Docker (Redroid)` không mở lại được (`fix/redroid-reopen-and-auto-env-setup`, 2026-12-30):**
   - *Nguyên nhân gốc rễ:*
     1. `CloudPhonesViewModel.StartOrStopPhoneCommand` (cùng `StartPhoneCommand`, `StopPhoneCommand`, `RebootPhoneCommand`) dùng `[RelayCommand]` mặc định `AllowConcurrentExecutions = false`, nên khi bất kỳ máy nào đang `docker pull`, chờ boot `sys.boot_completed` hoặc `docker stop`, nút **`▶ Mở`** của **toàn bộ các dòng** trong bảng bị vô hiệu hóa (`:disabled`).

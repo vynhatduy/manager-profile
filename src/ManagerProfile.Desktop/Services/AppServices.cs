@@ -36,6 +36,7 @@ public sealed class AppServices : IAsyncDisposable
     private readonly HttpClient _httpClient;
     private readonly HttpClient _phoneApkHttpClient;
     private readonly HttpClient _redroidSetupHttpClient;
+    private readonly DockerEngineImagePullClient _dockerImagePullClient;
     private readonly LocalProxyBridge _proxyBridge;
     private string? _cachedApiKey;
     private int _disposed;
@@ -155,10 +156,12 @@ public sealed class AppServices : IAsyncDisposable
         };
         PhoneAppPackageManager = new PhoneAppPackageManager(ProfileStoragePathProvider, _phoneApkHttpClient);
         var commandRunner = new ProcessCommandRunner();
+        _dockerImagePullClient = new DockerEngineImagePullClient();
         RedroidEnvironmentService = new RedroidEnvironmentSetupService(
             commandRunner,
             _redroidSetupHttpClient,
-            ProfileStoragePathProvider);
+            ProfileStoragePathProvider,
+            imagePullClient: _dockerImagePullClient);
         ScrcpyLauncher = new ScrcpyLauncher(commandRunner);
         var simulatedPhoneProvider = new SimulatedPhoneProvider(ProfileStoragePathProvider);
         var redroidPhoneProvider = new RedroidDockerPhoneProvider(
@@ -432,6 +435,7 @@ public sealed class AppServices : IAsyncDisposable
         _httpClient.Dispose();
         _phoneApkHttpClient.Dispose();
         _redroidSetupHttpClient.Dispose();
+        _dockerImagePullClient.Dispose();
         ConnectionFactory.ClearPools();
     }
 

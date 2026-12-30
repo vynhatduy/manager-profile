@@ -234,11 +234,52 @@ public sealed partial class RedroidReopenAndSetupUiTests
 
         var dlgXml = File.ReadAllText(Path.Combine(desktopDir, "Views", "PhoneSetupProgressDialog.axaml"));
         Assert.Contains("IsIndeterminate=\"{Binding IsIndeterminate}\"", dlgXml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"{Binding ProgressBarLabel}\"", dlgXml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"{Binding MetricsSummary}\"", dlgXml, StringComparison.Ordinal);
         Assert.Contains("1. Kiểm tra Docker", dlgXml, StringComparison.Ordinal);
         Assert.Contains("2. Thiết lập môi trường", dlgXml, StringComparison.Ordinal);
         Assert.Contains("3. Tải hệ điều hành Android", dlgXml, StringComparison.Ordinal);
         Assert.Contains("4. Khởi chạy máy", dlgXml, StringComparison.Ordinal);
         Assert.Contains("Thử lại", dlgXml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PhoneSetupProgressViewModel_IndeterminateNeverShowsZeroPercent_AndFormatsBytesAndSpeed()
+    {
+        var vm = new PhoneSetupProgressViewModel();
+        using var cts = new CancellationTokenSource();
+        vm.Begin(Guid.NewGuid(), "Redroid Test", "redroid/redroid:12.0.0_64only-latest", cts);
+
+        // Indeterminate without elapsed -> never shows "0%".
+        vm.Report(new RedroidSetupProgress(RedroidSetupStage.PullingImage, null, null, null, "Đang chuẩn bị layer..."));
+        Assert.True(vm.IsIndeterminate);
+        Assert.DoesNotContain("0%", vm.ProgressBarLabel, StringComparison.Ordinal);
+        Assert.DoesNotContain("0%", vm.MetricsSummary, StringComparison.Ordinal);
+
+        // Indeterminate with elapsed -> displays mm:ss timer.
+        vm.Report(new RedroidSetupProgress(
+            RedroidSetupStage.PullingImage,
+            null,
+            null,
+            null,
+            "Đang tải hệ điều hành Android... (đã chạy 01:15 — tốc độ phụ thuộc kết nối mạng)",
+            Elapsed: TimeSpan.FromSeconds(75)));
+        Assert.True(vm.IsIndeterminate);
+        Assert.Contains("01:15", vm.ProgressBarLabel, StringComparison.Ordinal);
+        Assert.Contains("01:15", vm.MetricsSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("0%", vm.ProgressBarLabel, StringComparison.Ordinal);
+
+        // Determinate with downloaded/total bytes & speed -> exact formatted string.
+        vm.Report(new RedroidSetupProgress(
+            RedroidSetupStage.PullingImage,
+            Percentage: 42,
+            DownloadedBytes: (long)(290 * 1_048_576d),
+            TotalBytes: (long)(690 * 1_048_576d),
+            Message: "Đang tải hệ điều hành Android...",
+            SpeedBytesPerSecond: 8.4 * 1_048_576d));
+        Assert.False(vm.IsIndeterminate);
+        Assert.Equal("42%", vm.ProgressBarLabel);
+        Assert.Equal("42% • 290.0 / 690.0 MB • 8.4 MB/s", vm.MetricsSummary);
     }
 
     private static string FindDesktopDirectory()
