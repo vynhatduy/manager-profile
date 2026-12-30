@@ -34,6 +34,7 @@ public sealed class DatabaseMigrator : IDatabaseInitializer
         new V009AddProfileSoftDelete(),
         new V010AddVpnProfilesAndNetworkMode(),
         new V011AddVpnProviders(),
+        new V012AddPhoneVpnNetworkMode(),
     ];
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

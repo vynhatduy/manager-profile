@@ -219,7 +219,11 @@ Click **Create Phone (`Tạo Phone`)**:
 - **Quick Create iOS (`Tạo nhanh iOS (1 chạm)`):** always uses `Simulated`.
 - **Custom Drawer (`Tạo tùy chỉnh (Drawer)` — `PhoneEditorDrawer`)** with **5 sections**:
   1. **Basic Info (`1. Thông tin cơ bản`):** Name *(UUID v4 if blank)*, OS (`Android` / `iOS` — locked after creation), Provider, Group, Tags, Notes.
-  2. **Proxy & Mobile Network (`2. Proxy & Mạng di động`):** Proxy from pool (auto-syncs timezone/locale from GeoIP), Carrier, MCC (3 digits), MNC (2–3 digits), GPS Latitude (`-90..90`) & Longitude (`-180..180`).
+  2. **Network (`2. Mạng (Trực tiếp / Proxy / VPN)`):**
+     - Choose **Direct (`Trực tiếp`)**, **Proxy (`Proxy`)**, or **VPN (`VPN`)** from the shared **VPN Vault** (userspace `sing-box` bound to the Docker bridge / `host.docker.internal` for Redroid containers).
+     - In **VPN** mode, quick actions provide **Auto-Configure VPN (1-click)** (`Tự cấu hình VPN (1 chạm)` — picks the least-used live VPN or provisions Cloudflare WARP), **Create New WARP (1-click)** (`Tạo WARP mới (1 chạm)`), **Check (`Kiểm tra`)**, and **Open VPN Vault (`Mở Kho VPN`)**.
+     - **Fail-Closed Kill-Switch:** if the VPN tunnel is unreachable or dies during pre-flight verification, launching the Cloud Phone is blocked with a clear Vietnamese error message; stopping the phone or exiting the app tears down its `sing-box` tunnel cleanly.
+     - **Advanced (Collapsed by default) — Simulated SIM & GPS:** contains the **Enable Simulated SIM (`Bật mô phỏng SIM (Nâng cao)`)** toggle (defaults to **OFF** so clean VPN/Proxy setups do not inject `gsm.sim.operator.*` carrier props) along with Carrier, MCC, MNC, and GPS Latitude/Longitude fields.
   3. **Hardware & Software Spec (`3. Cấu hình phần cứng & phần mềm`):** Device Preset (10 Android, 6 iOS models), Seed, **Randomize (`Random cấu hình`)**, and OS-isolated **Advanced Fields (`Thông số chuyên sâu`)**:
      - Android: `IMEI` (15-digit Luhn validated), `Android ID`, `Serial Number`, `Security Patch`, `Build Fingerprint`.
      - iOS: `Model Identifier`, `iOS Serial Number`, `UDID`, `IDFA`, `IDFV`.

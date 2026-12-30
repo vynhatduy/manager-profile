@@ -74,7 +74,7 @@
 
     <Grid>
         <!-- Main Rounded Workspace Card -->
-        <Border Margin="14,14,14,12"
+        <Border Margin="16,14,16,12"
                 Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="1"
@@ -82,39 +82,48 @@
                 BoxShadow="0 2 10 0 #140F172A"
                 ClipToBounds="True">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-                <!-- Row 0: Top Primary CTA & Search Bar -->
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="20,16,20,10" ColumnSpacing="12">
-                    <Button Grid.Column="0" Classes="cta-primary" ToolTip.Tip="Tạo hồ sơ mới">
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuItem Header="Tạo hồ sơ tùy chỉnh" Command="{Binding NewProfileCommand}" />
-                                <MenuItem Header="Tạo nhanh ngẫu nhiên 1 chạm" Command="{Binding QuickCreateOneProfileCommand}" />
-                                <MenuItem Header="Tạo nhanh hàng loạt (1–50)" Command="{Binding OpenQuickBatchDialogCommand}" IsVisible="{Binding HasAutoProfileConfigurator}" />
-                                <Separator IsVisible="{Binding HasBulkTransfer}" />
-                                <MenuItem Header="Nhập CSV / JSON..." Command="{Binding ImportProfilesCommand}" IsVisible="{Binding HasBulkTransfer}" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <controls:AppIcon Width="13" Height="13"
-                                      VerticalAlignment="Center"
-                                      Data="{x:Static vm:AppIconCatalog.Plus}"
-                                      Foreground="{DynamicResource AccentForegroundBrush}" />
-                            <TextBlock Text="Tạo hồ sơ" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                            <controls:AppIcon Width="10" Height="10"
-                                      VerticalAlignment="Center"
-                                      Data="{x:Static vm:AppIconCatalog.ChevronDown}"
-                                      Foreground="{DynamicResource AccentForegroundBrush}" />
-                        </StackPanel>
-                    </Button>
+                <!-- Row 0: Top Primary CTA, Subtitle & Search Bar -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,16,20,10" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="5">
+                        <Button Classes="cta-primary" HorizontalAlignment="Left" ToolTip.Tip="Tạo hồ sơ mới">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuItem Header="Tạo hồ sơ tùy chỉnh" Command="{Binding NewProfileCommand}" />
+                                    <MenuItem Header="Tạo nhanh ngẫu nhiên 1 chạm" Command="{Binding QuickCreateOneProfileCommand}" />
+                                    <MenuItem Header="Tạo nhanh hàng loạt (1–50)" Command="{Binding OpenQuickBatchDialogCommand}" IsVisible="{Binding HasAutoProfileConfigurator}" />
+                                    <Separator IsVisible="{Binding HasBulkTransfer}" />
+                                    <MenuItem Header="Nhập CSV / JSON..." Command="{Binding ImportProfilesCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <controls:AppIcon Width="13" Height="13"
+                                          VerticalAlignment="Center"
+                                          Data="{x:Static vm:AppIconCatalog.Plus}"
+                                          Foreground="{DynamicResource AccentForegroundBrush}" />
+                                <TextBlock Text="Tạo Profile" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                <controls:AppIcon Width="10" Height="10"
+                                          VerticalAlignment="Center"
+                                          Data="{x:Static vm:AppIconCatalog.ChevronDown}"
+                                          Foreground="{DynamicResource AccentForegroundBrush}" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="Mỗi hồ sơ là một trình duyệt cô lập riêng Cookie, vân tay phần cứng và Proxy/VPN."
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="Mỗi hồ sơ là một trình duyệt cô lập riêng Cookie, vân tay phần cứng và Proxy/VPN." />
+                    </StackPanel>
 
                     <!-- Rounded Search Box with Integrated Filter Toggle -->
-                    <Border Grid.Column="2"
+                    <Border Grid.Column="1"
+                            VerticalAlignment="Top"
                             Background="{DynamicResource InputBgBrush}"
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1"
                             CornerRadius="20"
                             Padding="8,2,6,2"
-                            Width="310">
+                            MinWidth="190"
+                            MaxWidth="310">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
                             <controls:AppIcon Grid.Column="0"
                                       Width="15" Height="15"
@@ -129,7 +138,7 @@
                                      BorderThickness="0"
                                      Background="Transparent"
                                      FontSize="12"
-                                     MinHeight="34"
+                                     MinHeight="32"
                                      VerticalAlignment="Center"
                                      VerticalContentAlignment="Center"
                                      Padding="8,0" />
@@ -318,16 +327,17 @@
                 <Grid Grid.Row="3" Margin="20,4,20,0">
                     <DataGrid ItemsSource="{Binding PagedProfiles}"
                               AutoGenerateColumns="False"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               GridLinesVisibility="Horizontal"
                               HeadersVisibility="Column"
                               CanUserResizeColumns="True"
                               CanUserSortColumns="True"
-                              RowHeight="58"
+                              RowHeight="60"
                               BorderThickness="0"
                               Background="Transparent"
                               IsReadOnly="True">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="40" CanUserResize="False">
+                            <DataGridTemplateColumn Width="38" CanUserResize="False">
                                 <DataGridTemplateColumn.Header>
                                     <CheckBox IsChecked="{Binding SelectAllVisible, Mode=TwoWay}"
                                               HorizontalAlignment="Center"
@@ -342,7 +352,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="#" Width="44" CanUserResize="False" CanUserSort="False">
+                            <DataGridTemplateColumn Header="#" Width="38" CanUserResize="False" CanUserSort="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <TextBlock Text="{Binding SequenceNumber}"
@@ -354,55 +364,43 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Nhóm" Width="112" SortMemberPath="GroupName">
+                            <DataGridTemplateColumn Header="Hồ sơ" Width="1.6*" MinWidth="170" SortMemberPath="Name">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <TextBlock Text="{Binding GroupName}"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   VerticalAlignment="Center"
-                                                   Margin="6,0"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <DataGridTemplateColumn Header="Tên hồ sơ" Width="206" SortMemberPath="Name">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="3">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Border Width="8" Height="8" CornerRadius="4"
-                                                        Background="{DynamicResource SuccessBrush}"
-                                                        IsVisible="{Binding IsRunning}"
-                                                        VerticalAlignment="Center"
-                                                        ToolTip.Tip="{Binding StatusDisplayText}" />
-                                                <Border Width="8" Height="8" CornerRadius="4"
-                                                        Background="{DynamicResource BorderBrush}"
-                                                        IsVisible="{Binding !IsRunning}"
-                                                        VerticalAlignment="Center"
-                                                        ToolTip.Tip="{Binding StatusDisplayText}" />
-                                                <TextBlock Text="{Binding Name}"
-                                                           MaxWidth="92"
+                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="3" ToolTip.Tip="{Binding ProfileMetaTooltip}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5">
+                                                <Panel Grid.Column="0" VerticalAlignment="Center">
+                                                    <Border Width="8" Height="8" CornerRadius="4"
+                                                            Background="{DynamicResource SuccessBrush}"
+                                                            IsVisible="{Binding IsRunning}"
+                                                            ToolTip.Tip="{Binding StatusDisplayText}" />
+                                                    <Border Width="8" Height="8" CornerRadius="4"
+                                                            Background="{DynamicResource BorderBrush}"
+                                                            IsVisible="{Binding !IsRunning}"
+                                                            ToolTip.Tip="{Binding StatusDisplayText}" />
+                                                </Panel>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Name}"
                                                            FontWeight="SemiBold"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource TextPrimaryBrush}"
                                                            VerticalAlignment="Center"
                                                            TextTrimming="CharacterEllipsis" />
-                                                <Border IsVisible="{Binding NeedsResourcePackage}"
+                                                <Border Grid.Column="2"
+                                                        IsVisible="{Binding NeedsResourcePackage}"
                                                         Background="{DynamicResource WarningBgBrush}"
                                                         BorderBrush="{DynamicResource SoftNoticeBorderBrush}"
                                                         BorderThickness="1"
-                                                        CornerRadius="8"
-                                                        Padding="6,1"
+                                                        CornerRadius="6"
+                                                        Padding="4,1"
                                                         VerticalAlignment="Center"
                                                         ToolTip.Tip="{Binding ResourcePackageHint}">
-                                                    <TextBlock FontSize="10" FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource WarningBrush}">
-                                                        <Run Text="Chưa tải gói " /><Run Text="{Binding EngineShortLabel}" />
-                                                    </TextBlock>
+                                                    <controls:AppIcon Width="10" Height="10"
+                                                                      Data="{x:Static vm:AppIconCatalog.Download}"
+                                                                      Foreground="{DynamicResource WarningBrush}" />
                                                 </Border>
-                                                <Border IsVisible="{Binding IsCloudLockedByOther}"
+                                                <Border Grid.Column="3"
+                                                        IsVisible="{Binding IsCloudLockedByOther}"
                                                         Background="{DynamicResource WarningBgBrush}"
                                                         CornerRadius="5"
                                                         Padding="4,1"
@@ -412,67 +410,71 @@
                                                               Data="{x:Static vm:AppIconCatalog.Lock}"
                                                               Foreground="{DynamicResource WarningBrush}" />
                                                 </Border>
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Border Background="{DynamicResource BadgeBgBrush}"
+                                            </Grid>
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                <Border Grid.Column="0"
+                                                        Background="{DynamicResource BadgeBgBrush}"
                                                         CornerRadius="4"
                                                         Padding="5,1"
                                                         VerticalAlignment="Center"
                                                         ToolTip.Tip="{Binding EngineDisplayName}">
                                                     <TextBlock Text="{Binding EngineShortLabel}"
-                                                               FontSize="10"
+                                                               FontSize="9"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 </Border>
-                                                <TextBlock Text="{Binding UuidShortDisplay}"
-                                                           FontFamily="Consolas, Menlo, monospace"
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding GroupTagsSummary}"
                                                            FontSize="10"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                            VerticalAlignment="Center"
-                                                           ToolTip.Tip="{Binding UuidText}" />
-                                            </StackPanel>
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Mạng" Width="172" SortMemberPath="ProxyDisplay">
+                            <DataGridTemplateColumn Header="Mạng" Width="1.15*" MinWidth="120" SortMemberPath="ProxyDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
-                                            <Border IsVisible="{Binding IsNetworkVpn}"
-                                                    Background="{DynamicResource TealBgBrush}"
-                                                    CornerRadius="4"
-                                                    Padding="5,1"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding VpnBadgeText}"
-                                                           FontSize="10"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource TealBrush}" />
-                                            </Border>
-                                            <Border IsVisible="{Binding IsNetworkProxy}"
-                                                    Background="{DynamicResource BadgeBgBrush}"
-                                                    CornerRadius="4"
-                                                    Padding="5,1"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="Proxy"
-                                                           FontSize="10"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource AccentBrush}" />
-                                            </Border>
-                                            <Border IsVisible="{Binding HasCountryCode}"
-                                                    Background="{DynamicResource BadgeBgBrush}"
-                                                    CornerRadius="4"
-                                                    Padding="5,1"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ProxyCountryCode}"
-                                                           FontSize="10"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource AccentBrush}" />
-                                            </Border>
+                                        <StackPanel VerticalAlignment="Center" Margin="6,0" Spacing="2" ToolTip.Tip="{Binding NetworkTooltip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <Border IsVisible="{Binding IsNetworkVpn}"
+                                                        Background="{DynamicResource TealBgBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding VpnBadgeText}"
+                                                               FontSize="10"
+                                                               FontWeight="Bold"
+                                                               Foreground="{DynamicResource TealBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </Border>
+                                                <Border IsVisible="{Binding IsNetworkProxy}"
+                                                        Background="{DynamicResource AccentBgBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="Proxy"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentBrush}" />
+                                                </Border>
+                                                <Border IsVisible="{Binding HasCountryCode}"
+                                                        Background="{DynamicResource BadgeBgBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ProxyCountryCode}"
+                                                               FontSize="10"
+                                                               FontWeight="Bold"
+                                                               Foreground="{DynamicResource AccentBrush}" />
+                                                </Border>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding ProxyDisplay}"
-                                                       FontSize="12"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
@@ -480,39 +482,52 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Thẻ" Width="76" SortMemberPath="TagsSummary">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <TextBlock Text="{Binding TagsSummary}"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   VerticalAlignment="Center"
-                                                   Margin="8,0"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <DataGridTemplateColumn Header="Ghi chú" Width="88" SortMemberPath="NotesDisplay">
+                            <DataGridTemplateColumn Header="Ghi chú" Width="0.8*" MinWidth="75" SortMemberPath="NotesDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <TextBlock Text="{Binding NotesDisplay}"
                                                    FontSize="12"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    VerticalAlignment="Center"
-                                                   Margin="8,0"
-                                                   TextTrimming="CharacterEllipsis" />
+                                                   Margin="6,0"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip.Tip="{Binding NotesDisplay}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Ngày tạo" Width="112" SortMemberPath="CreatedAtDisplay">
+                            <DataGridTemplateColumn Header="Hệ thống &amp; Thời gian" Width="0.9*" MinWidth="105" SortMemberPath="CreatedAtDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel VerticalAlignment="Center" Margin="8,0" Spacing="2">
-                                            <TextBlock Text="{Binding CreatedAtDisplay}"
-                                                       FontSize="12"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <StackPanel VerticalAlignment="Center" Margin="6,0" Spacing="2" ToolTip.Tip="{Binding LastRunDisplay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <controls:AppIcon Width="13" Height="13"
+                                                          Data="{Binding OsIconPath}"
+                                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                                          ToolTip.Tip="{Binding OsDisplayName}" />
+                                                <TextBlock Text="{Binding OsDisplayName}"
+                                                           IsVisible="{Binding !IsRunning}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock IsVisible="{Binding IsRunning}"
+                                                           Text="{Binding RamDisplay}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource SuccessBrush}"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <Border IsVisible="{Binding IsOverMemoryLimit}"
+                                                        Background="{DynamicResource WarningBgBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="2,1"
+                                                        ToolTip.Tip="RAM đang vượt ngưỡng giới hạn đã cấu hình.">
+                                                    <controls:AppIcon Width="10" Height="10"
+                                                              Data="{x:Static vm:AppIconCatalog.Warning}"
+                                                              Foreground="{DynamicResource WarningBrush}" />
+                                                </Border>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding DateSubtitleDisplay}"
                                                        FontSize="10"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
@@ -522,39 +537,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Header="Hệ thống" Width="116" SortMemberPath="OsDisplayName">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate x:DataType="vm:ProfileRowViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0">
-                                            <controls:AppIcon Width="14" Height="14"
-                                                      Data="{Binding OsIconPath}"
-                                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                                      ToolTip.Tip="{Binding OsDisplayName}" />
-                                            <TextBlock Text="{Binding OsDisplayName}"
-                                                       FontSize="12"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock IsVisible="{Binding IsRunning}"
-                                                       Text="{Binding RamDisplay}"
-                                                       FontSize="11"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource SuccessBrush}"
-                                                       VerticalAlignment="Center" />
-                                            <Border IsVisible="{Binding IsOverMemoryLimit}"
-                                                    Background="{DynamicResource WarningBgBrush}"
-                                                    CornerRadius="4"
-                                                    Padding="3,1"
-                                                    ToolTip.Tip="RAM đang vượt ngưỡng giới hạn đã cấu hình.">
-                                                <controls:AppIcon Width="11" Height="11"
-                                                          Data="{x:Static vm:AppIconCatalog.Warning}"
-                                                          Foreground="{DynamicResource WarningBrush}" />
-                                            </Border>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-
-                            <DataGridTemplateColumn Header="Hành động" Width="196" CanUserResize="False">
+                            <DataGridTemplateColumn Header="Hành động" Width="136" MinWidth="136" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:ProfileRowViewModel">
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -563,10 +546,12 @@
                                                 <Button Classes="open-btn"
                                                         Classes.running="{Binding IsRunning}"
                                                         Classes.loading="{Binding IsActionLoading}"
+                                                        MinHeight="30"
+                                                        Padding="10,4"
                                                         Command="{Binding ToggleCommand}"
                                                         ToolTip.Tip="{Binding EngineDisplayName}">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <controls:AppIcon Width="13" Height="13"
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <controls:AppIcon Width="12" Height="12"
                                                                   VerticalAlignment="Center"
                                                                   IsVisible="{Binding !IsActionLoading}"
                                                                   Data="{Binding ActionIconPath}" />
@@ -599,25 +584,25 @@
                                             </StackPanel>
 
                                             <!-- Trashed Profile Actions -->
-                                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsTrashed}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsTrashed}">
                                                 <Button Content="Khôi phục"
                                                         Command="{Binding RestoreCommand}"
-                                                        MinHeight="30"
-                                                        Padding="10,4"
-                                                        CornerRadius="8"
-                                                        FontSize="11"
-                                                        FontWeight="SemiBold"
-                                                        Background="{DynamicResource SuccessBgBrush}"
-                                                        Foreground="{DynamicResource SuccessBrush}" />
-                                                <Button Content="Xóa vĩnh viễn"
-                                                        Command="{Binding PermanentDeleteCommand}"
                                                         MinHeight="30"
                                                         Padding="9,4"
                                                         CornerRadius="8"
                                                         FontSize="11"
                                                         FontWeight="SemiBold"
-                                                        Background="{DynamicResource DangerBgBrush}"
-                                                        Foreground="{DynamicResource DangerBrush}" />
+                                                        Background="{DynamicResource SuccessBgBrush}"
+                                                        Foreground="{DynamicResource SuccessBrush}" />
+                                                <Button Classes="icon-tool" Padding="5,6" ToolTip.Tip="Tùy chọn Thùng rác">
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuItem Header="Xóa vĩnh viễn" Command="{Binding PermanentDeleteCommand}" />
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                    <controls:AppIcon Width="14" Height="14"
+                                                                      Data="{x:Static vm:AppIconCatalog.MoreVertical}" />
+                                                </Button>
                                             </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
@@ -706,108 +691,26 @@
 
                 <!-- Row 4: Fixed Bottom Bulk Actions & Pagination Footer -->
                 <Border Grid.Row="4"
-                        Background="{DynamicResource CardBrush}"
+                        Background="{DynamicResource TopbarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="20,10">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                        <!-- Left bulk actions: labeled bar when profiles are selected -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !HasSelection}">
-                                <Button Classes="icon-tool"
-                                        Command="{Binding TileAutoGridCommand}"
-                                        ToolTip.Tip="Sắp xếp cửa sổ (lưới tự động)">
-                                    <controls:AppIcon Width="15" Height="15"
-                                              Data="{x:Static vm:AppIconCatalog.TileGrid}" />
-                                </Button>
-                                <Button Classes="icon-tool"
-                                        Command="{Binding OpenWindowSyncCommand}"
-                                        ToolTip.Tip="Đồng bộ thao tác cửa sổ">
-                                    <controls:AppIcon Width="15" Height="15"
-                                              Data="{x:Static vm:AppIconCatalog.SyncLink}" />
-                                </Button>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowActiveBulkActions}">
-                                <Border Background="{DynamicResource AccentBgBrush}"
-                                        CornerRadius="10"
-                                        Padding="8,3"
-                                        VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding SelectionSummary}"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AccentBrush}" />
-                                </Border>
-                                <Button Content="Mở" Command="{Binding StartSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Đóng" Command="{Binding StopSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button Content="Dọn Cache" Command="{Binding CleanSelectedCacheCommand}" IsVisible="{Binding HasCacheCleaner}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                                <Button MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" IsVisible="{Binding HasProxyAutoAssign}">
-                                    <Button.Flyout>
-                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
-                                            <MenuItem Header="Gắn tự động — Chưa dùng (1-1)" Command="{Binding AutoAssignUnusedProxiesCommand}" />
-                                            <MenuItem Header="Gắn tự động — Cân bằng ít dùng nhất" Command="{Binding AutoAssignBalancedProxiesCommand}" />
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <TextBlock Text="Gắn Proxy tự động" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                                        <controls:AppIcon Width="10" Height="10" VerticalAlignment="Center" Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12">
-                                    <Button.Flyout>
-                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
-                                            <MenuItem Header="Xuất JSON (kèm Cookie)..." Command="{Binding ExportProfilesJsonWithCookiesCommand}" IsVisible="{Binding HasBulkTransfer}" />
-                                            <MenuItem Header="Xuất JSON..." Command="{Binding ExportProfilesJsonCommand}" IsVisible="{Binding HasBulkTransfer}" />
-                                            <MenuItem Header="Xuất CSV..." Command="{Binding ExportProfilesCsvCommand}" IsVisible="{Binding HasBulkTransfer}" />
-                                            <Separator IsVisible="{Binding HasBulkTransfer}" />
-                                            <MenuItem Header="Xuất Cookie hàng loạt..." Command="{Binding ExportSelectedCookiesBatchCommand}" />
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <TextBlock Text="Xuất" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                                        <controls:AppIcon Width="10" Height="10" VerticalAlignment="Center" Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12">
-                                    <Button.Flyout>
-                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
-                                            <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" />
-                                            <MenuItem Header="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" />
-                                            <MenuItem Header="Đồng bộ cửa sổ" Command="{Binding OpenWindowSyncCommand}" />
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <TextBlock Text="Tiện ích" VerticalAlignment="Center" TextWrapping="NoWrap" />
-                                        <controls:AppIcon Width="10" Height="10" VerticalAlignment="Center" Data="{x:Static vm:AppIconCatalog.ChevronDown}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Content="Xóa" Command="{Binding RequestDeleteSelectedCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12"
-                                        Foreground="{DynamicResource DangerBrush}" />
-                                <Button Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" MinHeight="32" Padding="10,4" CornerRadius="8" FontSize="12" />
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- Middle subtle feedback -->
-                        <TextBlock Grid.Column="1"
-                                   Text="{Binding FeedbackMessage}"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="8,0" />
-
+                        Padding="18,10">
+                    <DockPanel LastChildFill="True">
                         <!-- Right Pagination Controls -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                             <TextBlock Text="{Binding FilteredCountSummary}"
                                        FontSize="12"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       VerticalAlignment="Center" />
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
 
                             <ComboBox ItemsSource="{Binding PageSizeOptions}"
                                       SelectedItem="{Binding SelectedPageSizeOption}"
-                                      MinWidth="136"
-                                      MinHeight="32"
+                                      MinWidth="124"
+                                      MinHeight="30"
                                       Padding="10,0"
                                       FontSize="12"
+                                      Margin="0,0,6,0"
                                       VerticalAlignment="Center" />
 
                             <Button Classes="icon-tool"
@@ -824,7 +727,7 @@
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource AccentBrush}"
                                        VerticalAlignment="Center"
-                                       MinWidth="38"
+                                       MinWidth="34"
                                        TextAlignment="Center" />
 
                             <Button Classes="icon-tool"
@@ -836,23 +739,84 @@
                                           Data="{x:Static vm:AppIconCatalog.ChevronRight}" />
                             </Button>
 
-                            <TextBlock Text="Tới" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             <TextBox Text="{Binding GoToPageText}"
                                      behaviors:InputValidationBehaviors.NumericMode="IntegerOnly"
-                                     MinWidth="52"
-                                     MinHeight="32"
+                                     MinWidth="46"
+                                     MinHeight="30"
                                      FontSize="12"
                                      TextAlignment="Center"
                                      VerticalContentAlignment="Center"
                                      Padding="6,0"
+                                     Margin="4,0,0,0"
+                                     ToolTip.Tip="Nhập số trang và nhấn Enter"
                                      VerticalAlignment="Center">
                                 <TextBox.KeyBindings>
                                     <KeyBinding Gesture="Enter" Command="{Binding GoToPageCommand}" />
                                 </TextBox.KeyBindings>
                             </TextBox>
-                            <TextBlock Text="trang" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Grid>
+                        </WrapPanel>
+
+                        <!-- Left bulk actions & subtle feedback -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !HasSelection}">
+                                <Button Classes="icon-tool"
+                                        Command="{Binding TileAutoGridCommand}"
+                                        ToolTip.Tip="Sắp xếp cửa sổ (lưới tự động)">
+                                    <controls:AppIcon Width="15" Height="15"
+                                              Data="{x:Static vm:AppIconCatalog.TileGrid}" />
+                                </Button>
+                                <Button Classes="icon-tool"
+                                        Command="{Binding OpenWindowSyncCommand}"
+                                        ToolTip.Tip="Đồng bộ thao tác cửa sổ">
+                                    <controls:AppIcon Width="15" Height="15"
+                                              Data="{x:Static vm:AppIconCatalog.SyncLink}" />
+                                </Button>
+                            </StackPanel>
+                            <WrapPanel Orientation="Horizontal" IsVisible="{Binding ShowActiveBulkActions}" VerticalAlignment="Center">
+                                <Border Background="{DynamicResource AccentBgBrush}"
+                                        CornerRadius="10"
+                                        Padding="8,3"
+                                        Margin="0,2,6,2"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SelectionSummary}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                </Border>
+                                <Button Content="Mở" Command="{Binding StartSelectedCommand}" MinHeight="30" Padding="9,4" Margin="0,2,4,2" CornerRadius="8" FontSize="11" />
+                                <Button Content="Đóng" Command="{Binding StopSelectedCommand}" MinHeight="30" Padding="9,4" Margin="0,2,4,2" CornerRadius="8" FontSize="11" />
+                                <Button Content="Dọn Cache" Command="{Binding CleanSelectedCacheCommand}" IsVisible="{Binding HasCacheCleaner}" MinHeight="30" Padding="9,4" Margin="0,2,4,2" CornerRadius="8" FontSize="11" />
+                                <Button Content="Xóa" Command="{Binding RequestDeleteSelectedCommand}" MinHeight="30" Padding="9,4" Margin="0,2,4,2" CornerRadius="8" FontSize="11"
+                                        Foreground="{DynamicResource DangerBrush}" />
+                                <Button Content="Bỏ chọn" Command="{Binding ClearSelectionCommand}" MinHeight="30" Padding="9,4" Margin="0,2,4,2" CornerRadius="8" FontSize="11" />
+                                <Button MinHeight="30" Padding="7,4" Margin="0,2,6,2" CornerRadius="8" FontSize="11" ToolTip.Tip="Thao tác hàng loạt khác">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                            <MenuItem Header="Gắn Proxy tự động — Chưa dùng (1-1)" Command="{Binding AutoAssignUnusedProxiesCommand}" IsVisible="{Binding HasProxyAutoAssign}" />
+                                            <MenuItem Header="Gắn Proxy tự động — Cân bằng" Command="{Binding AutoAssignBalancedProxiesCommand}" IsVisible="{Binding HasProxyAutoAssign}" />
+                                            <Separator IsVisible="{Binding HasProxyAutoAssign}" />
+                                            <MenuItem Header="Xuất JSON (kèm Cookie)..." Command="{Binding ExportProfilesJsonWithCookiesCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                            <MenuItem Header="Xuất JSON..." Command="{Binding ExportProfilesJsonCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                            <MenuItem Header="Xuất CSV..." Command="{Binding ExportProfilesCsvCommand}" IsVisible="{Binding HasBulkTransfer}" />
+                                            <MenuItem Header="Xuất Cookie hàng loạt..." Command="{Binding ExportSelectedCookiesBatchCommand}" />
+                                            <Separator />
+                                            <MenuItem Header="Giải phóng RAM ngay" Command="{Binding PurgeSelectedMemoryCommand}" />
+                                            <MenuItem Header="Xếp cửa sổ" Command="{Binding TileAutoGridCommand}" />
+                                            <MenuItem Header="Đồng bộ cửa sổ" Command="{Binding OpenWindowSyncCommand}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                    <controls:AppIcon Width="13" Height="13" Data="{x:Static vm:AppIconCatalog.MoreVertical}" />
+                                </Button>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding FeedbackMessage}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="6,0,0,0"
+                                       ToolTip.Tip="{Binding FeedbackMessage}" />
+                        </WrapPanel>
+                    </DockPanel>
                 </Border>
             </Grid>
         </Border>

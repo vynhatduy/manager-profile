@@ -610,14 +610,18 @@ Returns the bootstrap app catalog (11 built-in apps in `PhoneAppCatalogService`;
       "local_apk_path": null
     }
   ],
-  "installed_bootstrap_apps": []
+  "installed_bootstrap_apps": [],
+  "network_mode": "vpn",
+  "vpn_profile_id": "11111111-2222-3333-4444-555555555555",
+  "use_simulated_sim": false
 }
 ```
 
 #### `PUT /api/v1/phones/{id}`
 
-- Accepts `name`, `provider_id`, `group_id`, `proxy_id`, `remote_device_id`, `tag_ids`, `notes`, `device_spec`, `ram_mode`, and `bootstrap_apps`.
-- Pass `00000000-0000-0000-0000-000000000000` for `group_id` or `proxy_id` to clear the reference.
+- Accepts `name`, `provider_id`, `group_id`, `proxy_id`, `network_mode` (`"direct"` | `"proxy"` | `"vpn"`), `vpn_profile_id`, `use_simulated_sim` (defaults to `false` on create), `remote_device_id`, `tag_ids`, `notes`, `device_spec`, `ram_mode`, and `bootstrap_apps`.
+- When `network_mode` is `"vpn"`, a valid `vpn_profile_id` from the shared VPN Vault is required (`400 validation_error` if missing).
+- Pass `00000000-0000-0000-0000-000000000000` for `group_id`, `proxy_id`, or `vpn_profile_id` to clear the reference.
 - **Response:** `200 OK` (`PhoneProfileResponse`).
 
 #### `DELETE /api/v1/phones/{id}?force=true`
@@ -642,7 +646,7 @@ Returns the bootstrap app catalog (11 built-in apps in `PhoneAppCatalogService`;
 - **`control_endpoint` format:**
   - `RedroidDocker`: `adb://127.0.0.1:<port>` (allocated from `15555–15655` by default).
   - `Simulated`: `sim://127.0.0.1/<phone_id>`.
-- **Common errors:** `404`, `409` (`phone_already_running`), `501` (`provider_not_supported`).
+- **Common errors:** `404`, `409` (`phone_already_running`), `501` (`provider_not_supported`), `502` (`vpn_unreachable` — fail-closed Kill-Switch blocked startup), `503` (`vpn_binary_missing` — `sing-box` engine missing).
 
 #### `POST /api/v1/phones/{id}/stop`
 

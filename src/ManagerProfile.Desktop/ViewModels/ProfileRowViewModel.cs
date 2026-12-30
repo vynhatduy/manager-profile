@@ -156,6 +156,13 @@ public sealed partial class ProfileRowViewModel : ObservableObject
     public IReadOnlyList<Guid> TagIds { get; }
     public IReadOnlyList<string> TagNames { get; }
     public string TagsSummary { get; }
+    public string GroupTagsSummary => TagNames.Count > 0 ? $"{GroupName} • {TagsSummary}" : GroupName;
+    public string ProfileMetaTooltip => $"{Name} • {EngineDisplayName} ({UuidText})\nNhóm: {GroupName} • Thẻ: {TagsSummary}";
+    public string NetworkTooltip => IsNetworkVpn
+        ? $"{VpnBadgeText} • {ProxyDisplay}"
+        : IsNetworkProxy
+            ? (HasCountryCode ? $"Proxy [{ProxyCountryCode}] • {ProxyDisplay}" : $"Proxy • {ProxyDisplay}")
+            : "Trực tiếp";
     public string ProxyDisplay { get; }
     public string ProxyCountryCode { get; }
     public bool HasCountryCode => !string.IsNullOrEmpty(ProxyCountryCode);

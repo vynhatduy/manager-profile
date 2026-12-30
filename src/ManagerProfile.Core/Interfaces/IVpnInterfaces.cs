@@ -13,7 +13,11 @@ public interface ISingBoxConfigGenerator
 {
     string PinnedVersion { get; }
     string GenerateJson(VpnProfile vpnProfile, int localPort);
+    string GenerateJson(VpnProfile vpnProfile, int localPort, string listenAddress) =>
+        GenerateJson(vpnProfile, localPort);
     string GenerateJson(ParsedVpnConfig config, int localPort);
+    string GenerateJson(ParsedVpnConfig config, int localPort, string listenAddress) =>
+        GenerateJson(config, localPort);
 }
 
 public interface IVpnProfileRepository
@@ -84,6 +88,11 @@ public interface IVpnTunnelManager : IAsyncDisposable
     IReadOnlyList<VpnTunnelSession> ActiveTunnels { get; }
     VpnTunnelSession? GetTunnel(Guid tunnelId);
     Task<VpnTunnelSession> StartTunnelAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default);
+    Task<VpnTunnelSession> StartTunnelAsync(
+        VpnProfile vpnProfile,
+        string listenAddress,
+        CancellationToken cancellationToken = default) =>
+        StartTunnelAsync(vpnProfile, cancellationToken);
     Task<bool> StopTunnelAsync(Guid tunnelId, CancellationToken cancellationToken = default);
     Task StopAllAsync(CancellationToken cancellationToken = default);
 }
@@ -91,6 +100,11 @@ public interface IVpnTunnelManager : IAsyncDisposable
 public interface IVpnCheckerService
 {
     Task<VpnCheckResult> CheckTunnelPortAsync(int localPort, CancellationToken cancellationToken = default);
+    Task<VpnCheckResult> CheckTunnelPortAsync(
+        int localPort,
+        string listenAddress,
+        CancellationToken cancellationToken = default) =>
+        CheckTunnelPortAsync(localPort, cancellationToken);
     Task<VpnCheckResult> CheckVpnProfileAsync(VpnProfile vpnProfile, CancellationToken cancellationToken = default);
     Task<VpnCheckResult> CheckVpnAsync(Guid vpnProfileId, CancellationToken cancellationToken = default);
 }

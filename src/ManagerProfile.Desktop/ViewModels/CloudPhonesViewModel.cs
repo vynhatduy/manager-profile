@@ -16,6 +16,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
     private readonly IGroupRepository _groupRepository;
     private readonly ITagRepository _tagRepository;
     private readonly IProxyRepository _proxyRepository;
+    private readonly IVpnProfileRepository? _vpnProfileRepository;
     private readonly Action<Action> _dispatchToUi;
 
     private List<PhoneRowViewModel> _allRows = [];
@@ -35,7 +36,13 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         IPhoneAppCatalogService? appCatalogService = null,
         Func<Task<string?>>? apkFilePicker = null,
         IPhoneAppPackageManager? appPackageManager = null,
-        Action? openSharedApkFolder = null)
+        Action? openSharedApkFolder = null,
+        IVpnProfileRepository? vpnProfileRepository = null,
+        IVpnAutoConfigurator? vpnAutoConfigurator = null,
+        ICloudflareWarpProvisioner? warpProvisioner = null,
+        IVpnCheckerService? vpnChecker = null,
+        Func<Task>? onVpnVaultChanged = null,
+        Action? navigateToVpnVaultAction = null)
     {
         ArgumentNullException.ThrowIfNull(phoneManager);
         ArgumentNullException.ThrowIfNull(specGenerator);
@@ -49,6 +56,7 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
         _proxyRepository = proxyRepository;
         _groupRepository = groupRepository;
         _tagRepository = tagRepository;
+        _vpnProfileRepository = vpnProfileRepository;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
         Editor = new PhoneEditorViewModel(
@@ -61,7 +69,13 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
             appCatalogService,
             apkFilePicker,
             appPackageManager,
-            openSharedApkFolder);
+            openSharedApkFolder,
+            vpnProfileRepository,
+            vpnAutoConfigurator,
+            warpProvisioner,
+            vpnChecker,
+            onVpnVaultChanged,
+            navigateToVpnVaultAction);
 
         _phoneManager.BootstrapProgressChanged += (_, args) =>
             _dispatchToUi(() => StatusMessage = args.Message);
@@ -200,12 +214,16 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
             var groups = await _groupRepository.GetAllAsync().ConfigureAwait(false);
             var tags = await _tagRepository.GetAllAsync().ConfigureAwait(false);
             var proxies = await _proxyRepository.GetAllAsync().ConfigureAwait(false);
+            var vpns = _vpnProfileRepository is not null
+                ? await _vpnProfileRepository.GetAllAsync().ConfigureAwait(false)
+                : [];
             var phones = await _phoneManager.ListAsync().ConfigureAwait(false);
 
             var providerMap = providerEntries.ToDictionary(p => p.Config.Id);
             var groupMap = groups.ToDictionary(g => g.Id, g => g.Name);
             var tagMap = tags.ToDictionary(t => t.Id, t => t.Name);
             var proxyMap = proxies.ToDictionary(p => p.Id);
+            var vpnMap = vpns.ToDictionary(v => v.Id);
 
             var rows = new List<PhoneRowViewModel>(phones.Count);
             var idx = 1;
@@ -223,16 +241,59 @@ public sealed partial class CloudPhonesViewModel : ViewModelBase
                     .Select(tid => tagMap[tid])
                     .ToArray();
                 var tagsSummary = tagNames.Length > 0 ? string.Join(", ", tagNames) : "—";
-                var proxySummary = "Direct";
-                if (phone.ProxyId.HasValue && proxyMap.TryGetValue(phone.ProxyId.Value, out var proxy) && proxy.ProxyType != ProxyType.Direct)
+
+                var effectiveMode = phone.NetworkMode switch
                 {
-                    var cc = string.IsNullOrWhiteSpace(proxy.CountryCode) ? "" : $" [{proxy.CountryCode}]";
+                    ProfileNetworkMode.Vpn => ProfileNetworkMode.Vpn,
+                    ProfileNetworkMode.Proxy => ProfileNetworkMode.Proxy,
+                    _ when phone.ProxyId.HasValue => ProfileNetworkMode.Proxy,
+                    _ => ProfileNetworkMode.Direct,
+                };
+
+                string proxySummary = "Trực tiếp";
+                string networkBadge = "Trực tiếp";
+                string networkDetail = string.Empty;
+                if (effectiveMode == ProfileNetworkMode.Vpn)
+                {
+                    if (phone.VpnProfileId.HasValue && vpnMap.TryGetValue(phone.VpnProfileId.Value, out var vpn))
+                    {
+                        networkBadge = VpnNetworkLabelFormatter.FormatVpnBadge(vpn);
+                        networkDetail = vpn.Name;
+                        proxySummary = $"{networkBadge} {vpn.Name}";
+                    }
+                    else
+                    {
+                        networkBadge = "VPN";
+                        networkDetail = "Thiếu cấu hình";
+                        proxySummary = "VPN (Thiếu cấu hình)";
+                    }
+                }
+                else if (effectiveMode == ProfileNetworkMode.Proxy &&
+                         phone.ProxyId.HasValue &&
+                         proxyMap.TryGetValue(phone.ProxyId.Value, out var proxy) &&
+                         proxy.ProxyType != ProxyType.Direct)
+                {
+                    var cc = string.IsNullOrWhiteSpace(proxy.CountryCode) ? "" : $" [{proxy.CountryCode.ToUpperInvariant()}]";
+                    networkBadge = $"Proxy{cc}";
+                    networkDetail = string.IsNullOrWhiteSpace(proxy.Name)
+                        ? $"{proxy.Host}:{proxy.Port}"
+                        : proxy.Name;
                     proxySummary = string.IsNullOrWhiteSpace(proxy.Name)
                         ? $"{proxy.Host}:{proxy.Port}{cc}"
                         : $"{proxy.Name}{cc}";
                 }
 
-                var row = new PhoneRowViewModel(phone, provName, supportsScreen, groupName, tagsSummary, proxySummary, idx++);
+                var row = new PhoneRowViewModel(
+                    phone,
+                    provName,
+                    supportsScreen,
+                    groupName,
+                    tagsSummary,
+                    proxySummary,
+                    idx++,
+                    effectiveMode,
+                    networkBadge,
+                    networkDetail);
                 var session = _phoneManager.GetSession(phone.Id);
                 row.Status = session?.Status ?? phone.Status;
                 if (row.IsRunning)

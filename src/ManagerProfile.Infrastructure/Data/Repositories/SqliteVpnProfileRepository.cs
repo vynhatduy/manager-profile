@@ -133,6 +133,25 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
                 }
             }
 
+            await using (var runningPhoneCmd = connection.CreateCommand())
+            {
+                runningPhoneCmd.Transaction = transaction;
+                runningPhoneCmd.CommandText = """
+                    SELECT COUNT(*)
+                    FROM PhoneProfiles
+                    WHERE VpnProfileId = $id
+                      AND Status = 'Running';
+                    """;
+                runningPhoneCmd.Parameters.AddWithValue("$id", idStr);
+                var runningPhoneCount = Convert.ToInt64(await runningPhoneCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+                if (runningPhoneCount > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Không thể xóa cấu hình VPN vì đang có {runningPhoneCount} Cloud Phone đang chạy sử dụng nó. Hãy dừng thiết bị trước.");
+                }
+            }
+
+            var nowIso = SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow);
             await using (var detachCmd = connection.CreateCommand())
             {
                 detachCmd.Transaction = transaction;
@@ -144,8 +163,23 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
                     WHERE VpnProfileId = $id;
                     """;
                 detachCmd.Parameters.AddWithValue("$id", idStr);
-                detachCmd.Parameters.AddWithValue("$now", SqliteValueHelper.ToIsoUtc(DateTimeOffset.UtcNow));
+                detachCmd.Parameters.AddWithValue("$now", nowIso);
                 await detachCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using (var detachPhoneCmd = connection.CreateCommand())
+            {
+                detachPhoneCmd.Transaction = transaction;
+                detachPhoneCmd.CommandText = """
+                    UPDATE PhoneProfiles
+                    SET VpnProfileId = NULL,
+                        NetworkMode = CASE WHEN NetworkMode = 2 THEN 0 ELSE NetworkMode END,
+                        UpdatedAtUtc = $now
+                    WHERE VpnProfileId = $id;
+                    """;
+                detachPhoneCmd.Parameters.AddWithValue("$id", idStr);
+                detachPhoneCmd.Parameters.AddWithValue("$now", nowIso);
+                await detachPhoneCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
             int deleted;
@@ -174,9 +208,14 @@ public sealed class SqliteVpnProfileRepository : IVpnProfileRepository
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT VpnProfileId, COUNT(*)
-            FROM Profiles
-            WHERE VpnProfileId IS NOT NULL
-              AND DeletedAtUtc IS NULL
+            FROM (
+                SELECT VpnProfileId FROM Profiles
+                WHERE VpnProfileId IS NOT NULL
+                  AND DeletedAtUtc IS NULL
+                UNION ALL
+                SELECT VpnProfileId FROM PhoneProfiles
+                WHERE VpnProfileId IS NOT NULL
+            )
             GROUP BY VpnProfileId;
             """;
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

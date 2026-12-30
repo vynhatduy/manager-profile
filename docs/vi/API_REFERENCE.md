@@ -613,14 +613,18 @@ Trả về danh mục ứng dụng cài lần đầu (mặc định 11 ứng d�
       "local_apk_path": null
     }
   ],
-  "installed_bootstrap_apps": []
+  "installed_bootstrap_apps": [],
+  "network_mode": "vpn",
+  "vpn_profile_id": "11111111-2222-3333-4444-555555555555",
+  "use_simulated_sim": false
 }
 ```
 
 #### `PUT /api/v1/phones/{id}`
 
-- Cho phép cập nhật `name`, `provider_id`, `group_id`, `proxy_id`, `remote_device_id`, `tag_ids`, `notes`, `device_spec`, `ram_mode`, `bootstrap_apps`.
-- Truyền GUID rỗng `00000000-0000-0000-0000-000000000000` cho `group_id` hoặc `proxy_id` để gỡ liên kết.
+- Cho phép cập nhật `name`, `provider_id`, `group_id`, `proxy_id`, `network_mode` (`"direct"` | `"proxy"` | `"vpn"`), `vpn_profile_id`, `use_simulated_sim` (mặc định `false` khi tạo mới), `remote_device_id`, `tag_ids`, `notes`, `device_spec`, `ram_mode`, `bootstrap_apps`.
+- Khi `network_mode` là `"vpn"`, bắt buộc cung cấp `vpn_profile_id` hợp lệ từ Kho VPN (`400 validation_error` nếu thiếu).
+- Truyền GUID rỗng `00000000-0000-0000-0000-000000000000` cho `group_id`, `proxy_id`, hoặc `vpn_profile_id` để gỡ liên kết.
 - **Response:** `200 OK` (`PhoneProfileResponse`).
 
 #### `DELETE /api/v1/phones/{id}?force=true`
@@ -645,7 +649,7 @@ Trả về danh mục ứng dụng cài lần đầu (mặc định 11 ứng d�
 - **Lưu ý `control_endpoint`:**
   - `RedroidDocker`: `adb://127.0.0.1:<port>` (cấp trong dải `15555–15655`).
   - `Simulated`: `sim://127.0.0.1/<phone_id>`.
-- **Mã lỗi thường gặp:** `404`, `409` (`phone_already_running`), `501` (`provider_not_supported`).
+- **Mã lỗi thường gặp:** `404`, `409` (`phone_already_running`), `501` (`provider_not_supported`), `502` (`vpn_unreachable` — Kill-Switch chặn mở máy khi VPN lỗi/chết), `503` (`vpn_binary_missing` — thiếu lõi `sing-box`).
 
 #### `POST /api/v1/phones/{id}/stop`
 

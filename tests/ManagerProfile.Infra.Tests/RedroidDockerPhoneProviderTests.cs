@@ -57,7 +57,7 @@ public sealed class RedroidDockerPhoneProviderTests
 
             var fullMigrator = new DatabaseMigrator(factory);
             await fullMigrator.InitializeAsync();
-            Assert.Equal(11, await fullMigrator.GetCurrentSchemaVersionAsync());
+            Assert.Equal(12, await fullMigrator.GetCurrentSchemaVersionAsync());
 
             Assert.NotNull(await phoneRepo.GetByIdAsync(existingPhoneId));
 

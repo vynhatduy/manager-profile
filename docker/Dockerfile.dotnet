@@ -1,7 +1,11 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS net8-runtime
+FROM mcr.microsoft.com/dotnet/sdk:10.0
 
 ARG USER_ID=1000
 ARG GROUP_ID=1000
+
+COPY --from=net8-runtime /usr/share/dotnet/shared/Microsoft.NETCore.App /usr/share/dotnet/shared/Microsoft.NETCore.App
+COPY --from=net8-runtime /usr/share/dotnet/shared/Microsoft.AspNetCore.App /usr/share/dotnet/shared/Microsoft.AspNetCore.App
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libx11-6 \
@@ -24,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libatspi2.0-0 \
         libcups2 \
         libgbm1 \
-        libasound2 \
+        libasound2t64 \
         libxcomposite1 \
         libxdamage1 \
         libxfixes3 \

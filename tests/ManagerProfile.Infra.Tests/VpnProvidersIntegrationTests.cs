@@ -78,10 +78,10 @@ public sealed class VpnProvidersIntegrationTests
 
             var full = new DatabaseMigrator(factory);
             await full.InitializeAsync();
-            Assert.Equal(11, await full.GetCurrentSchemaVersionAsync());
+            Assert.Equal(12, await full.GetCurrentSchemaVersionAsync());
 
             var settings = new SqliteAppSettingsRepository(factory);
-            Assert.Equal("11", await settings.GetAsync("app.schema_version"));
+            Assert.Equal("12", await settings.GetAsync("app.schema_version"));
 
             var loaded = await new SqliteVpnProfileRepository(factory).GetByIdAsync(legacyVpnId);
             Assert.NotNull(loaded);

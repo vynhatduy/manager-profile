@@ -117,7 +117,7 @@ public sealed class PhoneBootstrapAndRamModeTests
 
             var latest = new DatabaseMigrator(factory);
             await latest.InitializeAsync();
-            Assert.Equal(11, await latest.GetCurrentSchemaVersionAsync());
+            Assert.Equal(12, await latest.GetCurrentSchemaVersionAsync());
 
             var repo = new SqlitePhoneProfileRepository(factory);
             var migrated = await repo.GetByIdAsync(legacyId);

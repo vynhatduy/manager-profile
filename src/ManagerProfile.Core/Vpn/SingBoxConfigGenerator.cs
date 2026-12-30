@@ -38,7 +38,10 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
 
     public string PinnedVersion => VpnSafetySettings.PinnedSingBoxVersion;
 
-    public string GenerateJson(VpnProfile vpnProfile, int localPort)
+    public string GenerateJson(VpnProfile vpnProfile, int localPort) =>
+        GenerateJson(vpnProfile, localPort, "127.0.0.1");
+
+    public string GenerateJson(VpnProfile vpnProfile, int localPort, string listenAddress)
     {
         ArgumentNullException.ThrowIfNull(vpnProfile);
         var parsed = _parser.ParseSingle(vpnProfile.RawConfigOrUri, vpnProfile.Name);
@@ -48,15 +51,24 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
                 $"Không thể sinh cấu hình sing-box cho VPN '{vpnProfile.Name}': {parsed.ErrorMessage}");
         }
 
-        return GenerateJson(parsed.Config, localPort);
+        return GenerateJson(parsed.Config, localPort, listenAddress);
     }
 
-    public string GenerateJson(ParsedVpnConfig config, int localPort)
+    public string GenerateJson(ParsedVpnConfig config, int localPort) =>
+        GenerateJson(config, localPort, "127.0.0.1");
+
+    public string GenerateJson(ParsedVpnConfig config, int localPort, string listenAddress)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (localPort is < 1 or > 65535)
         {
             throw new ArgumentOutOfRangeException(nameof(localPort), localPort, "Local port must be between 1 and 65535.");
+        }
+
+        var normalizedListen = string.IsNullOrWhiteSpace(listenAddress) ? "127.0.0.1" : listenAddress.Trim();
+        if (!IPAddress.TryParse(normalizedListen, out _))
+        {
+            throw new ArgumentException($"Invalid listenAddress IP: '{listenAddress}'.", nameof(listenAddress));
         }
 
         var root = new JsonObject
@@ -71,7 +83,7 @@ public sealed class SingBoxConfigGenerator : ISingBoxConfigGenerator
                 {
                     ["type"] = "mixed",
                     ["tag"] = MixedInboundTag,
-                    ["listen"] = "127.0.0.1",
+                    ["listen"] = normalizedListen,
                     ["listen_port"] = localPort,
                 },
             },

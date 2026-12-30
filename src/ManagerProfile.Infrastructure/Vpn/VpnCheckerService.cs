@@ -36,7 +36,13 @@ public sealed class VpnCheckerService : IVpnCheckerService
         _singBoxEngineManager = singBoxEngineManager;
     }
 
-    public async Task<VpnCheckResult> CheckTunnelPortAsync(int localPort, CancellationToken cancellationToken = default)
+    public Task<VpnCheckResult> CheckTunnelPortAsync(int localPort, CancellationToken cancellationToken = default) =>
+        CheckTunnelPortAsync(localPort, "127.0.0.1", cancellationToken);
+
+    public async Task<VpnCheckResult> CheckTunnelPortAsync(
+        int localPort,
+        string listenAddress,
+        CancellationToken cancellationToken = default)
     {
         var checkedAt = DateTimeOffset.UtcNow;
         if (localPort is < 1 or > 65535)
@@ -46,7 +52,11 @@ public sealed class VpnCheckerService : IVpnCheckerService
 
         try
         {
-            var webProxy = new WebProxy($"http://127.0.0.1:{localPort}");
+            var probeHost = VpnNetworkLabelFormatter.ResolveProbeAddress(listenAddress);
+            var proxyUri = probeHost.Contains(':', StringComparison.Ordinal)
+                ? $"http://[{probeHost}]:{localPort}"
+                : $"http://{probeHost}:{localPort}";
+            var webProxy = new WebProxy(proxyUri);
             using var handler = _handlerFactory(webProxy);
             using var httpClient = new HttpClient(handler, disposeHandler: false)
             {
@@ -170,7 +180,7 @@ public sealed class VpnCheckerService : IVpnCheckerService
         try
         {
             session = await _tunnelManager.StartTunnelAsync(vpnProfile, cancellationToken).ConfigureAwait(false);
-            var checkResult = await CheckTunnelPortAsync(session.LocalPort, cancellationToken).ConfigureAwait(false);
+            var checkResult = await CheckTunnelPortAsync(session.LocalPort, session.ListenAddress, cancellationToken).ConfigureAwait(false);
             return (checkResult, false);
         }
         catch (VpnBinaryMissingException ex)

@@ -197,6 +197,11 @@ internal static class PhoneEndpoints
 
         req ??= new CreatePhoneApiRequest();
 
+        if (!TryParseNetworkMode(req.NetworkMode, out var parsedMode, out var modeError))
+        {
+            return modeError!;
+        }
+
         try
         {
             var created = await deps.PhoneManager.CreateAsync(new CreatePhoneProfileRequest
@@ -207,6 +212,9 @@ internal static class PhoneEndpoints
                 RemoteDeviceId = req.RemoteDeviceId,
                 GroupId = req.GroupId,
                 ProxyId = req.ProxyId,
+                NetworkMode = parsedMode,
+                VpnProfileId = req.VpnProfileId,
+                UseSimulatedSim = req.UseSimulatedSim ?? false,
                 TagIds = req.TagIds,
                 Notes = req.Notes,
                 Seed = req.Seed,
@@ -254,6 +262,11 @@ internal static class PhoneEndpoints
             return BadRequest("validation_error", "Request body is required.");
         }
 
+        if (!TryParseNetworkMode(req.NetworkMode, out var parsedMode, out var modeError))
+        {
+            return modeError!;
+        }
+
         try
         {
             var updated = await deps.PhoneManager.UpdateAsync(phoneId, new UpdatePhoneProfileRequest
@@ -262,6 +275,9 @@ internal static class PhoneEndpoints
                 ProviderId = req.ProviderId,
                 GroupId = req.GroupId,
                 ProxyId = req.ProxyId,
+                NetworkMode = parsedMode,
+                VpnProfileId = req.VpnProfileId,
+                UseSimulatedSim = req.UseSimulatedSim,
                 RemoteDeviceId = req.RemoteDeviceId,
                 TagIds = req.TagIds,
                 Notes = req.Notes,
@@ -340,6 +356,20 @@ internal static class PhoneEndpoints
         catch (NotSupportedException ex)
         {
             return NotImplemented(ex.Message);
+        }
+        catch (VpnUnreachableException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("vpn_unreachable", ex.Message, ErrorCode: "vpn_unreachable"),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (VpnBinaryMissingException ex)
+        {
+            return Results.Json(
+                new ApiErrorResponse("vpn_binary_missing", ex.Message, ErrorCode: "vpn_binary_missing"),
+                LocalApiServer.JsonOptions,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         catch (InvalidOperationException ex)
         {
@@ -648,7 +678,44 @@ internal static class PhoneEndpoints
         LastStartedAtUtc: phone.LastStartedAtUtc,
         RamMode: phone.RamMode,
         BootstrapApps: phone.BootstrapApps,
-        InstalledBootstrapApps: phone.InstalledBootstrapApps);
+        InstalledBootstrapApps: phone.InstalledBootstrapApps,
+        NetworkMode: FormatNetworkMode(phone.NetworkMode),
+        VpnProfileId: phone.VpnProfileId,
+        UseSimulatedSim: phone.UseSimulatedSim);
+
+    private static string FormatNetworkMode(ProfileNetworkMode mode) => mode switch
+    {
+        ProfileNetworkMode.Proxy => "proxy",
+        ProfileNetworkMode.Vpn => "vpn",
+        _ => "direct",
+    };
+
+    private static bool TryParseNetworkMode(string? raw, out ProfileNetworkMode? mode, out IResult? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            mode = null;
+            return true;
+        }
+
+        switch (raw.Trim().ToLowerInvariant())
+        {
+            case "direct":
+                mode = ProfileNetworkMode.Direct;
+                return true;
+            case "proxy":
+                mode = ProfileNetworkMode.Proxy;
+                return true;
+            case "vpn":
+                mode = ProfileNetworkMode.Vpn;
+                return true;
+            default:
+                mode = null;
+                error = BadRequest("validation_error", $"Invalid network_mode value: '{raw}'. Expected 'direct', 'proxy', or 'vpn'.");
+                return false;
+        }
+    }
 
     private static async Task<(T? Value, IResult? Error)> TryReadJsonAsync<T>(
         HttpContext context,
